@@ -25,6 +25,7 @@ namespace Pacer
                 AppearanceChoiceTests.Run();
                 ModeChoiceTests.Run();
                 WeeklyPaceTests.Run();
+                ForecastTests.Run();
                 ThemeCatalogTests.Run();
                 ReaderTests.Run();
                 BudgetTests.Run();

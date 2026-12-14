@@ -25,6 +25,19 @@ namespace Pacer
         internal static void CheckModeColors(Window window)
         {
             window.UpdateLayout();
+            var forecast = (TextBlock)window.FindName("Forecast");
+            bool weekly = ((RadioButton)window.FindName("WeeklyMode")).IsChecked == true;
+            string content = new System.Windows.Documents.TextRange(forecast.ContentStart, forecast.ContentEnd).Text;
+            Check(forecast.IsVisible == weekly && (content.Length > 0) == weekly &&
+                System.Windows.Automation.AutomationProperties.GetName(forecast) == content, "weekly-only forecast");
+            if (weekly)
+            {
+                var card = (Border)((FrameworkElement)forecast.Parent).Parent;
+                Check(Appearance.Contrast(((SolidColorBrush)card.Background).Color,
+                    ((SolidColorBrush)forecast.Foreground).Color) >= 4.5, "forecast contrast");
+                Check(forecast.ActualHeight >= forecast.DesiredSize.Height - forecast.Margin.Top &&
+                    forecast.TextWrapping == TextWrapping.Wrap, "forecast fits");
+            }
             foreach (var key in new[] { "DailyMode", "WeeklyMode" })
             {
                 var button = (RadioButton)window.FindName(key);
@@ -55,7 +68,9 @@ namespace Pacer
             view.SetMode(mode);
             view.Window.Show();
             var screen = view.Window;
-            Func<string,string> text = name => ((TextBlock)screen.FindName(name)).Text;
+            Func<string,string> text = name => name == "Forecast" ?
+                System.Windows.Automation.AutomationProperties.GetName((TextBlock)screen.FindName(name)) :
+                ((TextBlock)screen.FindName(name)).Text;
             var now = new DateTimeOffset(2026, 12, 15, 16, 0, 0, TimeSpan.Zero);
             var reset = now.AddHours(84);
             Func<decimal,Plan> sample = amount => new Plan(new Reading(amount, reset), now, TimeZoneInfo.Utc, 65);
@@ -70,9 +85,11 @@ namespace Pacer
                 hint.Contains("Weekly Pace " + text("Left")) && hint.Length + Program.Title.Length < 63,
                 "restored positive pace and tooltip");
             CheckModeColors(screen);
+            Check(text("Forecast").Contains("last until reset"), "ahead forecast");
             capture(screen, "weekly");
             hint = view.Draw(even, now, false, null, null);
-            Check(text("Advice") == "At zero" && hint.Contains("Pause"), "zero warning");
+            Check(text("Advice") == "At zero" && hint.Contains("Pause") &&
+                text("Forecast").Contains("last until reset"), "zero warning and forecast");
             view.Draw(even, now.AddSeconds(5), false, null, null);
             Check(text("Left").StartsWith("+") && text("Advice") == "Ahead of pace", "live recovery");
             view.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
@@ -81,28 +98,49 @@ namespace Pacer
                 hint.Contains("Pause") && text("Left").StartsWith("\u2212"), "negative warning");
             await Task.Delay(120);
             capture(screen, "behind");
+            var exampleReset = new DateTimeOffset(2026, 12, 19, 4, 0, 0, TimeSpan.FromHours(-5));
+            var exampleNow = exampleReset.AddTicks(-168 * TimeSpan.TicksPerHour * 653 / 1000);
+            var example = new Plan(new Reading(63, exampleReset), exampleNow, TimeZoneInfo.Utc, 66);
+            view.Draw(example, exampleNow, false, null, null);
+            var local = exampleReset.AddMinutes(-627).LocalDateTime;
+            Check(text("Forecast").Contains(local.ToString("dddd") + " at " + local.ToShortTimeString()) &&
+                text("Forecast").Contains("about 10 hours and 27 minutes before reset") &&
+                text("Goal").Contains("3h 52m"), "local run-out time vs. pause duration");
+            await Task.Delay(120);
+            CheckModeColors(screen);
+            capture(screen, "forecast");
+            view.Draw(sample(100), now, false, null, null);
+            Check(text("Forecast").Contains("No usage"), "no usage");
+            view.Draw(sample(49.999m), now, false, null, null);
+            Check(text("Forecast").Contains("less than a minute"), "very close to reset pace");
             view.Draw(sample(0), now, false, null, null);
-            Check(text("Goal").Contains("reset"), "empty balance");
+            Check(text("Goal").Contains("reset") && text("Forecast").Contains("used your full"), "empty balance");
             view.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             view.WeeklyMode.Focus();
-            view.Draw(behind, now, false, null, null);
+            view.Draw(example, exampleNow, false, null, null);
             await Task.Delay(120);
             CheckModeColors(screen);
             capture(screen, "weekly-contrast");
             foreach (var check in new[] { now.AddMinutes(3), now.AddMinutes(-1), reset })
             {
                 hint = view.Draw(ahead, check, false, null, null);
-                Check(text("Left") == "—" && !hint.Contains("pts"), "withhold invalid score");
+                Check(text("Left") == "—" && !hint.Contains("pts") && text("Forecast") == "", "withhold invalid score");
             }
             view.Draw(ahead, now, false, "Offline", null);
-            Check(text("Left") == "—" && text("Notice").Contains("Offline"), "offline");
+            Check(text("Left") == "—" && text("Notice").Contains("Offline") &&
+                text("Forecast") == "" && !((TextBlock)screen.FindName("Forecast")).IsVisible, "offline");
             var boundary = reset.AddDays(-3);
             var crossing = new Plan(new Reading(60, reset), boundary.AddSeconds(-10), TimeZoneInfo.Utc, 60);
             view.Draw(crossing, boundary, true, null, null);
             Check(text("Left").StartsWith("+"), "no daily expiry in weekly mode");
             var fresh = new Plan(new Reading(98, reset.AddDays(7)), reset, TimeZoneInfo.Utc, 98);
             view.Draw(fresh, reset, false, null, null);
-            Check(text("Advice") == "Below pace" && text("Weekly") == "98%", "new weekly reading");
+            Check(text("Advice") == "Below pace" && text("Weekly") == "98%" &&
+                text("Forecast").Contains("too early"), "new weekly reading");
+            view.Draw(fresh, reset.AddSeconds(59), false, null, null);
+            Check(text("Forecast").Contains("too early"), "avoid projecting first seconds of a new week");
+            view.Draw(fresh, reset.AddMinutes(1), false, null, null);
+            Check(text("Forecast").Contains("about 6 days and 23 hours"), "multi-day shortfall");
             view.Window.Close();
 
             Check(Controller.Alert(ahead, even, true) != null && Controller.Alert(ahead, behind, true) != null &&

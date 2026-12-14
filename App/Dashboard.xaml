@@ -129,6 +129,10 @@
               <Border Name="Marker" HorizontalAlignment="Left" Width="4" CornerRadius="2" BorderThickness="1"
                       BorderBrush="{DynamicResource Card}" Background="{DynamicResource Ink}" ToolTip="Daily stop point"/>
             </Grid>
+            <TextBlock Name="Forecast" Visibility="Collapsed" Margin="0,12,0,0" LineHeight="21"
+                       Foreground="{DynamicResource Ink}" TextWrapping="Wrap">
+              <Run Name="ForecastLead"/><Run Name="ForecastResult" FontWeight="SemiBold"/>
+            </TextBlock>
           </StackPanel>
         </Border>
         <Border Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="17,14">

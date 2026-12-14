@@ -59,11 +59,19 @@ Pacer subtracts that target from your remaining weekly percentage. Halfway throu
 | 50% | 0.0 | The warning starts here. Pause to build a cushion. |
 | 45% | −5.0 | You’re below pace. Pause for about 8 hours and 24 minutes to reach zero. |
 
-![Weekly Pace showing 10 points ahead with 60% remaining and a 50% target](docs/screenshots/weekly.png)
+![Weekly Pace showing 10 points ahead and a forecast that the allowance will last until reset](docs/screenshots/weekly.png)
 
 The ring grows clockwise for positive points and counterclockwise for negative points. The score can keep falling below zero. When you pause, it rises by about 0.595 points per hour. For example, a six-hour break takes −3.0 to about +0.6 if no other usage is reported. If the weekly balance is empty, wait for the reset.
 
-![Weekly Pace showing 5 points below pace and the estimated pause to reach zero](docs/screenshots/behind.png)
+### Will your allowance last until reset?
+
+In **Weekly Pace**, read the forecast just below the weekly balance bar. It uses your average usage since the start of the current seven-day window, including breaks. If you’re on pace or ahead, it says your allowance should last until reset. If you’re using it faster, it estimates the day and local time you’d run out and how early that would be.
+
+In this example, you have 45% left halfway through the week. **If you keep using Codex at the same average rate**, you’d run out about 15 hours and 16 minutes before reset. **If you pause instead**, it would take about 8 hours and 24 minutes to get back to zero.
+
+![Weekly Pace showing a forecast of running out Friday at 7:44 AM, about 15 hours and 16 minutes before reset](docs/screenshots/behind.png)
+
+The estimate changes as you work or take breaks. Pacer waits through the first minute of a new week before projecting a time. It also tells you when no usage has been reported or the allowance is empty. A failed or outdated reading hides the forecast until a fresh check succeeds.
 
 The score updates about every five seconds using the latest balance. Codex usage checks still run about once a minute. The daily boundary and switching modes don’t restart the week. At the weekly reset, Pacer waits for the new Codex reading.
 
