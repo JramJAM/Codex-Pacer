@@ -45,6 +45,14 @@ After three points of use, the weekly balance is 63% and you have 10.2 points le
 
 ![Pacer showing that today's allowance was exceeded by 0.8 points](docs/screenshots/stop.png)
 
+### Start with Windows
+
+Check **Start with Windows in the system tray** below the reset time to turn it on. It’s off by default. The choice is saved immediately for your Windows account.
+
+At your next sign-in, Pacer starts checking usage in the background. Click its tray icon to open the dashboard. Opening the executable yourself still shows the dashboard.
+
+Clear the checkbox to turn automatic startup off. If you want to move the executable, clear the checkbox first, quit Pacer, then open it from the new location and check the box again.
+
 ### Use the tray
 
 - Pacer checks about once a minute, including while hidden. Choose **Refresh** or press **F5** for an immediate check.
@@ -54,6 +62,7 @@ After three points of use, the weekly balance is 63% and you have 10.2 points le
 
 ## Troubleshooting
 
+- If Pacer doesn’t start at sign-in, check that the executable is still in its original location. In Windows **Settings → Apps → Startup**, make sure Windows hasn’t disabled JAM Codex Pacer. If another copy already owns the startup entry, clear the checkbox in that copy first.
 - **Last known values only** means the figures may be out of date. Check your connection and sign-in, then choose **Refresh**. Pacer retries after about two minutes. After the daily boundary it hides old figures until a fresh reading arrives.
 - **No weekly limit** means Codex did not provide a usable seven-day reading. Check your account in Codex and try again later. Pacer will not estimate a weekly limit from a shorter window.
 - **Cannot save or open a plan** means Windows could not access `%LOCALAPPDATA%\JAM Codex Pacer\budget.txt`. Check folder permissions and available disk space, then restart Pacer. A damaged file is kept with a `.damaged` suffix when the next successful reading creates a fresh plan.

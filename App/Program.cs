@@ -13,26 +13,31 @@ namespace Pacer
     {
         internal const string Title = "JAM Codex Pacer";
         [STAThread]
-        static int Main()
+        static int Main(string[] args)
         {
             try
             {
+                bool trayOnly = WindowsStartup.TrayOnly(args);
                 bool first;
                 using (var open = new EventWaitHandle(false, EventResetMode.AutoReset,
                     @"Local\JAM.CodexPacer.Show", out first))
                 {
-                    if (!first) { open.Set(); return 0; }
+                    if (!first)
+                    {
+                        if (!trayOnly) open.Set();
+                        return 0;
+                    }
                     var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                     string directory = Path.Combine(Environment.GetFolderPath(
                         Environment.SpecialFolder.LocalApplicationData), Title);
-                    using (var pacer = new Controller(new Budget(directory), CodexReader.Read))
+                    using (var pacer = new Controller(new Budget(directory), CodexReader.Read, new WindowsStartup()))
                     {
                         var waiter = ThreadPool.RegisterWaitForSingleObject(open, delegate {
                             app.Dispatcher.BeginInvoke(new Action(pacer.Show));
                         }, null, Timeout.Infinite, false);
                         try
                         {
-                            app.Startup += delegate { pacer.Start(); };
+                            app.Startup += delegate { pacer.Start(trayOnly); };
                             return app.Run();
                         }
                         finally { waiter.Unregister(null); }

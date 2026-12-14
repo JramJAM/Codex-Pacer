@@ -13,6 +13,16 @@ namespace Pacer
     {
         public readonly Window Window;
         public Button Refresh { get { return Get<Button>("Refresh"); } }
+        public CheckBox Startup { get { return Get<CheckBox>("Startup"); } }
+
+        public void ShowStartup(bool? enabled, string message)
+        {
+            Startup.IsChecked = enabled;
+            Startup.IsEnabled = enabled.HasValue;
+            Text("StartupNotice", message);
+            Get<TextBlock>("StartupNotice").Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         public Button Hide { get { return Get<Button>("Hide"); } }
 
         public Dashboard()

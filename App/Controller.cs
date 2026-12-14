@@ -12,6 +12,7 @@ namespace Pacer
     internal sealed class Controller : IDisposable
     {
         readonly Budget budget;
+        readonly WindowsStartup startup;
         readonly Func<CancellationToken, Reading> read;
         readonly CancellationTokenSource quit = new CancellationTokenSource();
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -25,9 +26,13 @@ namespace Pacer
         bool closing;
         string error = "";
 
-        internal Controller(Budget budget, Func<CancellationToken, Reading> read)
+        internal Controller(Budget budget, Func<CancellationToken, Reading> read, WindowsStartup startup)
         {
+            this.startup = startup;
             this.budget = budget;
+            view.Startup.Click += delegate { SyncStartup(view.Startup.IsChecked); };
+            Window.Activated += delegate { SyncStartup(null); };
+            Window.Loaded += delegate { if (!Window.IsActive) SyncStartup(null); };
             this.read = read;
             Window.Closing += (s, e) => { if (!closing) { e.Cancel = true; Window.Hide(); } };
             Window.StateChanged += delegate { if (Window.WindowState == WindowState.Minimized) Window.Hide(); };
@@ -52,14 +57,36 @@ namespace Pacer
             timer.Tick += delegate { if (DateTimeOffset.Now >= due) Refresh(); };
         }
 
-        public void Start()
+        void SyncStartup(bool? requested)
+        {
+            try
+            {
+                if (requested.HasValue) startup.Enabled = requested.Value;
+                view.ShowStartup(startup.Enabled, null);
+            }
+            catch (Exception ex)
+            {
+                string message = ex is InvalidOperationException ? ex.Message :
+                    "Can’t access Windows startup settings. Check permissions and reopen Pacer.";
+                bool? current = null;
+                if (requested.HasValue)
+                {
+                    try { current = startup.Enabled; }
+                    catch (Exception) { /* The setting is unavailable until the next activation. */ }
+                }
+                view.ShowStartup(current, message);
+            }
+        }
+
+        public void Start(bool trayOnly)
         {
             tray.Visible = true;
             SystemEvents.UserPreferenceChanged += PreferenceChanged;
             SystemEvents.PowerModeChanged += PowerChanged;
             SystemEvents.TimeChanged += ClockChanged;
             timer.Start();
-            Show();
+            if (trayOnly) Refresh();
+            else Show();
         }
 
         void PreferenceChanged(object sender, UserPreferenceChangedEventArgs args)

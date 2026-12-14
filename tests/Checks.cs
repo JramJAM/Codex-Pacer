@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using Microsoft.Win32;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
@@ -15,8 +16,11 @@ namespace Pacer
         static int Main()
         {
             string directory = Path.Combine(Path.GetTempPath(), "Pacer UI " + Guid.NewGuid().ToString("N"));
+            string keyPath = @"Software\PacerTest-" + Guid.NewGuid().ToString("N");
             try
             {
+                var startup = new WindowsStartup(keyPath, Path.Combine(directory, Program.Title + ".exe"));
+                CheckStartup(startup, keyPath, directory);
                 ReaderTests.Run();
                 BudgetTests.Run();
                 Console.WriteLine("Reader and budget checks passed.");
@@ -30,13 +34,19 @@ namespace Pacer
                     ++calls;
                     if (calls == 2) throw new ReadFailure("Check your connection and refresh.");
                     return new Reading(calls == 1 ? 63 : 52, reset);
-                }))
+                }, startup))
                 {
                     app.Startup += async delegate {
                         try
                         {
-                            pacer.Start();
-                            await Inspect(pacer);
+                            bool opened = false;
+                            pacer.Window.IsVisibleChanged += delegate { if (pacer.Window.IsVisible) opened = true; };
+                            pacer.Start(true);
+                            await Ready(pacer.Window);
+                            if (opened || budget.Last.Remaining != 63)
+                                throw new Exception("Tray start should refresh without showing the dashboard.");
+                            Menu(pacer).MenuItems[0].PerformClick();
+                            await Inspect(pacer, startup);
                             Console.WriteLine("Dashboard checks passed.");
                             Menu(pacer).MenuItems[3].PerformClick();
                         }
@@ -46,7 +56,38 @@ namespace Pacer
                 }
             }
             catch (Exception ex) { Console.WriteLine(ex); return 1; }
-            finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+            finally
+            {
+                Registry.CurrentUser.DeleteSubKey(keyPath, false);
+                if (Directory.Exists(directory)) Directory.Delete(directory, true);
+            }
+        }
+
+        static void CheckStartup(WindowsStartup startup, string keyPath, string directory)
+        {
+            if (WindowsStartup.TrayOnly(new string[0]) || !WindowsStartup.TrayOnly(new[] { "--tray" }) ||
+                WindowsStartup.TrayOnly(new[] { "--other" }) || startup.Enabled)
+                throw new Exception("Unexpected startup default or arguments.");
+            startup.Enabled = true;
+            startup.Enabled = true;
+            using (var key = Registry.CurrentUser.OpenSubKey(keyPath, true))
+            {
+                string expected = "\"" + Path.Combine(directory, Program.Title + ".exe") + "\" --tray";
+                if ((string)key.GetValue(Program.Title) != expected ||
+                    !new WindowsStartup(keyPath, Path.Combine(directory, Program.Title + ".exe")).Enabled)
+                    throw new Exception("Startup command or persistence.");
+                startup.Enabled = false;
+                startup.Enabled = false;
+                key.SetValue(Program.Title, "unrelated");
+                foreach (var enable in new[] { true, false })
+                {
+                    try { startup.Enabled = enable; throw new Exception("Conflict was ignored."); }
+                    catch (InvalidOperationException) { }
+                    if ((string)key.GetValue(Program.Title) != "unrelated") throw new Exception("Conflict overwritten.");
+                }
+                key.DeleteValue(Program.Title);
+            }
+            Console.WriteLine("Isolated Windows startup checks passed.");
         }
 
         static System.Windows.Forms.ContextMenu Menu(Controller pacer)
@@ -66,14 +107,24 @@ namespace Pacer
             throw new Exception("UI timeout");
         }
 
-        static async Task Inspect(Controller pacer)
+        static async Task Inspect(Controller pacer, WindowsStartup startup)
         {
             Window window = pacer.Window;
             Func<string,string> text = name => ((TextBlock)window.FindName(name)).Text;
             await Ready(window);
             if (text("Left") != 10.2m.ToString("0.#") || text("Weekly") != "63%")
                 throw new Exception("Unexpected dashboard values. " + text("Notice"));
+            if (!window.IsVisible) throw new Exception("Unable to open from tray.");
+            var toggle = (CheckBox)window.FindName("Startup");
+            if (toggle.IsChecked != false || !toggle.IsEnabled) throw new Exception("Unexpected checkbox state");
+            toggle.IsChecked = true;
+            toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            if (!startup.Enabled) throw new Exception("Enable at sign-in");
+            await Task.Delay(120);
             Capture(window, "allowance");
+            toggle.IsChecked = false;
+            toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            if (startup.Enabled) throw new Exception("Disable at sign-in");
             Appearance.Style(window, Colors.White, Colors.Black, Colors.RoyalBlue, false, 1.5);
             await Task.Delay(150);
             Capture(window, "scaled");
