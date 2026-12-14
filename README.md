@@ -127,7 +127,7 @@ Pacer remembers your choice when you quit. Switch back to the mode Windows is us
 
 ### Start with Windows
 
-Check **Start with Windows in the system tray** below the reset time to turn it on. It’s off by default. The choice is saved immediately for your Windows account.
+Check **Start with Windows** below the reset time to turn it on. It’s off by default. The choice is saved immediately for your Windows account.
 
 At your next sign-in, Pacer starts checking usage in the background. Click its tray icon to open the dashboard. Opening the executable yourself still shows the dashboard.
 

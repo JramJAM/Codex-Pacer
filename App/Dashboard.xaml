@@ -219,7 +219,7 @@
             </Border>
             <CheckBox Name="Startup" Template="{StaticResource SettingBox}" Margin="2,17,0,0"
                       Foreground="{DynamicResource Ink}" TabIndex="3"
-                      Content="Start with _Windows in the system tray"
+                      Content="Start with _Windows"
                       ToolTip="Check usage in the background when you sign in to Windows."/>
             <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
                        AutomationProperties.LiveSetting="Polite" FontSize="13"/>

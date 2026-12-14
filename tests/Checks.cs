@@ -126,6 +126,9 @@ namespace Pacer
                 throw new Exception("Unexpected dashboard values. " + text("Notice"));
             if (!window.IsVisible) throw new Exception("Unable to open from tray.");
             var toggle = (CheckBox)window.FindName("Startup");
+            var startupPeer = new System.Windows.Automation.Peers.CheckBoxAutomationPeer(toggle);
+            if (!Equals(toggle.Content, "Start with _Windows") || startupPeer.GetName() != "Start with Windows")
+                throw new Exception("Unexpected startup caption, access key or accessible name.");
             if (toggle.IsChecked != false || !toggle.IsEnabled) throw new Exception("Unexpected checkbox state");
             toggle.IsChecked = true;
             toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
