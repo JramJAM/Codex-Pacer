@@ -6,12 +6,6 @@ JAM Codex Pacer helps you spread your Codex usage across the week. **Daily Allow
 
 Pacer only reads usage. It cannot pause Codex, buy credits, use a reset or change your account. Other limits, such as a shorter usage window, may still apply.
 
-## System Requirements
-
-- Windows 11 on a 64-bit PC with .NET Framework 4.8 or later.
-- Codex for Windows signed in with ChatGPT, or a signed-in Codex CLI with `codex.exe` on your PATH. The desktop installation takes priority.
-- An internet connection and a Codex account that reports a weekly usage limit.
-
 ## Installation
 
 1. Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/JAM-Codex-Pacer/releases/latest).
