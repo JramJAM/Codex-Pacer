@@ -1,0 +1,17 @@
+﻿# Build and check JAM Codex Pacer
+
+Use 64-bit Windows 11 with Windows PowerShell 5.1 and .NET Framework 4.8 or later. The build uses the Windows Framework C# 5 compiler, WPF, Windows Forms and Windows metadata. It downloads no packages.
+
+Quit any running copy. In the project folder run the following commands from PowerShell.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\build.ps1 -Test
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\build.ps1
+& '.\JAM Codex Pacer.exe'
+```
+
+The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable at the project root with its icon and dashboard embedded.
+
+The tests use temporary storage and fictional readings. They open a short-lived dashboard and exercise a simulated connection failure, theme changes, text scaling and recovery. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
+
+For a live check sign in separately through Codex, launch Pacer, verify a successful refresh and test reopening from the notification area. Pacer uses the [Codex app-server rate limits request](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt) over standard input and output. It starts a local server for each check and closes it after reading the weekly window. Keep live screenshots and saved balances private.

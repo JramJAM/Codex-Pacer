@@ -1,0 +1,12 @@
+﻿*.exe
+*.pdb
+*.ico
+*.log
+*.tmp
+*.damaged
+budget.txt
+.vs/
+bin/
+obj/
+Thumbs.db
+Desktop.ini

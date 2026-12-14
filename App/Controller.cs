@@ -1,0 +1,153 @@
+﻿using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Forms = System.Windows.Forms;
+
+namespace Pacer
+{
+    internal sealed class Controller : IDisposable
+    {
+        readonly Budget budget;
+        readonly Func<CancellationToken, Reading> read;
+        readonly CancellationTokenSource quit = new CancellationTokenSource();
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
+        readonly Forms.ContextMenu menu = new Forms.ContextMenu();
+        readonly Forms.MenuItem refreshItem;
+        readonly Dashboard view = new Dashboard();
+        internal Window Window { get { return view.Window; } }
+        DateTimeOffset due;
+        Task<Reading> task;
+        bool closing;
+        string error = "";
+
+        internal Controller(Budget budget, Func<CancellationToken, Reading> read)
+        {
+            this.budget = budget;
+            this.read = read;
+            Window.Closing += (s, e) => { if (!closing) { e.Cancel = true; Window.Hide(); } };
+            Window.StateChanged += delegate { if (Window.WindowState == WindowState.Minimized) Window.Hide(); };
+            Window.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape) Window.Hide();
+                else if (e.Key == Key.F5) Refresh();
+                else if (e.Key == Key.Q && Keyboard.Modifiers == ModifierKeys.Control) Exit();
+                else return;
+                e.Handled = true;
+            };
+            view.Hide.Click += delegate { Window.Hide(); };
+            view.Refresh.Click += delegate { Refresh(); };
+            menu.MenuItems.Add("&Open JAM Codex Pacer", delegate { Show(); }).DefaultItem = true;
+            refreshItem = menu.MenuItems.Add("&Refresh", delegate { Refresh(); });
+            menu.MenuItems.Add("-");
+            menu.MenuItems.Add("&Quit", delegate { Exit(); });
+            tray.ContextMenu = menu;
+            tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
+            tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(
+                System.Reflection.Assembly.GetExecutingAssembly().Location);
+            timer.Tick += delegate { if (DateTimeOffset.Now >= due) Refresh(); };
+        }
+
+        public void Start()
+        {
+            tray.Visible = true;
+            SystemEvents.UserPreferenceChanged += PreferenceChanged;
+            SystemEvents.PowerModeChanged += PowerChanged;
+            SystemEvents.TimeChanged += ClockChanged;
+            timer.Start();
+            Show();
+        }
+
+        void PreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
+        {
+            Window.Dispatcher.BeginInvoke(new Action(() => { if (!closing) Appearance.Apply(Window); }));
+        }
+
+        void PowerChanged(object sender, PowerModeChangedEventArgs args)
+        {
+            if (args.Mode == PowerModes.Resume) ClockChanged(sender, args);
+        }
+
+        void ClockChanged(object sender, EventArgs args)
+        {
+            Window.Dispatcher.BeginInvoke(new Action(() => { TimeZoneInfo.ClearCachedData(); Refresh(); }));
+        }
+
+        public void Show()
+        {
+            if (closing) return;
+            Window.WindowState = WindowState.Normal;
+            Window.Show();
+            Window.Activate();
+            if (DateTimeOffset.Now >= due || error != null) Refresh();
+        }
+
+        void Draw()
+        {
+            refreshItem.Enabled = task == null;
+            string hint = view.Draw(budget.Last, DateTimeOffset.Now, task != null, error, budget.Warning);
+            string tooltip = Program.Title + "\n" + hint;
+            tray.Text = tooltip.Substring(0, Math.Min(tooltip.Length, 63));
+        }
+
+        internal async void Refresh()
+        {
+            if (closing || task != null) return;
+            var token = quit.Token;
+            task = Task.Run(() => read(token), token);
+            Draw();
+            try
+            {
+                Reading reading = await task;
+                if (closing) return;
+                var previous = budget.Last;
+                var plan = budget.Update(reading, DateTimeOffset.Now);
+                error = null;
+                if (plan.Left == 0 && previous != null && previous.Left > 0 &&
+                    plan.Reset == previous.Reset && plan.Checked < previous.NextDay && !Window.IsVisible)
+                    tray.ShowBalloonTip(6000, Program.Title, "You’ve reached today’s stop point.", Forms.ToolTipIcon.Info);
+            }
+            catch (OperationCanceledException) { if (!closing) error = "Check cancelled. Refresh to retry."; }
+            catch (ReadFailure ex) { error = ex.Message; }
+            catch (Exception) { error = "Could not update your allowance. Refresh to try again."; }
+            finally
+            {
+                task = null;
+                if (!closing)
+                {
+                    due = DateTimeOffset.Now.AddMinutes(error == null ? 1 : 2);
+                    if (budget.Last != null && budget.Last.NextDay > DateTimeOffset.Now && budget.Last.NextDay < due)
+                        due = budget.Last.NextDay;
+                    Draw();
+                }
+            }
+        }
+
+        internal void Exit()
+        {
+            closing = true;
+            Application.Current.Shutdown();
+        }
+
+        public void Dispose()
+        {
+            closing = true;
+            timer.Stop();
+            SystemEvents.UserPreferenceChanged -= PreferenceChanged;
+            SystemEvents.PowerModeChanged -= PowerChanged;
+            SystemEvents.TimeChanged -= ClockChanged;
+            tray.Visible = false;
+            var icon = tray.Icon;
+            tray.Dispose();
+            menu.Dispose();
+            if (icon != null) icon.Dispose();
+            quit.Cancel();
+            if (task != null) { try { task.Wait(1500); } catch (AggregateException) { } }
+            quit.Dispose();
+        }
+    }
+}

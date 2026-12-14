@@ -1,0 +1,141 @@
+using System;
+using System.Globalization;
+using System.IO;
+
+namespace Pacer
+{
+    internal sealed class Plan
+    {
+        public decimal Remaining { get; private set; }
+        public decimal Target { get; private set; }
+        public decimal Allowance { get; private set; }
+        public decimal Left { get { return Math.Max(0m, Remaining - Target); } }
+        public int Days { get; private set; }
+        public DateTimeOffset Reset { get; private set; }
+        public DateTimeOffset NextDay { get; private set; }
+        public DateTimeOffset Checked { get; private set; }
+        internal decimal Opening { get; private set; }
+
+        internal Plan(Reading reading, DateTimeOffset now, TimeZoneInfo zone, decimal opening)
+        {
+            if (reading == null || !ValidBalance(reading.Remaining) || !ValidBalance(opening) ||
+                reading.Reset <= now || reading.Reset - now > TimeSpan.FromMinutes(10085))
+                throw new ArgumentException("Invalid or expired weekly reading.");
+
+            Remaining = reading.Remaining;
+            Reset = TimeZoneInfo.ConvertTime(reading.Reset, zone);
+            Checked = TimeZoneInfo.ConvertTime(now, zone);
+
+            // Walk back by local calendar days. A short or long DST day is still one share.
+            NextDay = Reset;
+            Days = 1;
+            while (Days < 7)
+            {
+                DateTime wallTime = Reset.DateTime.AddDays(-Days);
+                // A skipped time rolls forward. For a repeated hour use the later occurrence.
+                while (zone.IsInvalidTime(wallTime))
+                    wallTime = wallTime.AddMinutes(1);
+                DateTimeOffset boundary = TimeZoneInfo.ConvertTime(
+                    new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(wallTime, zone)), zone);
+                if (boundary <= now) break;
+                NextDay = boundary;
+                Days++;
+            }
+
+            Opening = opening;
+            Allowance = Opening / Days;
+            Target = Opening - Allowance;
+        }
+
+        private static bool ValidBalance(decimal value)
+        {
+            return value >= 0m && value <= 100m;
+        }
+    }
+
+    internal sealed class Budget
+    {
+        private readonly string file;
+        private readonly TimeZoneInfo zone;
+        private bool damaged;
+        private bool unreadable;
+        public Plan Last { get; private set; }
+        public string Warning { get; private set; }
+
+        public Budget(string directory, TimeZoneInfo zone = null)
+        {
+            this.zone = zone;
+            file = Path.Combine(directory, "budget.txt");
+            try
+            {
+                if (new FileInfo(file).Length > 512) throw new FormatException();
+                string[] data = File.ReadAllText(file).Split('|');
+                if (data.Length != 5 || data[0] != "1") throw new FormatException();
+                CultureInfo culture = CultureInfo.InvariantCulture;
+                var reading = new Reading(decimal.Parse(data[1], NumberStyles.AllowDecimalPoint, culture),
+                    DateTimeOffset.ParseExact(data[2], "o", culture));
+                Last = new Plan(reading, DateTimeOffset.ParseExact(data[3], "o", culture),
+                    zone ?? TimeZoneInfo.Local, decimal.Parse(data[4], NumberStyles.AllowDecimalPoint, culture));
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception error)
+            {
+                if (error is ArgumentException || error is FormatException || error is OverflowException)
+                {
+                    damaged = true;
+                    Warning = "Saved plan is damaged. The next reading will start a new plan.";
+                }
+                else if (error is IOException || error is UnauthorizedAccessException)
+                {
+                    unreadable = true;
+                    Warning = "Cannot open the saved plan. Check file access and restart.";
+                }
+                else throw;
+            }
+        }
+
+        public Plan Update(Reading reading, DateTimeOffset now)
+        {
+            if (reading == null) throw new ArgumentNullException("reading");
+            // Only a successful first reading after rollover establishes a new baseline.
+            bool sameDay = Last != null && reading.Reset == Last.Reset && now < Last.NextDay;
+            Last = new Plan(reading, now, zone ?? TimeZoneInfo.Local,
+                sameDay ? Last.Opening : reading.Remaining);
+            if (!unreadable)
+            {
+                try
+                {
+                    Save();
+                    Warning = damaged ? "Started a new plan. The damaged file was kept." : null;
+                    damaged = false;
+                }
+                catch (Exception error)
+                {
+                    if (!(error is IOException || error is UnauthorizedAccessException)) throw;
+                    Warning = "Could not save the plan. Check file access and refresh.";
+                }
+            }
+            return Last;
+        }
+
+        private void Save()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            string temporary = file + "." + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllText(temporary, string.Format(CultureInfo.InvariantCulture,
+                    "1|{0}|{1:o}|{2:o}|{3}", Last.Remaining, Last.Reset, Last.Checked, Last.Opening));
+                if (File.Exists(file))
+                    File.Replace(temporary, file, damaged ? temporary + ".damaged" : null);
+                else
+                    File.Move(temporary, file);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+        }
+    }
+}
