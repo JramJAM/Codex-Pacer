@@ -14,9 +14,12 @@ Pacer only reads usage. It cannot pause Codex, buy credits, use a reset or chang
 
 ## Installation
 
-1. Open the **JAM Codex Pacer** folder. The local build is ready to run.
-2. Double-click **JAM Codex Pacer.exe**. You can also copy this executable to a folder of your choice. It needs no separate Pacer installer.
-3. If you only have the source files, follow the [build instructions](docs/build.md) first.
+1. Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/JAM-Codex-Pacer/releases/latest).
+2. Under **Assets**, download the JAM Codex Pacer portable ZIP for Windows. Skip the source code archives.
+3. Right-click the downloaded ZIP, choose **Extract All** and select a folder where you want to keep Pacer.
+4. Open the extracted **JAM Codex Pacer** folder and double-click **JAM Codex Pacer.exe**. No separate installer is needed. You can read this guide offline in **App/README.md**.
+
+If you already use Pacer from a different folder, clear **Start with Windows** in the old copy if enabled, then right-click its tray icon and choose **Quit**. Open the new copy and turn startup back on if you want it. Pacer keeps your plan and preferences in your Windows user profile.
 
 ## Getting Started
 
