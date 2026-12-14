@@ -24,11 +24,11 @@
   </Window.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel Name="Body" Width="426">
-      <StackPanel Margin="22,16,22,18">
-        <DockPanel Margin="0,0,0,16">
-          <Border DockPanel.Dock="Right" CornerRadius="14" Background="{DynamicResource Tint}"
-                  Padding="11,4" VerticalAlignment="Center">
-            <TextBlock Name="Days" Foreground="{DynamicResource OnTint}" FontSize="13" FontWeight="SemiBold"/>
+      <Border Name="DashboardHeader" Background="{DynamicResource Header}" Padding="22,16,22,8">
+        <DockPanel>
+          <Border DockPanel.Dock="Right" CornerRadius="14" Background="{DynamicResource Badge}"
+                  BorderBrush="{DynamicResource BadgeEdge}" BorderThickness="1" Padding="10,3" VerticalAlignment="Center">
+            <TextBlock Name="Days" Foreground="{DynamicResource BadgeText}" FontSize="13" FontWeight="SemiBold"/>
           </Border>
           <Button Name="SwitchAppearance" DockPanel.Dock="Right" Margin="0,0,9,0"
                   Width="34" Height="34" Padding="0" VerticalAlignment="Center"
@@ -38,8 +38,10 @@
                   VerticalAlignment="Center" Padding="0" FontSize="18" TabIndex="0"
                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="&#xE790;"
                   AutomationProperties.Name="Themes" ToolTip="Themes"/>
-          <TextBlock Text="Today’s allowance" FontWeight="SemiBold" FontSize="23"/>
+          <TextBlock Text="Today’s allowance" Foreground="{DynamicResource HeaderText}" FontWeight="SemiBold" FontSize="23"/>
         </DockPanel>
+      </Border>
+      <StackPanel Margin="22,8,22,18">
         <TextBlock Name="AppearanceNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,12"
                    AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Notice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,14"

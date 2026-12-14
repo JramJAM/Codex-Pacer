@@ -31,11 +31,13 @@
                       <RowDefinition Height="10"/>
                       <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
+                    <Border Margin="-8,-7,-8,-2" CornerRadius="4,4,0,0" Background="{DynamicResource DemoHeader}"/>
                     <StackPanel Orientation="Horizontal">
-                      <Rectangle Width="44" Height="4" RadiusX="2" RadiusY="2" Fill="{DynamicResource DemoInk}"/>
+                      <Rectangle Width="44" Height="4" RadiusX="2" RadiusY="2" Fill="{DynamicResource DemoHeaderText}"/>
                       <Rectangle Width="14" Height="4" RadiusX="2" RadiusY="2" Margin="4,0" Fill="{DynamicResource DemoGraphic}"/>
                     </StackPanel>
-                    <Border Width="24" Height="8" Background="{DynamicResource DemoAction}" CornerRadius="4" HorizontalAlignment="Right"/>
+                    <Border Width="24" Height="8" Background="{DynamicResource DemoBadge}" CornerRadius="4"
+                            BorderBrush="{DynamicResource DemoBadgeEdge}" BorderThickness="1" HorizontalAlignment="Right"/>
                     <Border Grid.Row="1" CornerRadius="4" Margin="0,5,0,0" Padding="9,5"
                             BorderBrush="{DynamicResource DemoEdge}" BorderThickness="1" Background="{DynamicResource DemoCard}">
                       <DockPanel>

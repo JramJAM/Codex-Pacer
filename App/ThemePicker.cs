@@ -61,9 +61,9 @@ namespace Pacer
 
         static void Preview(RadioButton option, ThemeColors colors, Color[] swatches)
         {
-            foreach (string key in new[] { "Surface", "Card", "Ink", "Secondary", "Track", "Graphic", "Edge" })
+            foreach (string key in new[] { "Surface", "Card", "Ink", "Secondary", "Track", "Graphic", "Edge",
+                                           "Header", "HeaderText", "Badge", "BadgeEdge" })
                 option.Resources["Demo" + key] = ThemeColors.Brush(colors[key]);
-            option.Resources["DemoAction"] = ThemeColors.Brush(colors["Accent"]);
             option.Resources["DemoBorder"] = ThemeColors.Brush(colors["ControlBorder"]);
             option.Resources["DemoMeter"] = ThemeColors.Brush(colors["MeterColor"]);
             option.DataContext = swatches.Select(ThemeColors.Brush).ToArray();

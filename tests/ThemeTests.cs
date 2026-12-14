@@ -26,6 +26,26 @@ namespace Pacer
             card.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
         }
 
+        static void CheckBadge(Window window, string name, bool contrast = false)
+        {
+            var label = (TextBlock)window.FindName("Days");
+            var badge = (Border)label.Parent;
+            var header = (Border)window.FindName("DashboardHeader");
+            var background = ((SolidColorBrush)header.Background).Color;
+            var fill = ((SolidColorBrush)badge.Background).Color;
+            var edge = ((SolidColorBrush)badge.BorderBrush).Color;
+            var text = ((SolidColorBrush)label.Foreground).Color;
+            Check(Appearance.Contrast(fill, text) >= 4.5 &&
+                Appearance.Contrast(background, Token(window, "HeaderText")) >= 4.5, name + " header text");
+            Check(badge.BorderThickness.Left > 0 && badge.CornerRadius.TopLeft > 0 &&
+                Appearance.Contrast(background, edge) >= 3, name + " badge outline");
+            if (contrast)
+                Check(fill == background && edge == text && text == Token(window, "Ink"), name + " system colors");
+            else
+                Check(Appearance.Luminance(fill) < Appearance.Luminance(background) &&
+                    Appearance.Contrast(fill, background) >= 1.2, name + " darker badge");
+        }
+
         internal static async Task Run(Controller pacer, string directory, Action<Window,string> capture,
                                        System.Windows.Forms.ContextMenuStrip menu)
         {
@@ -50,6 +70,9 @@ namespace Pacer
                     Check(new AppearanceChoice(directory).ThemeId == theme.Id, "persisted ID");
                     Check(Token(window, "Surface") == theme.Roles["appBackground"] &&
                         Token(picker.Window, "Card") == theme.Roles["surface"], "live resources");
+                    CheckBadge(window, theme.Name);
+                    Check(((SolidColorBrush)card.Resources["DemoBadge"]).Color == Token(window, "Badge") &&
+                        ((SolidColorBrush)card.Resources["DemoHeader"]).Color == Token(window, "Header"), "preview");
                     foreach (var value in ThemeColors.Custom(theme))
                         Check(theme.Swatches.Contains(Token(window, value.Key)), "palette-only colors");
                     Check(Appearance.Contrast(Token(window, "MeterColor"), Token(window, "Track")) >= 3,
@@ -57,15 +80,17 @@ namespace Pacer
                     appearance.Style(Colors.White, Colors.Black, Colors.Green, false, 1);
                     Check(Token(window, "Accent") == theme.Roles["primaryAction"], "Windows changes ignored");
                     appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
+                    CheckBadge(window, theme.Name, true);
                     Check(Token(window, "Ink") == Colors.White && appearance.Active == theme, "contrast override");
                     appearance.Apply();
+                    CheckBadge(window, theme.Name);
                     Check(Token(window, "Ink") == theme.Roles["primaryText"], "contrast recovery");
-                    if (card == cards[1] || card == cards[2])
+                    int index = Array.IndexOf(cards, card);
+                    if (index <= 2 || index == 5 || index == 6)
                     {
                         await Task.Delay(140);
-                        string suffix = card == cards[1] ? "1" : "2";
-                        capture(picker.Window, "themes" + suffix);
-                        capture(window, "custom" + suffix);
+                        if (index <= 2) capture(picker.Window, "themes" + index);
+                        capture(window, "custom" + index);
                     }
                 }
                 var selected = appearance.Active;
@@ -89,6 +114,16 @@ namespace Pacer
             }
             Click(cards[0]);
             Check(appearance.Active == null && new AppearanceChoice(directory).ThemeId == null, "restore system");
+            foreach (Color accent in new[] { Colors.Black, Colors.White, Colors.Gray, Colors.Teal,
+                                             Colors.Yellow, Colors.RoyalBlue, Colors.HotPink, Colors.Lime })
+            {
+                appearance.Style(Colors.White, Colors.Black, accent, false, 1);
+                CheckBadge(window, "Windows light " + accent);
+                appearance.Style(Colors.Black, Colors.White, accent, false, 1);
+                CheckBadge(window, "Windows dark " + accent);
+            }
+            appearance.Style(Colors.White, Colors.Black, Colors.Blue, true, 1);
+            CheckBadge(window, "Windows light contrast", true);
             appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             Color light = Token(window, "Surface");
             appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1);

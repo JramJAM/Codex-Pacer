@@ -23,11 +23,39 @@ namespace Pacer
                 {"OnPressed", r["onPrimaryPressed"]}, {"Button", r["secondaryAction"]},
                 {"OnButton", r["onSecondaryAction"]}, {"Input", r["inputBackground"]},
                 {"InputBorder", r["inputBorder"]}, {"Selected", r["selectedBackground"]},
-                {"OnSelected", r["selectedForeground"]}, {"Tint", r["informationBackground"]},
-                {"OnTint", r["informationForeground"]}, {"Warning", r["warningBackground"]},
+                {"OnSelected", r["selectedForeground"]}, {"Warning", r["warningBackground"]},
                 {"OnWarning", r["warningForeground"]}, {"Elevated", r["elevatedSurface"]},
                 {"Graphic", r["graphicAccent"]}, {"Track", r["alternateSurface"]}
             };
+            // Dark schemes can already use their darkest swatch for the window.
+            // In that case put the header on a lighter, readable theme surface.
+            Color header = colors["Surface"], title = colors["Ink"];
+            Color badge = r["informationBackground"], text = r["informationForeground"];
+            if (!Darker(badge, header))
+            {
+                if (theme.Dark)
+                {
+                    badge = colors["Surface"];
+                    text = colors["Ink"];
+                    bool useCard = Darker(badge, colors["Card"]);
+                    header = useCard ? colors["Card"] : r["navigationBackground"];
+                    title = useCard ? colors["Ink"] : r["navigationText"];
+                }
+                else
+                {
+                    badge = r["navigationBackground"];
+                    text = r["navigationText"];
+                }
+                // Future collections may reuse the same navigation and surface colors.
+                // The catalog already validates the text/background pair for readability.
+                if (!Darker(badge, header))
+                {
+                    bool darkSurface = Darker(colors["Surface"], colors["Ink"]);
+                    header = text = darkSurface ? colors["Ink"] : colors["Surface"];
+                    badge = title = darkSurface ? colors["Surface"] : colors["Ink"];
+                }
+            }
+            colors.SetHeader(header, title, badge, text, colors["ControlBorder"]);
             // Keep the graphic accent intact. Choose a contrasting outline for the meter.
             Color meter = colors["Graphic"];
             if (Appearance.Contrast(meter, colors["Card"]) < 3 ||
@@ -51,7 +79,7 @@ namespace Pacer
             Color secondary = contrast ? ink : Mix(card, ink, .73);
             Color edge = contrast ? ink : Mix(card, ink, .105);
             Color tint = contrast ? paper : Mix(surface, accent, .15);
-            return new ThemeColors
+            var colors = new ThemeColors
             {
                 {"Surface", surface}, {"Card", card}, {"Ink", ink}, {"Secondary", secondary},
                 {"Disabled", secondary}, {"Edge", edge}, {"ControlBorder", edge},
@@ -59,10 +87,29 @@ namespace Pacer
                 {"Accent", accent}, {"OnAccent", label}, {"Hover", accent}, {"OnHover", label},
                 {"Pressed", ink}, {"OnPressed", paper}, {"Button", card}, {"OnButton", ink},
                 {"Input", card}, {"InputBorder", secondary}, {"Selected", accent}, {"OnSelected", label},
-                {"Tint", tint}, {"OnTint", ink}, {"Warning", tint}, {"OnWarning", ink},
+                {"Warning", tint}, {"OnWarning", ink},
                 {"Elevated", card}, {"Graphic", contrast ? ink : accent}, {"Track", contrast ? paper : Mix(card, ink, .13)},
                 {"MeterColor", contrast ? ink : accent}
             };
+            Color badge = contrast || dark ? paper : Mix(surface, accent, .24);
+            colors.SetHeader(surface, ink, badge, ink, contrast ? ink : accent);
+            return colors;
+        }
+
+        static bool Darker(Color fill, Color background)
+        {
+            return Appearance.Luminance(fill) < Appearance.Luminance(background) &&
+                   Appearance.Contrast(fill, background) >= 1.2;
+        }
+
+        void SetHeader(Color header, Color title, Color badge, Color text, Color outline)
+        {
+            this["Header"] = header;
+            this["HeaderText"] = title;
+            this["Badge"] = badge;
+            this["BadgeText"] = text;
+            this["BadgeEdge"] = Appearance.Contrast(header, badge) >= 3 ? badge :
+                Appearance.Contrast(header, outline) >= 3 ? outline : title;
         }
 
         static Color Mix(Color first, Color second, double amount)

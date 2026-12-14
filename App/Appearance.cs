@@ -62,7 +62,7 @@ namespace Pacer
             return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
         }
 
-        static double Luminance(Color color)
+        internal static double Luminance(Color color)
         {
             return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
         }
