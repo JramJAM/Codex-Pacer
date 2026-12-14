@@ -71,6 +71,10 @@ namespace Pacer
                     Check(Token(window, "Surface") == theme.Roles["appBackground"] &&
                         Token(picker.Window, "Card") == theme.Roles["surface"], "live resources");
                     CheckBadge(window, theme.Name);
+                    PaceDashboardTests.CheckModeColors(window);
+                    ((RadioButton)window.FindName("WeeklyMode")).IsChecked = true;
+                    PaceDashboardTests.CheckModeColors(window);
+                    ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
                     Check(((SolidColorBrush)card.Resources["DemoBadge"]).Color == Token(window, "Badge") &&
                         ((SolidColorBrush)card.Resources["DemoHeader"]).Color == Token(window, "Header"), "preview");
                     foreach (var value in ThemeColors.Custom(theme))

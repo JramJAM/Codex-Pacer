@@ -2,7 +2,7 @@
 
 ## Overview
 
-JAM Codex Pacer shows how much of your weekly Codex allowance you can use today while keeping an equal share for each day until reset. The clock icon stays in the Windows notification area while you work.
+JAM Codex Pacer helps you spread your Codex usage across the week. **Daily Allowance** gives you a budget for today. **Weekly Pace** shows whether you’re using your weekly balance faster or slower than an even pace. The clock icon stays in the Windows notification area while you work.
 
 Pacer only reads usage. It cannot pause Codex, buy credits, use a reset or change your account. Other limits, such as a shorter usage window, may still apply.
 
@@ -21,12 +21,14 @@ Pacer only reads usage. It cannot pause Codex, buy credits, use a reset or chang
 ## Getting Started
 
 1. Wait for **Updated** and the time of the latest check.
-2. Read **points left** in the circle. One point means one percentage point of your full weekly limit. Using one point takes a weekly balance of 66% down to 65%.
-3. Use **Stop at** as your target for the weekly meter. The small vertical line on the bar marks that target.
+2. Choose **Daily Allowance** or **Weekly Pace** at the top of the dashboard. Daily Allowance is the default. Pacer remembers your choice when you quit. Switching keeps your daily plan intact.
+3. Read the number in the circle. One point means one percentage point of your full weekly limit. Using one point takes a weekly balance of 66% down to 65%.
 
 ## How to Use
 
 ### Pace your day
+
+In **Daily Allowance**, read **points left** in the circle. Use **Stop at** as your target for the weekly meter. The small vertical line on the bar marks that target.
 
 Suppose it’s Monday afternoon, your weekly balance is 66%, and your reset is Saturday at 4 AM. Five shares cover Monday through Friday. Today’s share is **13.2 points**, so aim to leave **52.8%**. If Codex shows whole percentages, stop at about **53%** to leave a little room.
 
@@ -44,6 +46,28 @@ After three points of use, the weekly balance is 63% and you have 10.2 points le
 **Stop for today** means you’ve reached or passed your daily target. Pacer can ask Windows to notify you when a check detects that you’ve crossed it while the window is hidden. Notifications depend on your Windows settings. Leave extra room before a long task because readings can lag and the display rounds to tenths.
 
 ![Pacer showing that today's allowance was exceeded by 0.8 points](docs/screenshots/stop.png)
+
+### Stay above zero with Weekly Pace
+
+Select **Weekly Pace** to track the whole seven-day window. Aim to keep the number in the circle **above zero**. The vertical line on the weekly bar shows the balance you’d have left at an even pace. It moves from 100% to 0% over the 168 hours leading up to your Codex reset.
+
+Pacer subtracts that target from your remaining weekly percentage. Halfway through the week the target is 50%.
+
+| Weekly balance | Pace points | What to do |
+| --- | --- | --- |
+| 60% | +10.0 | You’re ahead. Keep some room above zero. |
+| 50% | 0.0 | The warning starts here. Pause to build a cushion. |
+| 45% | −5.0 | You’re below pace. Pause for about 8 hours and 24 minutes to reach zero. |
+
+![Weekly Pace showing 10 points ahead with 60% remaining and a 50% target](docs/screenshots/weekly.png)
+
+The ring grows clockwise for positive points and counterclockwise for negative points. The score can keep falling below zero. When you pause, it rises by about 0.595 points per hour. For example, a six-hour break takes −3.0 to about +0.6 if no other usage is reported. If the weekly balance is empty, wait for the reset.
+
+![Weekly Pace showing 5 points below pace and the estimated pause to reach zero](docs/screenshots/behind.png)
+
+The score updates about every five seconds using the latest balance. Codex usage checks still run about once a minute. The daily boundary and switching modes don’t restart the week. At the weekly reset, Pacer waits for the new Codex reading.
+
+While the dashboard is hidden, a check that takes you from above zero to zero or below can trigger a Windows notification. Staying below zero won’t repeat the alert. Only the selected mode sends alerts.
 
 ### Choose a theme
 
@@ -80,16 +104,17 @@ Clear the checkbox to turn automatic startup off. If you want to move the execut
 ### Use the tray
 
 - Pacer checks about once a minute, including while hidden. Choose **Refresh** or press **F5** for an immediate check.
-- Choose **Hide to tray**, press **Esc**, minimize or close the window. Hover over the clock icon near the Windows clock to see your balance. Check the hidden icons arrow if necessary.
+- Choose **Hide to tray**, press **Esc**, minimize or close the window. Hover over the clock icon near the Windows clock to see your daily allowance or signed weekly pace. Check the hidden icons arrow if necessary.
 - Click the icon or run the executable again to reopen the window. Right-click the icon for **Open JAM Codex Pacer**, **Refresh** or **Quit**.
 - Press **Ctrl+Q** in the window to quit. Launch it again when you want to resume monitoring.
 
 ## Troubleshooting
 
 - If Pacer doesn’t start at sign-in, check that the executable is still in its original location. In Windows **Settings → Apps → Startup**, make sure Windows hasn’t disabled JAM Codex Pacer. If another copy already owns the startup entry, clear the checkbox in that copy first.
-- **Last known values only** means the figures may be out of date. Check your connection and sign-in, then choose **Refresh**. Pacer retries after about two minutes. After the daily boundary it hides old figures until a fresh reading arrives.
+- **Last known values only** means the daily figures may be out of date. After the daily boundary, Daily Allowance hides old figures until a fresh reading arrives.
+- **Waiting for a fresh weekly reading** means Weekly Pace has hidden the score because the check failed, the balance is at least three minutes old or the clock or reset changed. Check your connection and sign-in, then choose **Refresh**. Pacer retries failed checks after about two minutes.
 - **No weekly limit** means Codex did not provide a usable seven-day reading. Check your account in Codex and try again later. Pacer will not estimate a weekly limit from a shorter window.
 - **Cannot save or open a plan** means Windows could not access `%LOCALAPPDATA%\JAM Codex Pacer\budget.txt`. Check folder permissions and available disk space, then restart Pacer. A damaged file is kept with a `.damaged` suffix when the next successful reading creates a fresh plan.
 - If your saved theme is missing or invalid, Pacer uses **System Default**. Open **Themes** and pick an available card to save a new choice. If the collection is unavailable, replace the executable with a complete build.
-- Pacer saves your appearance choice in `appearance.txt` beside `budget.txt`. If it can’t save the choice, you can still switch modes for the current session.
+- Pacer saves the pacing mode in `mode.txt` and your appearance in `appearance.txt` beside `budget.txt`. If a choice can’t be saved, it still works for this session. Check folder permissions and switch again.
 - The budget file contains only the opening and latest weekly balances and the check and reset times. Pacer uses one plan per Windows user. If you switch Codex accounts with identical reset times, the previous target can carry over. To start fresh, quit Pacer, rename `budget.txt` to an unused backup name and reopen the app.

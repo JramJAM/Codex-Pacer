@@ -1,0 +1,72 @@
+using System;
+
+namespace Pacer
+{
+    internal static class WeeklyPaceTests
+    {
+        static void Check(bool ok, string step)
+        {
+            if (!ok) throw new Exception("Weekly pace test failed - " + step);
+        }
+
+        static void Reject(Plan plan, DateTimeOffset now)
+        {
+            try { new WeeklyPace(plan, now); }
+            catch (ArgumentOutOfRangeException) { return; }
+            throw new Exception("Accepted an expired or future weekly observation.");
+        }
+
+        internal static void Run()
+        {
+            var start = new DateTimeOffset(2026, 12, 12, 4, 0, 0, TimeSpan.Zero);
+            var reset = start.AddHours(168);
+            var half = start.AddHours(84);
+            var full = new Plan(new Reading(100m, reset), start.AddMinutes(-5), TimeZoneInfo.Utc, 100m);
+            Check(new WeeklyPace(full, full.Checked).Target == 100m, "clock skew capped");
+            Check(new WeeklyPace(full, start).Points == 0m, "week begins at 100%");
+            Reject(full, full.Checked.AddTicks(-1));
+            Reject(full, reset);
+            Reject(full, reset.AddMinutes(1));
+
+            Func<decimal, Plan> midweek = value =>
+                new Plan(new Reading(value, reset), half, TimeZoneInfo.Utc, 80m);
+            var ahead = new WeeklyPace(midweek(60m), half);
+            var even = new WeeklyPace(midweek(50m), half);
+            var behind = new WeeklyPace(midweek(45m), half);
+            Check(ahead.Target == 50m && ahead.Points == 10m && !ahead.Warning &&
+                ahead.Signed == "+" + 10m.ToString("0.0") && ahead.UntilEven == TimeSpan.Zero, "ahead");
+            Check(even.Points == 0m && even.Warning && even.Signed == 0m.ToString("0.0") &&
+                even.UntilEven == TimeSpan.Zero, "warning at exact zero");
+            Check(behind.Points == -5m && behind.Warning && behind.Signed == "\u2212" + 5m.ToString("0.0") &&
+                behind.UntilEven == TimeSpan.FromMinutes(504), "negative pace and time to even");
+
+            var paused = midweek(47m);
+            var atZero = half.Add(new WeeklyPace(paused, half).UntilEven);
+            var before = new WeeklyPace(paused, atZero.AddTicks(-1));
+            var after = new WeeklyPace(paused, atZero.AddTicks(1));
+            Check(before.Warning && before.Signed == "\u2212<" + .1m.ToString("0.0") &&
+                before.UntilEven.Ticks == 1 && new WeeklyPace(paused, atZero).Points == 0m &&
+                !after.Warning && after.Signed == "+<" + .1m.ToString("0.0"), "one tick either side of zero");
+            Check(new WeeklyPace(paused, half.AddHours(6)).Signed == "+" + .6m.ToString("0.0"),
+                "six hours of recovery from minus three");
+            var nextDay = new Plan(new Reading(47m, reset), paused.NextDay, TimeZoneInfo.Utc, 47m);
+            Check(new WeeklyPace(paused, paused.NextDay).Points == new WeeklyPace(nextDay, paused.NextDay).Points,
+                "new daily opening has no effect");
+            var exhausted = new WeeklyPace(midweek(0m), half);
+            Check(exhausted.UntilEven == reset - half, "empty balance cannot recover before reset");
+            var replacement = new Plan(new Reading(98m, reset.AddDays(7)), reset, TimeZoneInfo.Utc, 98m);
+            Check(new WeeklyPace(replacement, reset).Points == -2m, "new reset uses full reference");
+
+            var east = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            foreach (var end in new[] {
+                new DateTimeOffset(2026, 3, 11, 12, 0, 0, TimeSpan.FromHours(-4)),
+                new DateTimeOffset(2026, 11, 4, 12, 0, 0, TimeSpan.FromHours(-5)) })
+            {
+                var now = TimeZoneInfo.ConvertTime(end.AddHours(-84), east);
+                var plan = new Plan(new Reading(50m, end), now, east, 50m);
+                Check(now.Offset != end.Offset && new WeeklyPace(plan, now).Points == 0m, "DST midpoint");
+            }
+            Console.WriteLine("Weekly pace checks passed.");
+        }
+    }
+}

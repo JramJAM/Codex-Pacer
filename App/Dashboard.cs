@@ -11,9 +11,25 @@ namespace Pacer
 {
     internal sealed class Dashboard
     {
+        internal static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(3);
         public readonly Window Window;
         public Button Refresh { get { return Get<Button>("Refresh"); } }
         public CheckBox Startup { get { return Get<CheckBox>("Startup"); } }
+
+        public RadioButton DailyMode { get { return Get<RadioButton>("DailyMode"); } }
+        public RadioButton WeeklyMode { get { return Get<RadioButton>("WeeklyMode"); } }
+        bool weekly;
+        string modeWarning;
+
+        public void SetMode(ModeChoice mode)
+        {
+            weekly = mode.Weekly;
+            modeWarning = mode.Warning;
+            (weekly ? WeeklyMode : DailyMode).IsChecked = true;
+            Text("Heading", weekly ? "This week" : "Today’s allowance");
+            Text("NextLabel", weekly ? "Time to reset" : "Next allowance");
+            Get<Border>("Marker").ToolTip = weekly ? "Balance for a pace of zero" : "Daily stop point";
+        }
 
         public void ShowStartup(bool? enabled, string message)
         {
@@ -53,20 +69,24 @@ namespace Pacer
 
         static Geometry Ring(double fraction)
         {
+            bool negative = fraction < 0;
+            fraction = Math.Abs(fraction);
             if (fraction >= 1) return new EllipseGeometry(new Point(66, 66), 61, 61);
             if (fraction <= 0) return Geometry.Empty;
-            double angle = 2 * Math.PI * fraction;
+            double angle = 2 * Math.PI * fraction * (negative ? -1 : 1);
             var end = new Point(66 + 61 * Math.Sin(angle), 66 - 61 * Math.Cos(angle));
             var path = new StreamGeometry();
             using (var context = path.Open())
             {
                 context.BeginFigure(new Point(66, 5), false, false);
-                context.ArcTo(end, new Size(61, 61), 0, fraction > .5, SweepDirection.Clockwise, true, false);
+                context.ArcTo(end, new Size(61, 61), 0, fraction > .5,
+                    negative ? SweepDirection.Counterclockwise : SweepDirection.Clockwise, true, false);
             }
             return path;
         }
 
         Plan shown;
+        decimal markerTarget;
 
         void ResizeBar()
         {
@@ -74,28 +94,72 @@ namespace Pacer
             var marker = Get<Border>("Marker");
             double width = ((Grid)bar.Parent).ActualWidth;
             bar.Width = shown == null ? 0 : width * (double)shown.Remaining / 100;
-            marker.Visibility = shown != null && shown.Target > 0 ? Visibility.Visible : Visibility.Collapsed;
+            marker.Visibility = shown != null && markerTarget > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (shown != null)
-                marker.Margin = new Thickness(Math.Max(0, width * (double)shown.Target / 100 - 2), 0, 0, 0);
+                marker.Margin = new Thickness(Math.Max(0, Math.Min(width - 4, width * (double)markerTarget / 100 - 2)), 0, 0, 0);
         }
 
         public string Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning)
         {
-            bool expired = last != null && (now >= last.NextDay || now < last.Checked);
-            bool stale = error != null || (last != null && now - last.Checked >= TimeSpan.FromMinutes(3));
-            shown = expired ? null : last;
+            bool expired = last != null && (now >= (weekly ? last.Reset : last.NextDay) || now < last.Checked);
+            bool stale = error != null || (last != null && now - last.Checked >= MaxAge);
+            shown = expired || (weekly && stale) ? null : last;
             var p = shown;
-            bool stop = p != null && p.Left == 0;
-            string notice = expired ? "Waiting for a new daily reading. " :
+            string notice = weekly && (expired || (stale && last != null)) ? "Waiting for a fresh weekly reading. " :
+                expired ? "Waiting for a new daily reading. " :
                 stale && p != null ? "Last known values only. " : "";
-            notice = (notice + error + " " + warning).Trim();
+            notice = (notice + error + " " + warning + " " + modeWarning).Trim();
             Text("Notice", notice);
             Get<TextBlock>("Notice").Visibility = notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             Text("Status", checking ? "Checking Codex…" : p == null ? "No current reading" :
                 (stale ? "Last read " : "Updated ") + p.Checked.LocalDateTime.ToShortTimeString());
             Refresh.IsEnabled = !checking;
 
-            Text("Days", p == null ? "Weekly plan" : p.Days == 1 ? "Final day" : p.Days + " days left");
+            int days = p == null ? 0 : weekly ? Math.Min(7, (int)Math.Ceiling((p.Reset - now).TotalDays)) : p.Days;
+            Text("Days", days == 0 ? "Weekly plan" : days == 1 ? "Final day" : days + " days left");
+            Text("Weekly", p == null ? "—" : Points(p.Remaining) + "%");
+            Text("Reset", p == null ? "—" : When(p.Reset));
+            string hint = weekly ? DrawPace(p, now, checking) : DrawDaily(p, checking, stale);
+            ResizeBar();
+            return hint;
+        }
+
+        static string Duration(TimeSpan span)
+        {
+            int minutes = (int)Math.Ceiling(span.TotalMinutes);
+            return minutes < 60 ? minutes + " min" : minutes / 60 + "h " + minutes % 60 + "m";
+        }
+
+        string DrawPace(Plan p, DateTimeOffset now, bool checking)
+        {
+            var pace = p == null ? null : new WeeklyPace(p, now);
+            markerTarget = pace == null ? 0 : pace.Target;
+            Text("Unit", "pace points");
+            Text("Left", pace == null ? "—" : pace.Signed);
+            Get<Path>("Meter").Data = Ring(pace == null ? 0 : (double)pace.Points / 100);
+            Text("Next", p == null ? "—" : Duration(p.Reset - now));
+            if (pace == null)
+            {
+                Text("Advice", checking ? "Checking…" : "Unavailable");
+                Text("Goal", "Waiting for Codex");
+                Text("Spent", "");
+                return checking ? "Weekly Pace · Checking…" : "Weekly Pace · No current reading";
+            }
+
+            Text("Advice", pace.Points > 0 ? "Ahead of pace" : pace.Points < 0 ? "Below pace" : "At zero");
+            Text("Goal", !pace.Warning ? "Keep this above zero." :
+                p.Remaining == 0 ? "Weekly limit reached. Wait for reset." :
+                pace.Points == 0 ? "Pause to get above zero." :
+                "Pause for about " + Duration(pace.UntilEven) + " to reach zero.");
+            Text("Spent", "Pace target  " + Points(pace.Target) + "%");
+            return "Weekly Pace " + pace.Signed + " pts · " + (pace.Warning ? "Pause" : "Ahead") +
+                " · " + Points(p.Remaining) + "% left";
+        }
+
+        string DrawDaily(Plan p, bool checking, bool stale)
+        {
+            markerTarget = p == null ? 0 : p.Target;
+            bool stop = p != null && p.Left == 0;
             Text("Left", p == null ? "—" : Points(p.Left));
             Text("Unit", p != null && p.Left == 1 ? "point left" : "points left");
             Get<Path>("Meter").Data = Ring(p == null || p.Allowance == 0 ? 0 : (double)(p.Left / p.Allowance));
@@ -107,10 +171,7 @@ namespace Pacer
                 p.Remaining < p.Target ? Points(p.Target - p.Remaining) + " points over" :
                 Points(p.Allowance - p.Left) +
                 " of " + Points(p.Allowance) + " points used");
-            Text("Weekly", p == null ? "—" : Points(p.Remaining) + "%");
             Text("Next", p == null ? "—" : When(p.NextDay));
-            Text("Reset", p == null ? "—" : When(p.Reset));
-            ResizeBar();
             if (p == null) return checking ? "Checking Codex…" : "Weekly usage unavailable";
             if (stale) return "Reading out of date · Open to check";
             return (stop ? "Stop for today" : Points(p.Left) + " pts left today") +

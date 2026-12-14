@@ -21,6 +21,46 @@
       <Setter Property="FontSize" Value="16"/>
       <Setter Property="Margin" Value="0,0,10,0"/>
     </Style>
+    <Style x:Key="PacingMode" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource OnButton}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border Name="Frame" BorderThickness="1" CornerRadius="6" Padding="6,7"
+                    Background="{DynamicResource Button}" BorderBrush="{DynamicResource ControlBorder}">
+              <Grid>
+                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                  <Path Name="Check" Data="M0,5 L4,9 L12,0" StrokeThickness="2" Margin="0,0,8,0"
+                        Stroke="{TemplateBinding Foreground}" VerticalAlignment="Center" Visibility="Collapsed"/>
+                  <TextBlock Name="Label" Text="{TemplateBinding Content}" FontWeight="SemiBold"
+                             Foreground="{TemplateBinding Foreground}"/>
+                </StackPanel>
+                <Border Name="FocusRing" Margin="-4,-5" BorderThickness="2" CornerRadius="4"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Selected}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource SelectedBorder}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnSelected}"/>
+                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Label" Property="TextDecorations" Value="Underline"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Pressed}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnPressed}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FocusRing" Property="BorderBrush"
+                        Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel Name="Body" Width="426">
@@ -38,10 +78,17 @@
                   VerticalAlignment="Center" Padding="0" FontSize="18" TabIndex="0"
                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="&#xE790;"
                   AutomationProperties.Name="Themes" ToolTip="Themes"/>
-          <TextBlock Text="Today’s allowance" Foreground="{DynamicResource HeaderText}" FontWeight="SemiBold" FontSize="23"/>
+          <TextBlock Name="Heading" Text="Today’s allowance" Foreground="{DynamicResource HeaderText}" FontWeight="SemiBold" FontSize="23"/>
         </DockPanel>
       </Border>
       <StackPanel Margin="22,8,22,18">
+        <UniformGrid Rows="1" Margin="0,0,0,12" KeyboardNavigation.TabNavigation="Once"
+                     KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabIndex="2">
+          <RadioButton Name="DailyMode" Style="{StaticResource PacingMode}" GroupName="Mode"
+                       Margin="0,0,3,0" Content="Daily Allowance" ToolTip="Keep an equal share for each day"/>
+          <RadioButton Name="WeeklyMode" Style="{StaticResource PacingMode}" GroupName="Mode"
+                       Margin="3,0,0,0" Content="Weekly Pace" ToolTip="Stay above zero over the full seven days"/>
+        </UniformGrid>
         <TextBlock Name="AppearanceNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,12"
                    AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Notice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,14"
@@ -56,13 +103,15 @@
                 <Path Data="{Binding Data, ElementName=Meter}" Stroke="{DynamicResource Graphic}" StrokeThickness="6"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 <StackPanel VerticalAlignment="Center">
-                  <TextBlock Name="Left" HorizontalAlignment="Center" FontSize="34" FontWeight="SemiBold"/>
+                  <Viewbox StretchDirection="DownOnly" MaxWidth="106">
+                    <TextBlock Name="Left" TextWrapping="NoWrap" FontSize="34" FontWeight="SemiBold"/>
+                  </Viewbox>
                   <TextBlock Name="Unit" HorizontalAlignment="Center" Margin="0,-2,0,6"
                              Foreground="{DynamicResource Secondary}" FontSize="13"/>
                 </StackPanel>
               </Grid>
               <StackPanel VerticalAlignment="Center">
-                <TextBlock Name="Advice" FontSize="21" FontWeight="SemiBold"/>
+                <TextBlock Name="Advice" AutomationProperties.LiveSetting="Polite" FontSize="21" FontWeight="SemiBold"/>
                 <TextBlock Name="Goal" Margin="0,2,0,13" Foreground="{DynamicResource Secondary}"/>
                 <TextBlock Name="Spent" FontWeight="SemiBold"/>
               </StackPanel>
@@ -86,7 +135,7 @@
           <StackPanel>
             <DockPanel>
               <TextBlock Style="{StaticResource Symbol}" Text="&#xE823;"/>
-              <TextBlock Text="Next allowance"/>
+              <TextBlock Name="NextLabel" Text="Next allowance"/>
               <TextBlock Name="Next" FontWeight="SemiBold" TextAlignment="Right"/>
             </DockPanel>
             <Border Height="1" Background="{DynamicResource Edge}" Margin="0,13"/>
@@ -98,7 +147,7 @@
           </StackPanel>
         </Border>
         <CheckBox Name="Startup" Margin="2,17,0,0"
-                  Foreground="{DynamicResource Ink}" TabIndex="2"
+                  Foreground="{DynamicResource Ink}" TabIndex="3"
                   Content="Start with _Windows in the system tray"
                   ToolTip="Check usage in the background when you sign in to Windows.">
           <CheckBox.Template>
@@ -135,9 +184,9 @@
         <DockPanel Margin="0,17,0,0">
           <Button Name="Hide" DockPanel.Dock="Right" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
                   Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                  BorderBrush="{DynamicResource ControlBorder}" TabIndex="4"/>
+                  BorderBrush="{DynamicResource ControlBorder}" TabIndex="5"/>
           <Button Name="Refresh" DockPanel.Dock="Right" Content="_Refresh" Margin="0,0,8,0"
-                  ToolTip="Check Codex usage (F5)" TabIndex="3"/>
+                  ToolTip="Check Codex usage (F5)" TabIndex="4"/>
           <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
         </DockPanel>
       </StackPanel>

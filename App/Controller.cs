@@ -20,6 +20,7 @@ namespace Pacer
         readonly TrayMenu menu;
         readonly Forms.ToolStripItem refreshItem;
         readonly Dashboard view;
+        readonly ModeChoice mode;
         internal Appearance Appearance { get { return view.Appearance; } }
         internal Window Window { get { return view.Window; } }
         DateTimeOffset due;
@@ -28,9 +29,13 @@ namespace Pacer
         string error = "";
 
         internal Controller(Budget budget, Func<CancellationToken, Reading> read, WindowsStartup startup,
-            AppearanceChoice choice)
+            AppearanceChoice choice, ModeChoice mode)
         {
             view = new Dashboard(choice);
+            this.mode = mode;
+            view.SetMode(mode);
+            view.DailyMode.Checked += delegate { ChangeMode(false); };
+            view.WeeklyMode.Checked += delegate { ChangeMode(true); };
             this.startup = startup;
             this.budget = budget;
             view.Startup.Click += delegate { SyncStartup(view.Startup.IsChecked); };
@@ -59,7 +64,18 @@ namespace Pacer
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
             tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(
                 System.Reflection.Assembly.GetExecutingAssembly().Location);
-            timer.Tick += delegate { if (DateTimeOffset.Now >= due) Refresh(); };
+            timer.Tick += delegate {
+                if (DateTimeOffset.Now >= due && task == null) Refresh();
+                else if (mode.Weekly) Draw();
+            };
+        }
+
+        void ChangeMode(bool weekly)
+        {
+            if (mode.Weekly == weekly) return;
+            mode.Set(weekly);
+            view.SetMode(mode);
+            Draw();
         }
 
         void SyncStartup(bool? requested)
@@ -123,6 +139,7 @@ namespace Pacer
             Window.Show();
             Window.Activate();
             if (DateTimeOffset.Now >= due || error != null) Refresh();
+            else if (mode.Weekly) Draw();
         }
 
         void Draw()
@@ -130,7 +147,29 @@ namespace Pacer
             refreshItem.Enabled = task == null;
             string hint = view.Draw(budget.Last, DateTimeOffset.Now, task != null, error, budget.Warning);
             string tooltip = Program.Title + "\n" + hint;
-            tray.Text = tooltip.Substring(0, Math.Min(tooltip.Length, 63));
+            tooltip = tooltip.Substring(0, Math.Min(tooltip.Length, 63));
+            if (tray.Text != tooltip) tray.Text = tooltip;
+        }
+
+        // Only a new reading can move pace down through zero. Never alert on a
+        // redraw, a mode switch, a new week or repeated readings below zero.
+        internal static string Alert(Plan previous, Plan plan, bool weekly)
+        {
+            if (previous == null || plan.Reset != previous.Reset || plan.Checked < previous.Checked)
+                return null;
+            if (weekly)
+            {
+                // Count recovery between fresh reads, but don't assume unused
+                // time during an outage. Both observations share the same reset.
+                bool fresh = plan.Checked - previous.Checked < Dashboard.MaxAge;
+                var before = new WeeklyPace(previous, fresh ? plan.Checked : previous.Checked);
+                if (!before.Warning && new WeeklyPace(plan, plan.Checked).Warning)
+                    return plan.Remaining == 0 ? "Weekly limit reached. Wait for the weekly reset." :
+                        "Weekly Pace is at or below zero. Pause to get back above zero.";
+            }
+            else if (plan.Left == 0 && previous.Left > 0 && plan.Checked < previous.NextDay)
+                return "You’ve reached today’s stop point.";
+            return null;
         }
 
         internal async void Refresh()
@@ -146,21 +185,24 @@ namespace Pacer
                 var previous = budget.Last;
                 var plan = budget.Update(reading, DateTimeOffset.Now);
                 error = null;
-                if (plan.Left == 0 && previous != null && previous.Left > 0 &&
-                    plan.Reset == previous.Reset && plan.Checked < previous.NextDay && !Window.IsVisible)
-                    tray.ShowBalloonTip(6000, Program.Title, "You’ve reached today’s stop point.", Forms.ToolTipIcon.Info);
+                string alert = Alert(previous, plan, mode.Weekly);
+                if (alert != null && !Window.IsVisible)
+                    tray.ShowBalloonTip(6000, Program.Title, alert, Forms.ToolTipIcon.Info);
             }
             catch (OperationCanceledException) { if (!closing) error = "Check cancelled. Refresh to retry."; }
             catch (ReadFailure ex) { error = ex.Message; }
-            catch (Exception) { error = "Could not update your allowance. Refresh to try again."; }
+            catch (Exception) { error = "Could not update usage. Refresh to try again."; }
             finally
             {
                 task = null;
                 if (!closing)
                 {
                     due = DateTimeOffset.Now.AddMinutes(error == null ? 1 : 2);
-                    if (budget.Last != null && budget.Last.NextDay > DateTimeOffset.Now && budget.Last.NextDay < due)
-                        due = budget.Last.NextDay;
+                    if (budget.Last != null)
+                    {
+                        var boundary = budget.Last.NextDay > DateTimeOffset.Now ? budget.Last.NextDay : budget.Last.Reset;
+                        if (boundary > DateTimeOffset.Now && boundary < due) due = boundary;
+                    }
                     Draw();
                 }
             }

@@ -23,6 +23,8 @@ namespace Pacer
                 var startup = new WindowsStartup(keyPath, Path.Combine(directory, Program.Title + ".exe"));
                 CheckStartup(startup, keyPath, directory);
                 AppearanceChoiceTests.Run();
+                ModeChoiceTests.Run();
+                WeeklyPaceTests.Run();
                 ThemeCatalogTests.Run();
                 ReaderTests.Run();
                 BudgetTests.Run();
@@ -37,7 +39,7 @@ namespace Pacer
                     ++calls;
                     if (calls == 2) throw new ReadFailure("Check your connection and refresh.");
                     return new Reading(calls == 1 ? 63 : 52, reset);
-                }, startup, new AppearanceChoice(directory)))
+                }, startup, new AppearanceChoice(directory), new ModeChoice(directory)))
                 {
                     app.Startup += async delegate {
                         try
@@ -125,6 +127,7 @@ namespace Pacer
             if (!startup.Enabled) throw new Exception("Enable at sign-in");
             await Task.Delay(120);
             await CheckAppearance(pacer, directory);
+            await PaceDashboardTests.Run(pacer, directory, Capture);
             await ThemeTests.Run(pacer, directory, Capture, Menu(pacer));
             if (!startup.Enabled || text("Weekly") != "63%") throw new Exception("Switch affected app state");
             toggle.IsChecked = false;
