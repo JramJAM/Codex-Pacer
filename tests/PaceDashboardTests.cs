@@ -64,7 +64,7 @@ namespace Pacer
                 "accessible switch to weekly");
             CheckModeColors(window);
             var mode = new ModeChoice(directory);
-            var view = new Dashboard(new AppearanceChoice(directory));
+            var view = new Dashboard(new AppearanceChoice(directory), sleep: new SleepChoice(directory));
             view.SetMode(mode);
             view.Window.Show();
             var screen = view.Window;

@@ -12,32 +12,51 @@ namespace Pacer
         internal TimeSpan UntilEven { get; private set; }
         internal DateTimeOffset? RunOut { get; private set; }
         internal bool JustStarted { get; private set; }
+        internal bool Adjusted { get; private set; }
+        internal bool Sleeping { get; private set; }
+        internal bool NoAwakeTimeLeft { get; private set; }
+        internal TimeSpan AwakeBreak { get; private set; }
+        internal bool CanRecover { get; private set; }
 
-        internal WeeklyPace(Plan plan, DateTimeOffset now)
+        internal static AwakeWindow Schedule(Plan plan, SleepChoice sleep)
+        {
+            return sleep == null || !sleep.Enabled ? null :
+                new AwakeWindow(plan.Reset, sleep.Bedtime, sleep.Duration, TimeZoneInfo.Local);
+        }
+
+        internal WeeklyPace(Plan plan, DateTimeOffset now, AwakeWindow schedule = null)
         {
             if (plan == null) throw new ArgumentNullException("plan");
             if (now < plan.Checked || now >= plan.Reset) throw new ArgumentOutOfRangeException("now");
 
             // DateTimeOffset subtraction measures real time across clock changes.
             // Plan tolerates slight clock skew, but the reference never exceeds 100%.
-            long ticks = (plan.Reset - now).Ticks;
-            JustStarted = WeekTicks - ticks < TimeSpan.TicksPerMinute;
-            Target = Math.Min(100m, 100m * ticks / WeekTicks);
+            Adjusted = schedule != null;
+            Sleeping = Adjusted && schedule.IsSleeping(now);
+            long total = Adjusted ? schedule.TotalTicks : WeekTicks;
+            long ticks = Adjusted ? schedule.RemainingTicks(now) : (plan.Reset - now).Ticks;
+            long elapsed = total - ticks;
+            NoAwakeTimeLeft = ticks == 0;
+            JustStarted = elapsed < TimeSpan.TicksPerMinute;
+            Target = total == 0 ? 0 : Math.Min(100m, 100m * ticks / total);
             Points = plan.Remaining - Target;
             if (Points < 0m)
             {
-                decimal ticksToEven = ticks - plan.Remaining * WeekTicks / 100m;
-                UntilEven = TimeSpan.FromTicks((long)Math.Ceiling(ticksToEven));
+                decimal ticksToEven = ticks - plan.Remaining * total / 100m;
+                AwakeBreak = TimeSpan.FromTicks((long)Math.Ceiling(ticksToEven));
+                var even = Adjusted ? schedule.Advance(now, AwakeBreak.Ticks) : now.Add(AwakeBreak);
+                CanRecover = plan.Remaining > 0 && even.HasValue && even.Value < plan.Reset;
+                if (even.HasValue) UntilEven = even.Value - now;
+            }
 
-                // At the average rate since the weekly window opened, each used
-                // point took elapsed / used ticks. Only forecast within this week.
-                long elapsed = WeekTicks - ticks;
-                decimal used = 100m - plan.Remaining;
-                if (elapsed > 0 && plan.Remaining > 0 && used > 0)
-                {
-                    decimal timeLeft = elapsed * plan.Remaining / used;
-                    RunOut = now.AddTicks((long)Math.Floor(timeLeft));
-                }
+            // At exactly zero the last awake interval can end before reset.
+            // During sleep the same awake-time projection stays fixed.
+            decimal used = 100m - plan.Remaining;
+            if (Warning && elapsed > 0 && plan.Remaining > 0 && used > 0)
+            {
+                long timeLeft = Points == 0m ? ticks : (long)Math.Floor(elapsed * plan.Remaining / used);
+                RunOut = Adjusted ? schedule.Advance(now, Math.Max(1L, timeLeft)) : now.AddTicks(timeLeft);
+                if (RunOut >= plan.Reset) RunOut = null;
             }
         }
 

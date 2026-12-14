@@ -74,6 +74,7 @@ namespace Pacer
                     PaceDashboardTests.CheckModeColors(window);
                     ((RadioButton)window.FindName("WeeklyMode")).IsChecked = true;
                     PaceDashboardTests.CheckModeColors(window);
+                    SleepPaceTests.CheckFields(window);
                     ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
                     Check(((SolidColorBrush)card.Resources["DemoBadge"]).Color == Token(window, "Badge") &&
                         ((SolidColorBrush)card.Resources["DemoHeader"]).Color == Token(window, "Header"), "preview");

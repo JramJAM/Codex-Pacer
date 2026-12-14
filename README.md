@@ -51,7 +51,7 @@ After three points of use, the weekly balance is 63% and you have 10.2 points le
 
 Select **Weekly Pace** to track the whole seven-day window. Aim to keep the number in the circle **above zero**. The vertical line on the weekly bar shows the balance you’d have left at an even pace. It moves from 100% to 0% over the 168 hours leading up to your Codex reset.
 
-Pacer subtracts that target from your remaining weekly percentage. Halfway through the week the target is 50%.
+Pacer subtracts that target from your remaining weekly percentage. With **Sleep Modifier** off, halfway through the week the target is 50%.
 
 | Weekly balance | Pace points | What to do |
 | --- | --- | --- |
@@ -76,6 +76,22 @@ The estimate changes as you work or take breaks. Pacer waits through the first m
 The score updates about every five seconds using the latest balance. Codex usage checks still run about once a minute. The daily boundary and switching modes don’t restart the week. At the weekly reset, Pacer waits for the new Codex reading.
 
 While the dashboard is hidden, a check that takes you from above zero to zero or below can trigger a Windows notification. Staying below zero won’t repeat the alert. Only the selected mode sends alerts.
+
+### Exclude sleep every night
+
+1. Select **Weekly Pace**. Check **Sleep Modifier** above **Hide to tray**. It starts off and only affects Weekly Pace.
+2. Enter your usual **Hours** of sleep each night. Use a decimal for part of an hour, such as **7.5** for seven hours and 30 minutes.
+3. Enter **Bedtime** in local time. You can type **11 PM** or **23:00**. Press **Enter** or leave the field to save. Pacer displays the time in 24-hour format.
+
+The starting example is **8 hours every night from 23:00**. Pacer remembers the checkbox and both values when you quit. Clear the checkbox to count all 168 hours again.
+
+![Sleep Modifier set to eight hours nightly at 23:00, with a pause estimate that includes sleep](docs/screenshots/sleep.png)
+
+In this example it’s 10 PM. You need a break of **3 hours and 24 minutes of awake time** to reach zero. One hour counts before bedtime. After sleeping from 11 PM to 7 AM, you still need 2 hours and 24 minutes. That makes **11 hours and 24 minutes in total** if you stop now.
+
+The target stays still during scheduled sleep. **Any Codex usage still counts**, including work on another device. Pacer uses the same schedule for the whole current week, even if you turn it on partway through. Your score can change immediately. The forecast uses your average per awake hour and skips future sleep when estimating when you’ll run out.
+
+Only the parts of each night inside the weekly window count. Pacer uses your computer’s local time and counts the actual hours you entered, so a clock change can shift your wake time. A skipped bedtime moves to the next valid minute. A repeated bedtime starts on its first occurrence.
 
 ### Choose a theme
 
@@ -125,4 +141,5 @@ Clear the checkbox to turn automatic startup off. If you want to move the execut
 - **Cannot save or open a plan** means Windows could not access `%LOCALAPPDATA%\JAM Codex Pacer\budget.txt`. Check folder permissions and available disk space, then restart Pacer. A damaged file is kept with a `.damaged` suffix when the next successful reading creates a fresh plan.
 - If your saved theme is missing or invalid, Pacer uses **System Default**. Open **Themes** and pick an available card to save a new choice. If the collection is unavailable, replace the executable with a complete build.
 - Pacer saves the pacing mode in `mode.txt` and your appearance in `appearance.txt` beside `budget.txt`. If a choice can’t be saved, it still works for this session. Check folder permissions and switch again.
+- Sleep Modifier saves its schedule in `sleep.txt` in the same folder. Enter more than zero and less than 24 hours, rounded to the nearest minute. If an entry is invalid, Pacer keeps your previous schedule. If the file is damaged, the modifier starts off and Pacer keeps a copy when you save a new schedule.
 - The budget file contains only the opening and latest weekly balances and the check and reset times. Pacer uses one plan per Windows user. If you switch Codex accounts with identical reset times, the previous target can carry over. To start fresh, quit Pacer, rename `budget.txt` to an unused backup name and reopen the app.

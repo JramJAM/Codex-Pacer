@@ -21,7 +21,7 @@ namespace Pacer
                 {"OnAccent", r["onPrimaryAction"]}, {"Hover", r["primaryHover"]},
                 {"OnHover", r["onPrimaryHover"]}, {"Pressed", r["primaryPressed"]},
                 {"OnPressed", r["onPrimaryPressed"]}, {"Button", r["secondaryAction"]},
-                {"OnButton", r["onSecondaryAction"]}, {"Input", r["inputBackground"]},
+                {"OnButton", r["onSecondaryAction"]}, {"Input", r["inputBackground"]}, {"InputText", r["inputText"]},
                 {"InputBorder", r["inputBorder"]}, {"Selected", r["selectedBackground"]},
                 {"OnSelected", r["selectedForeground"]}, {"Warning", r["warningBackground"]},
                 {"OnWarning", r["warningForeground"]}, {"Elevated", r["elevatedSurface"]},
@@ -86,7 +86,7 @@ namespace Pacer
                 {"SelectedBorder", contrast ? ink : accent}, {"Focus", ink},
                 {"Accent", accent}, {"OnAccent", label}, {"Hover", accent}, {"OnHover", label},
                 {"Pressed", ink}, {"OnPressed", paper}, {"Button", card}, {"OnButton", ink},
-                {"Input", card}, {"InputBorder", secondary}, {"Selected", accent}, {"OnSelected", label},
+                {"Input", card}, {"InputText", ink}, {"InputBorder", secondary}, {"Selected", accent}, {"OnSelected", label},
                 {"Warning", tint}, {"OnWarning", ink},
                 {"Elevated", card}, {"Graphic", contrast ? ink : accent}, {"Track", contrast ? paper : Mix(card, ink, .13)},
                 {"MeterColor", contrast ? ink : accent}

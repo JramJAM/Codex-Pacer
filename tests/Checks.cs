@@ -26,6 +26,9 @@ namespace Pacer
                 ModeChoiceTests.Run();
                 WeeklyPaceTests.Run();
                 ForecastTests.Run();
+                AwakeWindowTests.Run();
+                SleepChoiceTests.Run();
+                SleepPaceTests.Run();
                 ThemeCatalogTests.Run();
                 ReaderTests.Run();
                 BudgetTests.Run();
@@ -40,7 +43,7 @@ namespace Pacer
                     ++calls;
                     if (calls == 2) throw new ReadFailure("Check your connection and refresh.");
                     return new Reading(calls == 1 ? 63 : 52, reset);
-                }, startup, new AppearanceChoice(directory), new ModeChoice(directory)))
+                }, startup, new AppearanceChoice(directory), new ModeChoice(directory), new SleepChoice(directory)))
                 {
                     app.Startup += async delegate {
                         try
@@ -129,6 +132,7 @@ namespace Pacer
             await Task.Delay(120);
             await CheckAppearance(pacer, directory);
             await PaceDashboardTests.Run(pacer, directory, Capture);
+            await SleepPaceTests.Inspect(pacer, directory, Capture);
             await ThemeTests.Run(pacer, directory, Capture, Menu(pacer));
             if (!startup.Enabled || text("Weekly") != "63%") throw new Exception("Switch affected app state");
             toggle.IsChecked = false;

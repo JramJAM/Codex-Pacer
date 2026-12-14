@@ -61,6 +61,60 @@
         </Setter.Value>
       </Setter>
     </Style>
+      <ControlTemplate x:Key="SettingBox" TargetType="CheckBox">
+        <StackPanel Orientation="Horizontal" Background="Transparent">
+          <Border Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1"
+                  Background="{DynamicResource Input}" BorderBrush="{DynamicResource InputBorder}">
+            <Path Name="Tick" Visibility="Collapsed" Stroke="{DynamicResource OnAccent}"
+                  StrokeThickness="2" Data="M 3,8 L 7,12 L 13,4"/>
+          </Border>
+          <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+        </StackPanel>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+          </Trigger>
+          <Trigger Property="IsChecked" Value="True">
+            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
+            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
+            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+          </Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True">
+            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Focus}"/>
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    <Style x:Key="ScheduleField" TargetType="TextBox">
+      <Setter Property="Foreground" Value="{DynamicResource InputText}"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource InputText}"/>
+      <Setter Property="Background" Value="{DynamicResource Input}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Padding" Value="3,4"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="1" CornerRadius="5">
+              <ScrollViewer Name="PART_ContentHost" Focusable="False"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="BorderBrush" Value="{DynamicResource Focus}"/>
+        </Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="BorderBrush" Value="{DynamicResource Focus}"/>
+          <Setter Property="TextDecorations" Value="Underline"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
   </Window.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel Name="Body" Width="426">
@@ -150,47 +204,38 @@
             </DockPanel>
           </StackPanel>
         </Border>
-        <CheckBox Name="Startup" Margin="2,17,0,0"
+        <CheckBox Name="Startup" Template="{StaticResource SettingBox}" Margin="2,17,0,0"
                   Foreground="{DynamicResource Ink}" TabIndex="3"
                   Content="Start with _Windows in the system tray"
-                  ToolTip="Check usage in the background when you sign in to Windows.">
-          <CheckBox.Template>
-            <ControlTemplate TargetType="CheckBox">
-              <StackPanel Orientation="Horizontal" Background="Transparent">
-                <Border Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1"
-                        Background="{DynamicResource Input}" BorderBrush="{DynamicResource InputBorder}">
-                  <Path Name="Tick" Visibility="Collapsed" Stroke="{DynamicResource OnAccent}"
-                        StrokeThickness="2" Data="M 3,8 L 7,12 L 13,4"/>
-                </Border>
-                <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-              </StackPanel>
-              <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                </Trigger>
-                <Trigger Property="IsChecked" Value="True">
-                  <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
-                  <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
-                  <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                  <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Focus}"/>
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                  <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
-                </Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </CheckBox.Template>
-        </CheckBox>
+                  ToolTip="Check usage in the background when you sign in to Windows."/>
         <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
                    AutomationProperties.LiveSetting="Polite" FontSize="13"/>
+        <StackPanel Name="SleepPanel" Visibility="Collapsed" Margin="2,10,0,0">
+          <DockPanel>
+            <CheckBox Name="SleepToggle" Template="{StaticResource SettingBox}" Content="_Sleep Modifier"
+                      VerticalAlignment="Center" Foreground="{DynamicResource Ink}" TabIndex="4"
+                      ToolTip="Exclude scheduled sleep every night from Weekly Pace. Usage still counts."/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <TextBlock Text="Hours" Margin="0,0,6,0"/>
+              <TextBox Name="SleepHours" Style="{StaticResource ScheduleField}" Width="51" TabIndex="5"
+                       AutomationProperties.Name="Hours of sleep per night"
+                       ToolTip="Hours each night, for example 8 or 7.5. Press Enter to save."/>
+              <TextBlock Text="Bedtime" Margin="10,0,6,0"/>
+              <TextBox Name="Bedtime" Style="{StaticResource ScheduleField}" Width="76" TabIndex="6"
+                       AutomationProperties.Name="Local bedtime every night"
+                       ToolTip="Local time, for example 23:00 or 11 PM. Press Enter to save."/>
+            </StackPanel>
+          </DockPanel>
+          <TextBlock Name="SleepSummary" Foreground="{DynamicResource Secondary}" FontSize="13" Margin="0,4,0,0"/>
+          <TextBlock Name="SleepNotice" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}"
+                     Visibility="Collapsed" Padding="8,5" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
         <DockPanel Margin="0,17,0,0">
           <Button Name="Hide" DockPanel.Dock="Right" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
                   Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                  BorderBrush="{DynamicResource ControlBorder}" TabIndex="5"/>
+                  BorderBrush="{DynamicResource ControlBorder}" TabIndex="8"/>
           <Button Name="Refresh" DockPanel.Dock="Right" Content="_Refresh" Margin="0,0,8,0"
-                  ToolTip="Check Codex usage (F5)" TabIndex="4"/>
+                  ToolTip="Check Codex usage (F5)" TabIndex="7"/>
           <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
         </DockPanel>
       </StackPanel>

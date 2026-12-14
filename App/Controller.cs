@@ -21,6 +21,7 @@ namespace Pacer
         readonly Forms.ToolStripItem refreshItem;
         readonly Dashboard view;
         readonly ModeChoice mode;
+        readonly SleepChoice sleep;
         internal Appearance Appearance { get { return view.Appearance; } }
         internal Window Window { get { return view.Window; } }
         DateTimeOffset due;
@@ -29,9 +30,11 @@ namespace Pacer
         string error = "";
 
         internal Controller(Budget budget, Func<CancellationToken, Reading> read, WindowsStartup startup,
-            AppearanceChoice choice, ModeChoice mode)
+            AppearanceChoice choice, ModeChoice mode, SleepChoice sleep)
         {
-            view = new Dashboard(choice);
+            this.sleep = sleep;
+            view = new Dashboard(choice, sleep: sleep);
+            view.Sleep.Changed += Draw;
             this.mode = mode;
             view.SetMode(mode);
             view.DailyMode.Checked += delegate { ChangeMode(false); };
@@ -144,6 +147,7 @@ namespace Pacer
 
         void Draw()
         {
+            if (closing) return;
             refreshItem.Enabled = task == null;
             string hint = view.Draw(budget.Last, DateTimeOffset.Now, task != null, error, budget.Warning);
             string tooltip = Program.Title + "\n" + hint;
@@ -153,7 +157,7 @@ namespace Pacer
 
         // Only a new reading can move pace down through zero. Never alert on a
         // redraw, a mode switch, a new week or repeated readings below zero.
-        internal static string Alert(Plan previous, Plan plan, bool weekly)
+        internal static string Alert(Plan previous, Plan plan, bool weekly, SleepChoice sleep = null)
         {
             if (previous == null || plan.Reset != previous.Reset || plan.Checked < previous.Checked)
                 return null;
@@ -162,8 +166,10 @@ namespace Pacer
                 // Count recovery between fresh reads, but don't assume unused
                 // time during an outage. Both observations share the same reset.
                 bool fresh = plan.Checked - previous.Checked < Dashboard.MaxAge;
-                var before = new WeeklyPace(previous, fresh ? plan.Checked : previous.Checked);
-                if (!before.Warning && new WeeklyPace(plan, plan.Checked).Warning)
+                // Evaluate both balances on the same schedule, even after an edit.
+                var schedule = WeeklyPace.Schedule(plan, sleep);
+                var before = new WeeklyPace(previous, fresh ? plan.Checked : previous.Checked, schedule);
+                if (!before.Warning && new WeeklyPace(plan, plan.Checked, schedule).Warning)
                     return plan.Remaining == 0 ? "Weekly limit reached. Wait for the weekly reset." :
                         "Weekly Pace is at or below zero. Pause to get back above zero.";
             }
@@ -185,7 +191,7 @@ namespace Pacer
                 var previous = budget.Last;
                 var plan = budget.Update(reading, DateTimeOffset.Now);
                 error = null;
-                string alert = Alert(previous, plan, mode.Weekly);
+                string alert = Alert(previous, plan, mode.Weekly, sleep);
                 if (alert != null && !Window.IsVisible)
                     tray.ShowBalloonTip(6000, Program.Title, alert, Forms.ToolTipIcon.Info);
             }
@@ -211,6 +217,7 @@ namespace Pacer
         internal void Exit()
         {
             closing = true;
+            view.Sleep.Commit();
             Application.Current.Shutdown();
         }
 
