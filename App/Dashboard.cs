@@ -244,10 +244,7 @@ namespace Pacer
             if (!pace.Warning) return pace.Sleeping ? "Sleep hours · Target paused." : "Keep this above zero.";
             if (pace.Points == 0) return pace.Sleeping ? "Pace rises after sleep if you pause." : "Pause to get above zero.";
             if (!pace.CanRecover) return "Too little time to recover before reset.";
-            if (!pace.Adjusted) return "Pause for about " + Duration(pace.UntilEven) + " to reach zero.";
-            string pause = "To reach zero, pause for " + Duration(pace.AwakeBreak) + " of awake time.";
-            return pace.UntilEven > pace.AwakeBreak ?
-                pause + " That’s " + Duration(pace.UntilEven) + " including sleep." : pause;
+            return "Pause for about " + Duration(pace.AwakeBreak) + " to reach zero.";
         }
 
         string DrawDaily(Plan p, bool checking, bool stale)

@@ -85,9 +85,9 @@ While the dashboard is hidden, a check that takes you from above zero to zero or
 
 The starting example is **8 hours every night from 23:00**. Pacer remembers the checkbox and both values when you quit. Clear the checkbox to count all 168 hours again.
 
-![Sleep Modifier set to eight hours nightly at 23:00, with a pause estimate that includes sleep](docs/screenshots/sleep.png)
+![Sleep Modifier set to eight hours nightly at 23:00, with a suggested pause of 3 hours and 24 minutes](docs/screenshots/sleep.png)
 
-In this example it’s 10 PM. You need a break of **3 hours and 24 minutes of awake time** to reach zero. One hour counts before bedtime. After sleeping from 11 PM to 7 AM, you still need 2 hours and 24 minutes. That makes **11 hours and 24 minutes in total** if you stop now.
+In this example, Pacer says **Pause for about 3h 24m to reach zero.** Scheduled sleep is already excluded. If your break crosses bedtime, the countdown pauses overnight and resumes when your scheduled sleep ends.
 
 The target stays still during scheduled sleep. **Any Codex usage still counts**, including work on another device. Pacer uses the same schedule for the whole current week, even if you turn it on partway through. Your score can change immediately. The forecast uses your average per awake hour and skips future sleep when estimating when you’ll run out.
 

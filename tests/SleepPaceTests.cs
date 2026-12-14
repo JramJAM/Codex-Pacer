@@ -124,10 +124,24 @@ namespace Pacer
             string hint = view.Draw(plan, now, false, null, null);
             await Task.Delay(120);
             CheckFields(screen);
-            Check(((CheckBox)screen.FindName("SleepToggle")).IsChecked == true &&
-                ((TextBlock)screen.FindName("Goal")).Text.Contains("11h 24m") &&
+            var modifier = (CheckBox)screen.FindName("SleepToggle");
+            var goal = (TextBlock)screen.FindName("Goal");
+            var advice = new TextBlockAutomationPeer(goal);
+            var forecast = new TextBlockAutomationPeer((TextBlock)screen.FindName("Forecast"));
+            Check(modifier.IsChecked == true &&
                 hint.Contains(new WeeklyPace(plan, now, WeeklyPace.Schedule(plan, sleep)).Signed), "restored guidance and tray");
+            Check(goal.Text == "Pause for about 3h 24m to reach zero." && advice.GetName() == goal.Text,
+                "only the required pause across bedtime, including accessible text");
+            Check(forecast.GetName().Contains("about 12 hours and 33 minutes before reset."),
+                "overnight forecast still follows the schedule");
             capture(screen, "sleep");
+            Toggle(modifier);
+            view.Draw(plan, now, false, null, null);
+            Check(goal.Text == "Pause for about 9h 36m to reach zero." && advice.GetName() == goal.Text,
+                "same pause wording without sleep");
+            Toggle(modifier);
+            view.Draw(new Plan(new Reading(0, reset), now, TimeZoneInfo.Local, 66), now, false, null, null);
+            Check(goal.Text == "Weekly limit reached. Wait for reset.", "no recovery advice when empty");
             var above = new Plan(new Reading(60, reset), now, TimeZoneInfo.Local, 66);
             Check(Controller.Alert(above, plan, true, sleep) != null && Controller.Alert(above, above, true, sleep) == null &&
                 Controller.Alert(above, plan, true) == null, "only crossing on selected basis");
