@@ -32,7 +32,7 @@ Suppose it’s Monday afternoon, your weekly balance is 66%, and your reset is S
 
 After three points of use, the weekly balance is 63% and you have 10.2 points left today. The examples below use sample data.
 
-![Pacer with 10.2 points left today and a stop target of 52.8%](docs/screenshots/allowance.png)
+![Dark mode with 10.2 points left today and the sun button beside the days remaining](docs/screenshots/allowance.png)
 
 - **Next allowance** is the next daily boundary at the weekly reset’s local time. In this example, Monday’s share lasts until Tuesday at 4 AM. Saturday and Sunday count whenever they fall within the plan.
 - **Weekly reset** is the next reset reported by Codex. A new reset time starts a new plan.
@@ -44,6 +44,14 @@ After three points of use, the weekly balance is 63% and you have 10.2 points le
 **Stop for today** means you’ve reached or passed your daily target. Pacer can ask Windows to notify you when a check detects that you’ve crossed it while the window is hidden. Notifications depend on your Windows settings. Leave extra room before a long task because readings can lag and the display rounds to tenths.
 
 ![Pacer showing that today's allowance was exceeded by 0.8 points](docs/screenshots/stop.png)
+
+### Switch between light and dark
+
+Pacer follows Windows the first time you open it. Use the button just left of **days left** to change Pacer’s appearance. The **sun** switches to light mode and the **moon** switches to dark mode. You can also press **Tab** to focus the button and **Space** or **Enter** to switch.
+
+Pacer remembers your choice when you quit. Switch back to the mode Windows is using to follow Windows again. The Windows accent color still applies. If you use a Windows contrast theme, Pacer respects it and disables the button until you leave that theme.
+
+![Light mode with the moon button immediately left of the days remaining](docs/screenshots/light.png)
 
 ### Start with Windows
 
@@ -66,4 +74,5 @@ Clear the checkbox to turn automatic startup off. If you want to move the execut
 - **Last known values only** means the figures may be out of date. Check your connection and sign-in, then choose **Refresh**. Pacer retries after about two minutes. After the daily boundary it hides old figures until a fresh reading arrives.
 - **No weekly limit** means Codex did not provide a usable seven-day reading. Check your account in Codex and try again later. Pacer will not estimate a weekly limit from a shorter window.
 - **Cannot save or open a plan** means Windows could not access `%LOCALAPPDATA%\JAM Codex Pacer\budget.txt`. Check folder permissions and available disk space, then restart Pacer. A damaged file is kept with a `.damaged` suffix when the next successful reading creates a fresh plan.
-- Pacer saves only the opening and latest weekly balances and the check and reset times. It uses one plan per Windows user. If you switch Codex accounts with identical reset times, the previous target can carry over. To start fresh, quit Pacer, rename `budget.txt` to an unused backup name and reopen the app.
+- Pacer saves your appearance choice in `appearance.txt` beside `budget.txt`. If it can’t save the choice, you can still switch modes for the current session.
+- The budget file contains only the opening and latest weekly balances and the check and reset times. Pacer uses one plan per Windows user. If you switch Codex accounts with identical reset times, the previous target can carry over. To start fresh, quit Pacer, rename `budget.txt` to an unused backup name and reopen the app.

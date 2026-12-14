@@ -19,15 +19,18 @@ namespace Pacer
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
         readonly Forms.ContextMenu menu = new Forms.ContextMenu();
         readonly Forms.MenuItem refreshItem;
-        readonly Dashboard view = new Dashboard();
+        readonly Dashboard view;
+        internal Appearance Appearance { get { return view.Appearance; } }
         internal Window Window { get { return view.Window; } }
         DateTimeOffset due;
         Task<Reading> task;
         bool closing;
         string error = "";
 
-        internal Controller(Budget budget, Func<CancellationToken, Reading> read, WindowsStartup startup)
+        internal Controller(Budget budget, Func<CancellationToken, Reading> read, WindowsStartup startup,
+            AppearanceChoice choice)
         {
+            view = new Dashboard(choice);
             this.startup = startup;
             this.budget = budget;
             view.Startup.Click += delegate { SyncStartup(view.Startup.IsChecked); };
@@ -91,7 +94,7 @@ namespace Pacer
 
         void PreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
         {
-            Window.Dispatcher.BeginInvoke(new Action(() => { if (!closing) Appearance.Apply(Window); }));
+            Window.Dispatcher.BeginInvoke(new Action(() => { if (!closing && Window.IsLoaded) Appearance.Apply(); }));
         }
 
         void PowerChanged(object sender, PowerModeChangedEventArgs args)

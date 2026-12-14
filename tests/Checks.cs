@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -21,6 +22,7 @@ namespace Pacer
             {
                 var startup = new WindowsStartup(keyPath, Path.Combine(directory, Program.Title + ".exe"));
                 CheckStartup(startup, keyPath, directory);
+                AppearanceChoiceTests.Run();
                 ReaderTests.Run();
                 BudgetTests.Run();
                 Console.WriteLine("Reader and budget checks passed.");
@@ -34,7 +36,7 @@ namespace Pacer
                     ++calls;
                     if (calls == 2) throw new ReadFailure("Check your connection and refresh.");
                     return new Reading(calls == 1 ? 63 : 52, reset);
-                }, startup))
+                }, startup, new AppearanceChoice(directory)))
                 {
                     app.Startup += async delegate {
                         try
@@ -46,7 +48,7 @@ namespace Pacer
                             if (opened || budget.Last.Remaining != 63)
                                 throw new Exception("Tray start should refresh without showing the dashboard.");
                             Menu(pacer).MenuItems[0].PerformClick();
-                            await Inspect(pacer, startup);
+                            await Inspect(pacer, startup, directory);
                             Console.WriteLine("Dashboard checks passed.");
                             Menu(pacer).MenuItems[3].PerformClick();
                         }
@@ -107,7 +109,7 @@ namespace Pacer
             throw new Exception("UI timeout");
         }
 
-        static async Task Inspect(Controller pacer, WindowsStartup startup)
+        static async Task Inspect(Controller pacer, WindowsStartup startup, string directory)
         {
             Window window = pacer.Window;
             Func<string,string> text = name => ((TextBlock)window.FindName(name)).Text;
@@ -121,11 +123,15 @@ namespace Pacer
             toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             if (!startup.Enabled) throw new Exception("Enable at sign-in");
             await Task.Delay(120);
-            Capture(window, "allowance");
+            await CheckAppearance(pacer, directory);
+            if (!startup.Enabled || text("Weekly") != "63%") throw new Exception("Switch affected app state");
             toggle.IsChecked = false;
             toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             if (startup.Enabled) throw new Exception("Disable at sign-in");
-            Appearance.Style(window, Colors.White, Colors.Black, Colors.RoyalBlue, false, 1.5);
+            pacer.Appearance.Style(Colors.White, Colors.Black, Colors.RoyalBlue, false, 1.5);
+            var appearanceButton = (Button)window.FindName("SwitchAppearance");
+            window.Activate();
+            appearanceButton.Focus();
             await Task.Delay(150);
             Capture(window, "scaled");
             ((Button)window.FindName("Hide")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -135,16 +141,19 @@ namespace Pacer
             Menu(pacer).MenuItems[1].PerformClick();
             await Ready(window);
             if (!text("Notice").Contains("Last known")) throw new Exception("Offline warning");
-            Appearance.Style(window, Colors.Black, Colors.White, Colors.Yellow, true, 1);
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
+            var button = (Button)window.FindName("SwitchAppearance");
+            if (button.IsEnabled || ((SolidColorBrush)window.Resources["Ink"]).Color != Colors.White)
+                throw new Exception("High contrast must take precedence.");
             await Task.Delay(150);
             Capture(window, "offline");
-            Appearance.Style(window, Colors.White, Colors.Black, Colors.Teal, false, 1);
+            pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             pacer.Refresh();
             await Ready(window);
             if (text("Advice") != "Stop for today" || text("Notice") != "") throw new Exception("Stop");
             await Task.Delay(150);
             Capture(window, "stop");
-            var view = new Dashboard();
+            var view = new Dashboard(new AppearanceChoice(directory));
             DateTimeOffset now = DateTimeOffset.Now;
             var plan = new Plan(new Reading(55, now.AddDays(3)), now, TimeZoneInfo.Local, 60);
             view.Draw(plan, plan.NextDay, false, "Offline", null);
@@ -154,6 +163,59 @@ namespace Pacer
             if (((TextBlock)view.Window.FindName("Advice")).Text != "Unavailable")
                 throw new Exception("No-reading state");
             view.Window.Close();
+        }
+
+        static async Task CheckAppearance(Controller pacer, string directory)
+        {
+            Window window = pacer.Window;
+            var button = (Button)window.FindName("SwitchAppearance");
+            var badge = (TextBlock)window.FindName("Days");
+            Func<bool> isDark = () => ((SolidColorBrush)window.Resources["Surface"]).Color.R <
+                                      ((SolidColorBrush)window.Resources["Ink"]).Color.R;
+            bool original = isDark();
+            if (button.IsEnabled)
+            {
+                for (int i = 0; i < 2; ++i)
+                {
+                    bool dark = isDark();
+                    string action = dark ? "Switch to light mode" : "Switch to dark mode";
+                    if (AutomationProperties.GetName(button) != action || (string)button.ToolTip != action)
+                        throw new Exception("Appearance action label");
+                    var bounds = button.TransformToAncestor(window).TransformBounds(new Rect(button.RenderSize));
+                    var label = badge.TransformToAncestor(window).TransformBounds(new Rect(badge.RenderSize));
+                    if (bounds.Right > label.Left || bounds.Top > label.Bottom || bounds.Bottom < label.Top)
+                        throw new Exception("Appearance button must sit to the left of the badge.");
+                    Capture(window, dark ? "dark" : "light");
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(120);
+                    if (isDark() == dark) throw new Exception("Appearance did not switch.");
+                    var saved = new AppearanceChoice(directory);
+                    if (saved.Dark != (i == 0 ? (bool?)!original : null))
+                        throw new Exception("Expected saved override then follow Windows.");
+                    if (i == 0)
+                    {
+                        var reopened = new Dashboard(saved);
+                        reopened.Window.Show();
+                        var restored = (Button)reopened.Window.FindName("SwitchAppearance");
+                        if (!Equals(restored.Content, button.Content)) throw new Exception("Restart appearance");
+                        reopened.Window.Close();
+                    }
+                }
+            }
+            pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
+            if (isDark()) throw new Exception("Follow light Windows setting");
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.RoyalBlue, false, 1);
+            if (!isDark()) throw new Exception("Follow dark Windows setting");
+            var accent = ((SolidColorBrush)window.Resources["Accent"]).Color;
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1);
+            if (((SolidColorBrush)window.Resources["Accent"]).Color == accent) throw new Exception("Live accent");
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.RoyalBlue, false, 1, true);
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
+            if (!isDark() || button.IsEnabled) throw new Exception("Override must yield to high contrast");
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1);
+            if (isDark() || !button.IsEnabled) throw new Exception("Restore override after contrast");
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1, true);
+            Console.WriteLine("Appearance switching and restore checks passed.");
         }
 
         static void Capture(Window window, string name)

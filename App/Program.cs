@@ -30,7 +30,8 @@ namespace Pacer
                     var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                     string directory = Path.Combine(Environment.GetFolderPath(
                         Environment.SpecialFolder.LocalApplicationData), Title);
-                    using (var pacer = new Controller(new Budget(directory), CodexReader.Read, new WindowsStartup()))
+                    using (var pacer = new Controller(new Budget(directory), CodexReader.Read, new WindowsStartup(),
+                        new AppearanceChoice(directory)))
                     {
                         var waiter = ThreadPool.RegisterWaitForSingleObject(open, delegate {
                             app.Dispatcher.BeginInvoke(new Action(pacer.Show));

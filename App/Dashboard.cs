@@ -25,11 +25,14 @@ namespace Pacer
 
         public Button Hide { get { return Get<Button>("Hide"); } }
 
-        public Dashboard()
+        public readonly Appearance Appearance;
+
+        public Dashboard(AppearanceChoice choice)
         {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Dashboard.xaml"))
                 Window = (Window)XamlReader.Load(stream);
-            Window.SourceInitialized += delegate { Appearance.Apply(Window); };
+            Appearance = new Appearance(Window, choice);
+            Window.SourceInitialized += delegate { Appearance.Apply(); };
             Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
             ((Grid)Get<Border>("Bar").Parent).SizeChanged += delegate { ResizeBar(); };
         }

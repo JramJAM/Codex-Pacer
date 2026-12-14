@@ -1,14 +1,29 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Windows.UI.ViewManagement;
 
 namespace Pacer
 {
-    internal static class Appearance
+    internal sealed class Appearance
     {
+        readonly Window window;
+        readonly Button toggle;
+        readonly AppearanceChoice choice;
+        bool dark;
+
+        public Appearance(Window window, AppearanceChoice choice)
+        {
+            this.window = window;
+            this.choice = choice;
+            toggle = (Button)window.FindName("SwitchAppearance");
+            toggle.Click += delegate { Apply(true); };
+        }
+
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
@@ -42,19 +57,44 @@ namespace Pacer
             return Math.Max(ratio, 1 / ratio);
         }
 
-        public static void Apply(Window window)
+        public void Apply(bool switchMode = false)
         {
             var settings = new UISettings();
             bool contrast = SystemParameters.HighContrast;
             Color paper = contrast ? SystemColors.WindowColor : SystemColor(settings, UIColorType.Background);
             Color ink = contrast ? SystemColors.WindowTextColor : SystemColor(settings, UIColorType.Foreground);
             Color accent = contrast ? SystemColors.HighlightColor : SystemColor(settings, UIColorType.Accent);
-            Style(window, paper, ink, accent, contrast, settings.TextScaleFactor);
+            Style(paper, ink, accent, contrast, settings.TextScaleFactor, switchMode);
         }
 
-        internal static void Style(Window window, Color paper, Color ink, Color accent, bool contrast, double scale)
+        internal void Style(Color paper, Color ink, Color accent, bool contrast, double scale, bool switchMode = false)
         {
-            bool dark = Luminance(paper) < Luminance(ink);
+            bool windowsDark = Luminance(paper) < Luminance(ink);
+            if (switchMode && !contrast)
+            {
+                bool requested = !dark;
+                choice.Set(requested == windowsDark ? (bool?)null : requested);
+            }
+
+            // Use the Windows foreground and background pair in either order.
+            dark = contrast ? windowsDark : choice.Dark ?? windowsDark;
+            if (dark != windowsDark)
+            {
+                Color previous = paper;
+                paper = ink;
+                ink = previous;
+            }
+
+            string action = contrast ? "Windows contrast theme is active" :
+                dark ? "Switch to light mode" : "Switch to dark mode";
+            toggle.IsEnabled = !contrast;
+            toggle.Content = dark ? "\uE706" : "\uE708";
+            toggle.ToolTip = action;
+            AutomationProperties.SetName(toggle, action);
+            var notice = (TextBlock)window.FindName("AppearanceNotice");
+            notice.Text = choice.Warning;
+            notice.Visibility = string.IsNullOrEmpty(choice.Warning) ? Visibility.Collapsed : Visibility.Visible;
+
             int title = dark && !contrast ? 1 : 0;
             DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, 20, ref title, 4);
             Color card = contrast ? paper : Mix(paper, ink, dark ? .16 : 0);

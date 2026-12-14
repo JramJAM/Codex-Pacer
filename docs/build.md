@@ -12,7 +12,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\build.ps1
 
 The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable at the project root with its icon and dashboard embedded.
 
-The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard and exercise a simulated connection failure, theme changes, text scaling and recovery. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
+The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard, switch between light and dark, reopen the dashboard with a saved preference, and simulate changes to contrast, scaling and connectivity. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
 
 Launch the executable with `--tray` to test the hidden sign-in path. A second `--tray` launch should exit quietly, while a normal launch should open the existing dashboard.
 

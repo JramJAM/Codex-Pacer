@@ -32,7 +32,7 @@
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/>
                 <Setter TargetName="Frame" Property="BorderThickness" Value="2"/>
-                <Setter TargetName="Frame" Property="Padding" Value="11,6"/>
+                <Setter TargetName="Frame" Property="Margin" Value="-1"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="Frame" Property="Opacity" Value="0.65"/>
@@ -63,8 +63,14 @@
                   Padding="11,4" VerticalAlignment="Center">
             <TextBlock Name="Days" FontSize="13" FontWeight="SemiBold"/>
           </Border>
+          <Button Name="SwitchAppearance" DockPanel.Dock="Right" Margin="0,0,9,0"
+                  Width="34" Height="34" Padding="0" VerticalAlignment="Center"
+                  FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17"
+                  TabIndex="0" ToolTipService.ShowOnDisabled="True"/>
           <TextBlock Text="Today’s allowance" FontWeight="SemiBold" FontSize="23"/>
         </DockPanel>
+        <TextBlock Name="AppearanceNotice" Visibility="Collapsed" Margin="0,0,0,12"
+                   AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Notice" Visibility="Collapsed" Margin="0,0,0,14"
                    FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
         <Border Style="{StaticResource Panel}">
@@ -115,7 +121,7 @@
           </StackPanel>
         </Border>
         <CheckBox Name="Startup" Margin="2,17,0,0"
-                  Foreground="{DynamicResource Ink}" TabIndex="0"
+                  Foreground="{DynamicResource Ink}" TabIndex="1"
                   Content="Start with _Windows in the system tray"
                   ToolTip="Check usage in the background when you sign in to Windows.">
           <CheckBox.Template>
@@ -152,9 +158,9 @@
         <DockPanel Margin="0,17,0,0">
           <Button Name="Hide" DockPanel.Dock="Right" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
                   Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                  BorderBrush="{DynamicResource Accent}" TabIndex="2"/>
+                  BorderBrush="{DynamicResource Accent}" TabIndex="3"/>
           <Button Name="Refresh" DockPanel.Dock="Right" Content="_Refresh" Margin="0,0,8,0"
-                  ToolTip="Check Codex usage (F5)" TabIndex="1"/>
+                  ToolTip="Check Codex usage (F5)" TabIndex="2"/>
           <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
         </DockPanel>
       </StackPanel>

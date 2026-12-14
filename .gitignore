@@ -5,6 +5,7 @@
 *.tmp
 *.damaged
 budget.txt
+appearance.txt
 .vs/
 bin/
 obj/
