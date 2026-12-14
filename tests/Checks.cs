@@ -64,8 +64,9 @@ namespace Pacer
                             Menu(pacer).Items[0].PerformClick();
                             await Inspect(pacer, startup, directory, allowRead);
                             await TrayIconTests.HiddenPace(pacer, budget);
+                            await TrayChoiceTests.Run(pacer, directory, startup);
                             Console.WriteLine("Dashboard checks passed.");
-                            Menu(pacer).Items[3].PerformClick();
+                            Menu(pacer).Items[4].PerformClick();
                         }
                         catch (Exception ex) { Console.WriteLine(ex); app.Shutdown(1); }
                     };

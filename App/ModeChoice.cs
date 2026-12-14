@@ -3,43 +3,59 @@ using System.IO;
 
 namespace Pacer
 {
-    internal sealed class ModeChoice
+    internal sealed class ModeChoice : SavedChoice
     {
-        readonly string file;
-        public bool Weekly { get; private set; }
+        public bool Weekly { get { return Value; } }
+
+        public ModeChoice(string directory) : base(Path.Combine(directory, "mode.txt"), "weekly", "daily",
+            false, "mode", "Invalid saved mode. Using Daily Allowance. Switch modes to repair it.") { }
+    }
+
+    internal sealed class TrayIconChoice : SavedChoice
+    {
+        public bool ShowPoints { get { return Value; } }
+
+        public TrayIconChoice(string directory) : base(Path.Combine(directory, "tray-icon.txt"), "points", "clock",
+            true, "tray icon", "Invalid tray setting. Showing points. Change the tray icon to repair it.") { }
+    }
+
+    // Each two-way preference has its own file and recovery copy.
+    internal abstract class SavedChoice
+    {
+        readonly string file, enabled, disabled, name;
+        protected bool Value { get; private set; }
         public string Warning { get; private set; }
 
-        public ModeChoice(string directory)
+        protected SavedChoice(string file, string enabled, string disabled, bool fallback, string name, string invalid)
         {
-            file = Path.Combine(directory, "mode.txt");
-            try { Weekly = Read(); }
+            this.file = file;
+            this.enabled = enabled;
+            this.disabled = disabled;
+            this.name = name;
+            Value = fallback;
+            try { Value = Read(); }
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }
-            catch (FormatException)
-            {
-                Warning = "Invalid saved mode. Using Daily Allowance. Switch modes to repair it.";
-            }
+            catch (FormatException) { Warning = invalid; }
             catch (Exception error)
             {
                 if (!(error is IOException || error is UnauthorizedAccessException)) throw;
-                Warning = "Cannot read the saved mode. Check folder permissions and try again.";
+                Warning = "Cannot read the saved " + name + ". Check folder permissions and try again.";
             }
         }
 
         bool Read()
         {
             if (new FileInfo(file).Length > 64) throw new FormatException();
-            switch (File.ReadAllText(file).Trim())
-            {
-                case "daily": return false;
-                case "weekly": return true;
-                default: throw new FormatException();
-            }
+            string saved = File.ReadAllText(file).Trim();
+            if (saved == enabled) return true;
+            if (saved == disabled) return false;
+            throw new FormatException();
         }
 
-        public void Set(bool weekly)
+        public void Set(bool value)
         {
-            Weekly = weekly;
+            Value = value;
             try
             {
                 Save();
@@ -48,7 +64,7 @@ namespace Pacer
             catch (Exception error)
             {
                 if (!(error is IOException || error is UnauthorizedAccessException)) throw;
-                Warning = "Mode changed for this session only. Check folder permissions and retry.";
+                Warning = "The " + name + " changed for this session only. Check folder permissions and retry.";
             }
         }
 
@@ -58,7 +74,7 @@ namespace Pacer
             string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temporary, Weekly ? "weekly" : "daily");
+                File.WriteAllText(temporary, Value ? enabled : disabled);
                 if (File.Exists(file))
                 {
                     string backup = null;

@@ -32,6 +32,21 @@ namespace Pacer
             return Math.Max(16, GetSystemMetricsForDpi(smallIconWidth, dpi == 0 ? 96 : dpi));
         }
 
+        void Replace(Icon next)
+        {
+            var old = tray.Icon;
+            tray.Icon = next;
+            if (old != null) old.Dispose();
+        }
+
+        internal void ShowClock()
+        {
+            if (label == null && tray.Icon != null) return;
+            Replace(Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location));
+            // A return to the same number must still replace the clock.
+            label = null;
+        }
+
         internal void Update(string text, int pixels, Color background, Color foreground)
         {
             text = (text ?? "?").Replace(CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator, ".");
@@ -47,9 +62,7 @@ namespace Pacer
                     using (var borrowed = Icon.FromHandle(handle)) next = (Icon)borrowed.Clone();
                 }
                 finally { DestroyIcon(handle); }
-                var old = tray.Icon;
-                tray.Icon = next;
-                if (old != null) old.Dispose();
+                Replace(next);
             }
             label = text;
             size = pixels;

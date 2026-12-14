@@ -112,7 +112,7 @@ namespace Pacer
                     ((TextBlock)fallback.Window.FindName("AppearanceNotice")).Visibility == Visibility.Visible,
                     "missing collection");
                 fallback.Window.Close();
-                CaptureMenu(menu);
+                CaptureMenu(menu, "menu");
                 appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1.5);
                 await Task.Delay(120);
                 cards.Last().BringIntoView();
@@ -131,9 +131,12 @@ namespace Pacer
             }
             appearance.Style(Colors.White, Colors.Black, Colors.Blue, true, 1);
             CheckBadge(window, "Windows light contrast", true);
+            CaptureMenu(menu, "menu-contrast", true);
             appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
+            CaptureMenu(menu, "menu-light");
             Color light = Token(window, "Surface");
             appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1);
+            CaptureMenu(menu, "menu-dark", true);
             Check(light != Token(window, "Surface"), "Windows updates after restoration");
             ((Button)picker.Window.FindName("Done")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(appearance.Picker == null, "picker close");
@@ -144,18 +147,19 @@ namespace Pacer
             Console.WriteLine("Checked " + cards.Length + " choices, persistence, fallback and live updates.");
         }
 
-        static void CaptureMenu(System.Windows.Forms.ContextMenuStrip menu)
+        internal static void CaptureMenu(System.Windows.Forms.ContextMenuStrip menu, string name, bool focusChoice = false)
         {
             string folder = Environment.GetEnvironmentVariable("PACER_TEST_IMAGES");
             if (string.IsNullOrEmpty(folder)) return;
             menu.Show(new System.Drawing.Point(30, 30));
             try
             {
-                menu.Items[0].Select();
+                if (focusChoice) menu.Items["ShowPoints"].Select();
+                else menu.Items[0].Select();
                 using (var bitmap = new System.Drawing.Bitmap(menu.Width, menu.Height))
                 {
                     menu.DrawToBitmap(bitmap, menu.ClientRectangle);
-                    bitmap.Save(Path.Combine(folder, "menu.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    bitmap.Save(Path.Combine(folder, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
                 }
             }
             finally { menu.Close(); }

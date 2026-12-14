@@ -2,7 +2,7 @@
 
 ## Overview
 
-JAM Codex Pacer helps you spread your Codex usage across the week. **Daily Allowance** gives you a budget for today. **Weekly Pace** shows whether you’re using your weekly balance faster or slower than an even pace. The number in the Windows notification area follows the points in the circle.
+JAM Codex Pacer helps you spread your Codex usage across the week. **Daily Allowance** gives you a budget for today. **Weekly Pace** shows whether you’re using your weekly balance faster or slower than an even pace. The Windows notification area can show the points in the circle or a clock icon.
 
 Pacer only reads usage. It cannot pause Codex, buy credits, use a reset or change your account. Other limits, such as a shorter usage window, may still apply.
 
@@ -135,7 +135,13 @@ Clear the checkbox to turn automatic startup off. If you want to move the execut
 
 ### Use the tray
 
-Look for the number near the Windows clock or under the hidden icons arrow. Hover over it for the mode, points and status.
+Look for Pacer near the Windows clock or under the hidden icons arrow. Hover over either icon to see the mode, points and status.
+
+Right-click Pacer and select **Show points on tray icon** to switch between the live number and the original clock. A checkmark means the number is on, which is the default. The change takes effect immediately. Pacer remembers your choice even when it starts hidden with Windows. Monitoring and notifications work with either icon.
+
+![Pacer’s tray menu with Show points on tray icon checked](docs/screenshots/tray-menu.png)
+
+When the number is on, it follows the mode you select on the dashboard.
 
 - In **Daily Allowance**, the number shows how many points you have left today. **0** means stop for today.
 - In **Weekly Pace**, **+** means ahead and **−** means below pace. **0.0** means exactly on pace. A tiny difference appears as **+<0.1** or **−<0.1** so you can still see which side of zero you’re on. Sleep Modifier applies here too.
@@ -146,8 +152,8 @@ These examples use fictional readings. On small icons the decimal point sits jus
 ![Rendered tray icon preview showing daily points, signed weekly pace, zero and missing readings at several sizes](docs/screenshots/tray-preview.png)
 
 - Pacer checks about once a minute, including while hidden. Choose **Refresh** or press **F5** for an immediate check.
-- Choose **Hide to tray**, press **Esc**, minimize or close the window. The number keeps updating while the dashboard is hidden.
-- Click the icon or run the executable again to reopen the window. Right-click the icon for **Open JAM Codex Pacer**, **Refresh** or **Quit**.
+- Choose **Hide to tray**, press **Esc**, minimize or close the window. Your points keep updating while the dashboard is hidden.
+- Click the icon or run the executable again to reopen the window. The right-click menu also offers **Open JAM Codex Pacer**, **Refresh** and **Quit**.
 - Press **Ctrl+Q** in the window to quit. Launch it again when you want to resume monitoring.
 
 ## Troubleshooting
@@ -158,6 +164,6 @@ These examples use fictional readings. On small icons the decimal point sits jus
 - **No weekly limit** means Codex did not provide a usable seven-day reading. Check your account in Codex and try again later. Pacer will not estimate a weekly limit from a shorter window.
 - **Cannot save or open a plan** means Windows could not access `%LOCALAPPDATA%\JAM Codex Pacer\budget.txt`. Check folder permissions and available disk space, then restart Pacer. A damaged file is kept with a `.damaged` suffix when the next successful reading creates a fresh plan.
 - If your saved theme is missing or invalid, Pacer uses **System Default**. Open **Themes** and pick an available card to save a new choice. If the collection is unavailable, replace the executable with a complete build.
-- Pacer saves the pacing mode in `mode.txt` and your appearance in `appearance.txt` beside `budget.txt`. If a choice can’t be saved, it still works for this session. Check folder permissions and switch again.
+- Pacer saves the pacing mode in `mode.txt`, your appearance in `appearance.txt` and your tray icon choice in `tray-icon.txt` beside `budget.txt`. If a choice can’t be saved, it still works for this session. Check folder permissions and switch again.
 - Sleep Modifier saves its schedule in `sleep.txt` in the same folder. Enter more than zero and less than 24 hours, rounded to the nearest minute. If an entry is invalid, Pacer keeps your previous schedule. If the file is damaged, the modifier starts off and Pacer keeps a copy when you save a new schedule.
 - The budget file contains only the opening and latest weekly balances and the check and reset times. Pacer uses one plan per Windows user. If you switch Codex accounts with identical reset times, the previous target can carry over. To start fresh, quit Pacer, rename `budget.txt` to an unused backup name and reopen the app.

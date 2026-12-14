@@ -45,17 +45,19 @@ namespace Pacer
                 try
                 {
                     // Warm up GDI and the managed icon wrapper before counting handles.
+                    icon.ShowClock();
                     foreach (var size in Sizes) icon.Update("?", size, Color.Black, Color.White);
                     int gdi = GetGuiResources(process.Handle, 0), user = GetGuiResources(process.Handle, 1);
                     for (int i = 0; i < 512; ++i)
                     {
                         int pixels = Sizes[i % Sizes.Length];
+                        if (i % 4 == 0) icon.ShowClock();
                         icon.Update(Samples[i % Samples.Length], pixels, Color.Black, Color.White);
                         if (tray.Icon.Width != pixels || tray.Icon.Height != pixels)
                             throw new Exception("Unexpected native icon scale.");
                     }
                     int dg = GetGuiResources(process.Handle, 0) - gdi, du = GetGuiResources(process.Handle, 1) - user;
-                    Console.WriteLine("512 icon replacements: GDI change {0}, USER change {1}.", dg, du);
+                    Console.WriteLine("512 numeric and 128 clock replacements: GDI change {0}, USER change {1}.", dg, du);
                     if (dg > 4 || du > 4) throw new Exception("Tray icon handle growth.");
                 }
                 finally { if (tray.Icon != null) tray.Icon.Dispose(); }

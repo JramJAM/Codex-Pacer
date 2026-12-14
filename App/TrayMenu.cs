@@ -21,6 +21,7 @@ namespace Pacer
         public TrayMenu(Window window)
         {
             ShowImageMargin = false;
+            ShowCheckMargin = true;
             DefaultItemFont = new Font(Font, FontStyle.Bold);
             Renderer = new ThemeRenderer(window);
         }
@@ -80,6 +81,22 @@ namespace Pacer
             {
                 string role = !e.Item.Enabled ? "Disabled" : e.Item.Selected ? "OnSelected" : "Ink";
                 TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, Token(role), e.TextFormat);
+            }
+
+            protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+            {
+                var bounds = e.ImageRectangle;
+                float unit = System.Math.Min(bounds.Width, bounds.Height) / 16f;
+                var state = e.Graphics.Save();
+                try
+                {
+                    e.Graphics.TranslateTransform(bounds.Left, bounds.Top);
+                    e.Graphics.ScaleTransform(unit, unit);
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var pen = new Pen(Token(e.Item.Selected ? "OnSelected" : "Ink"), 2))
+                        e.Graphics.DrawLines(pen, new[] { new Point(2, 8), new Point(6, 12), new Point(14, 4) });
+                }
+                finally { e.Graphics.Restore(state); }
             }
         }
     }

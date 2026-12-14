@@ -18,6 +18,7 @@ namespace Pacer
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
         readonly PointsIcon pointsIcon;
+        readonly TrayIconChoice trayChoice;
         int traySize;
         readonly TrayMenu menu;
         readonly Forms.ToolStripItem refreshItem;
@@ -70,6 +71,16 @@ namespace Pacer
             menu.Opening += delegate { if (!Window.IsLoaded) Appearance.Apply(); };
             menu.Items.Add("&Open JAM Codex Pacer", null, delegate { Show(); }).Font = menu.DefaultItemFont;
             refreshItem = menu.Items.Add("&Refresh", null, delegate { Refresh(); });
+            trayChoice = new TrayIconChoice(directory);
+            var showPoints = new Forms.ToolStripMenuItem("Show &points on tray icon") {
+                Name = "ShowPoints", AccessibleName = "Show points on tray icon",
+                CheckOnClick = true, Checked = trayChoice.ShowPoints
+            };
+            showPoints.Click += delegate {
+                trayChoice.Set(showPoints.Checked);
+                Draw();
+            };
+            menu.Items.Add(showPoints);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("&Quit", null, delegate { Exit(); });
             tray.ContextMenuStrip = menu;
@@ -85,8 +96,9 @@ namespace Pacer
 
         void UpdateIcon()
         {
-            if (!closing)
-                pointsIcon.Update(view.TrayLabel, traySize, TrayMenu.Token(Window, "Card"), TrayMenu.Token(Window, "Ink"));
+            if (closing) return;
+            if (!trayChoice.ShowPoints) pointsIcon.ShowClock();
+            else pointsIcon.Update(view.TrayLabel, traySize, TrayMenu.Token(Window, "Card"), TrayMenu.Token(Window, "Ink"));
         }
 
         void ChangeMode(bool weekly)
@@ -181,7 +193,7 @@ namespace Pacer
         {
             if (closing) return;
             refreshItem.Enabled = task == null;
-            string warning = (budget.Warning + " " + placement.Warning).Trim();
+            string warning = (budget.Warning + " " + placement.Warning + " " + trayChoice.Warning).Trim();
             string hint = view.Draw(budget.Last, now, task != null, error, warning);
             UpdateIcon();
             string tooltip = Program.Title + "\n" + hint;

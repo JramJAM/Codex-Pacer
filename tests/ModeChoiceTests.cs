@@ -55,6 +55,25 @@ namespace Pacer
                 Check(File.ReadAllText(budget) == "sample budget" && File.ReadAllText(appearance) == "dark",
                     "independent settings");
                 Check(Directory.GetFiles(directory).Length == 4, "temporary file cleanup");
+
+                string trayFile = Path.Combine(directory, "tray-icon.txt");
+                Check(new TrayIconChoice(directory).ShowPoints && !File.Exists(trayFile), "default to points");
+                File.WriteAllText(trayFile, "invalid");
+                var tray = new TrayIconChoice(directory);
+                Check(tray.ShowPoints && tray.Warning != null, "invalid tray choice");
+                tray.Set(false);
+                string[] damaged = Directory.GetFiles(directory, "tray-icon.txt.*.damaged");
+                Check(damaged.Length == 1 && File.ReadAllText(damaged[0]) == "invalid" &&
+                    !new TrayIconChoice(directory).ShowPoints, "recover damaged tray choice");
+                using (File.Open(trayFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    tray.Set(true);
+                    Check(tray.ShowPoints && tray.Warning != null && !new TrayIconChoice(directory).ShowPoints,
+                        "failed write keeps previous tray choice");
+                }
+                tray.Set(true);
+                Check(tray.Warning == null && new TrayIconChoice(directory).ShowPoints &&
+                    File.ReadAllText(file) == "daily", "tray retry independent of mode");
             }
             finally
             {
