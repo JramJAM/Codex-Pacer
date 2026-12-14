@@ -23,6 +23,7 @@ namespace Pacer
                 var startup = new WindowsStartup(keyPath, Path.Combine(directory, Program.Title + ".exe"));
                 CheckStartup(startup, keyPath, directory);
                 AppearanceChoiceTests.Run();
+                ThemeCatalogTests.Run();
                 ReaderTests.Run();
                 BudgetTests.Run();
                 Console.WriteLine("Reader and budget checks passed.");
@@ -47,10 +48,10 @@ namespace Pacer
                             await Ready(pacer.Window);
                             if (opened || budget.Last.Remaining != 63)
                                 throw new Exception("Tray start should refresh without showing the dashboard.");
-                            Menu(pacer).MenuItems[0].PerformClick();
+                            Menu(pacer).Items[0].PerformClick();
                             await Inspect(pacer, startup, directory);
                             Console.WriteLine("Dashboard checks passed.");
-                            Menu(pacer).MenuItems[3].PerformClick();
+                            Menu(pacer).Items[3].PerformClick();
                         }
                         catch (Exception ex) { Console.WriteLine(ex); app.Shutdown(1); }
                     };
@@ -92,11 +93,11 @@ namespace Pacer
             Console.WriteLine("Isolated Windows startup checks passed.");
         }
 
-        static System.Windows.Forms.ContextMenu Menu(Controller pacer)
+        static System.Windows.Forms.ContextMenuStrip Menu(Controller pacer)
         {
             // Exercise the real tray commands without clicking the user's notification area.
             var field = typeof(Controller).GetField("menu", BindingFlags.Instance | BindingFlags.NonPublic);
-            return (System.Windows.Forms.ContextMenu)field.GetValue(pacer);
+            return (System.Windows.Forms.ContextMenuStrip)field.GetValue(pacer);
         }
 
         static async Task Ready(Window window)
@@ -124,6 +125,7 @@ namespace Pacer
             if (!startup.Enabled) throw new Exception("Enable at sign-in");
             await Task.Delay(120);
             await CheckAppearance(pacer, directory);
+            await ThemeTests.Run(pacer, directory, Capture, Menu(pacer));
             if (!startup.Enabled || text("Weekly") != "63%") throw new Exception("Switch affected app state");
             toggle.IsChecked = false;
             toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
@@ -136,9 +138,9 @@ namespace Pacer
             Capture(window, "scaled");
             ((Button)window.FindName("Hide")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (window.IsVisible) throw new Exception("Hide");
-            Menu(pacer).MenuItems[0].PerformClick();
+            Menu(pacer).Items[0].PerformClick();
             if (!window.IsVisible) throw new Exception("Reopen");
-            Menu(pacer).MenuItems[1].PerformClick();
+            Menu(pacer).Items[1].PerformClick();
             await Ready(window);
             if (!text("Notice").Contains("Last known")) throw new Exception("Offline warning");
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);

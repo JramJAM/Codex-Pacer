@@ -10,11 +10,13 @@ try {
     $refs = @("System.Web.Extensions.dll", "System.Xaml.dll", "System.Drawing.dll",
         "System.Windows.Forms.dll", "System.Runtime.dll", "System.Runtime.WindowsRuntime.dll",
         "WPF\WindowsBase.dll", "WPF\PresentationCore.dll", "WPF\PresentationFramework.dll",
-        "WPF\UIAutomationTypes.dll", "WPF\UIAutomationProvider.dll") |
+        "WPF\WindowsFormsIntegration.dll", "WPF\UIAutomationTypes.dll", "WPF\UIAutomationProvider.dll") |
         ForEach-Object { "/r:$fx\$_" }
     $refs += @("/r:$meta\Windows.UI.winmd", "/r:$meta\Windows.Foundation.winmd")
     $options = @("/win32icon:$icon",'/nologo','/optimize+','/warnaserror+','/win32manifest:App\Windows.manifest',
-        '/resource:App\Dashboard.xaml,Dashboard.xaml')
+        '/resource:App\Dashboard.xaml,Dashboard.xaml', '/resource:App\Themes.xaml,Themes.xaml',
+        '/resource:App\Controls.xaml,Controls.xaml',
+        '/resource:App\modern-color-schemes.json,modern-color-schemes.json')
     if ($Test) {
         $file = Join-Path ([IO.Path]::GetTempPath()) ("PacerChecks-" + [guid]::NewGuid() + ".exe")
         try {

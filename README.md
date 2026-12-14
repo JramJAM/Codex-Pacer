@@ -45,11 +45,27 @@ After three points of use, the weekly balance is 63% and you have 10.2 points le
 
 ![Pacer showing that today's allowance was exceeded by 0.8 points](docs/screenshots/stop.png)
 
+### Choose a theme
+
+1. Select the **palette** button in the upper right, just left of the sun or moon.
+2. Choose **System Default** or one of the 22 Modern Color Schemes. Each card shows a miniature dashboard and color swatches. Scroll to see more choices.
+3. A checkmark marks your selection. The colors change immediately and Pacer remembers your choice. Select **Done** or press **Esc** to close Themes.
+
+![Themes showing preview cards, swatches and a checkmark on Graphite Blush](docs/screenshots/themes.png)
+
+You can also use the arrow keys to move between cards, **Home** or **End** to jump to the first or last card, and **Space** or **Enter** to select it.
+
+**System Default** follows Windows app colors and accent changes. It’s selected on a fresh installation. Custom themes keep their own colors when Windows changes. Choose **System Default** again to resume following Windows immediately.
+
+![The dashboard with Graphite Blush applied](docs/screenshots/custom.png)
+
+The themes are built into Pacer. You can switch them offline without installing Modern Color Schemes. Windows contrast themes take priority. Windows controls the final appearance of notification banners, system error dialogs and parts of the title bar.
+
 ### Switch between light and dark
 
-Pacer follows Windows the first time you open it. Use the button just left of **days left** to change Pacer’s appearance. The **sun** switches to light mode and the **moon** switches to dark mode. You can also press **Tab** to focus the button and **Space** or **Enter** to switch.
+Use the button just left of **days left** for a quick switch using Windows colors. This leaves any selected custom theme. The **sun** switches to light mode and the **moon** switches to dark mode. You can also press **Tab** to focus the button and **Space** or **Enter** to switch.
 
-Pacer remembers your choice when you quit. Switch back to the mode Windows is using to follow Windows again. The Windows accent color still applies. If you use a Windows contrast theme, Pacer respects it and disables the button until you leave that theme.
+Pacer remembers your choice when you quit. Switch back to the mode Windows is using to follow Windows again. The sun or moon is disabled while a Windows contrast theme is active.
 
 ![Light mode with the moon button immediately left of the days remaining](docs/screenshots/light.png)
 
@@ -74,5 +90,6 @@ Clear the checkbox to turn automatic startup off. If you want to move the execut
 - **Last known values only** means the figures may be out of date. Check your connection and sign-in, then choose **Refresh**. Pacer retries after about two minutes. After the daily boundary it hides old figures until a fresh reading arrives.
 - **No weekly limit** means Codex did not provide a usable seven-day reading. Check your account in Codex and try again later. Pacer will not estimate a weekly limit from a shorter window.
 - **Cannot save or open a plan** means Windows could not access `%LOCALAPPDATA%\JAM Codex Pacer\budget.txt`. Check folder permissions and available disk space, then restart Pacer. A damaged file is kept with a `.damaged` suffix when the next successful reading creates a fresh plan.
+- If your saved theme is missing or invalid, Pacer uses **System Default**. Open **Themes** and pick an available card to save a new choice. If the collection is unavailable, replace the executable with a complete build.
 - Pacer saves your appearance choice in `appearance.txt` beside `budget.txt`. If it can’t save the choice, you can still switch modes for the current session.
 - The budget file contains only the opening and latest weekly balances and the check and reset times. Pacer uses one plan per Windows user. If you switch Codex accounts with identical reset times, the previous target can carry over. To start fresh, quit Pacer, rename `budget.txt` to an unused backup name and reopen the app.

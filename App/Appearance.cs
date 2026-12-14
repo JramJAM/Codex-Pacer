@@ -14,14 +14,37 @@ namespace Pacer
         readonly Window window;
         readonly Button toggle;
         readonly AppearanceChoice choice;
+        readonly ThemeCatalog catalog;
         bool dark;
+        internal ThemePicker Picker { get; private set; }
+        internal Theme Active { get { return catalog.Find(choice.ThemeId); } }
 
-        public Appearance(Window window, AppearanceChoice choice)
+        public Appearance(Window window, AppearanceChoice choice, ThemeCatalog catalog = null)
         {
+            this.catalog = catalog ?? ThemeCatalog.Load();
             this.window = window;
             this.choice = choice;
             toggle = (Button)window.FindName("SwitchAppearance");
             toggle.Click += delegate { Apply(true); };
+            ((Button)window.FindName("OpenThemes")).Click += delegate { OpenThemes(); };
+            window.IsVisibleChanged += delegate {
+                if (!window.IsVisible && Picker != null) Picker.Window.Close();
+            };
+        }
+
+        internal void OpenThemes()
+        {
+            if (Picker != null) { Picker.Window.Activate(); return; }
+            Picker = new ThemePicker(window, catalog, Select);
+            Picker.Window.Closed += delegate { Picker = null; };
+            Picker.Window.SourceInitialized += delegate { Apply(); };
+            Picker.Window.Show();
+        }
+
+        internal void Select(Theme theme)
+        {
+            choice.Set(null, theme);
+            Apply();
         }
 
         [DllImport("dwmapi.dll")]
@@ -31,13 +54,6 @@ namespace Pacer
         {
             var value = settings.GetColorValue(name);
             return Color.FromRgb(value.R, value.G, value.B);
-        }
-
-        static Color Mix(Color first, Color second, double amount)
-        {
-            return Color.FromRgb((byte)(first.R + (second.R - first.R) * amount),
-                (byte)(first.G + (second.G - first.G) * amount),
-                (byte)(first.B + (second.B - first.B) * amount));
         }
 
         static double Linear(byte channel)
@@ -51,7 +67,7 @@ namespace Pacer
             return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
         }
 
-        static double Contrast(Color a, Color b)
+        internal static double Contrast(Color a, Color b)
         {
             double ratio = (Luminance(a) + .05) / (Luminance(b) + .05);
             return Math.Max(ratio, 1 / ratio);
@@ -76,47 +92,54 @@ namespace Pacer
                 choice.Set(requested == windowsDark ? (bool?)null : requested);
             }
 
-            // Use the Windows foreground and background pair in either order.
-            dark = contrast ? windowsDark : choice.Dark ?? windowsDark;
-            if (dark != windowsDark)
-            {
-                Color previous = paper;
-                paper = ink;
-                ink = previous;
-            }
+            var system = ThemeColors.Windows(paper, ink, accent, contrast, windowsDark);
+            var custom = contrast ? null : Active;
+            dark = contrast ? windowsDark : custom != null ? custom.Dark : choice.Dark ?? windowsDark;
+            var colors = custom != null ? ThemeColors.Custom(custom) :
+                dark == windowsDark ? system : ThemeColors.Windows(ink, paper, accent, false, dark);
 
             string action = contrast ? "Windows contrast theme is active" :
                 dark ? "Switch to light mode" : "Switch to dark mode";
+            if (custom != null) action += " using Windows colors";
             toggle.IsEnabled = !contrast;
             toggle.Content = dark ? "\uE706" : "\uE708";
             toggle.ToolTip = action;
             AutomationProperties.SetName(toggle, action);
-            var notice = (TextBlock)window.FindName("AppearanceNotice");
-            notice.Text = choice.Warning;
-            notice.Visibility = string.IsNullOrEmpty(choice.Warning) ? Visibility.Collapsed : Visibility.Visible;
 
-            int title = dark && !contrast ? 1 : 0;
-            DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, 20, ref title, 4);
-            Color card = contrast ? paper : Mix(paper, ink, dark ? .16 : 0);
-            Color surface = contrast ? paper : Mix(paper, ink, dark ? .11 : .04);
-            for (int i = 0; !contrast && i < 12 && Contrast(accent, card) < 3.1; ++i)
-                accent = Mix(accent, ink, .12);
-            Color label = Contrast(accent, paper) > Contrast(accent, ink) ? paper : ink;
-            Action<string, Color> set = (name, color) => window.Resources[name] = new SolidColorBrush(color);
-            set("Ink", ink);
-            set("Surface", surface);
-            set("Card", card);
-            set("Secondary", contrast ? ink : Mix(card, ink, .73));
-            set("Accent", accent);
-            if (contrast && Contrast(accent, SystemColors.HighlightTextColor) >= 4.5)
-                label = SystemColors.HighlightTextColor;
-            set("OnAccent", label);
-            set("Track", contrast ? paper : Mix(card, ink, .13));
-            set("Edge", contrast ? ink : Mix(card, ink, .105));
-            set("Tint", contrast ? paper : Mix(surface, accent, .15));
+            string warning = choice.Warning;
+            if (choice.ThemeId != null && Active == null)
+                warning = "Saved theme unavailable. Using System Default. Choose a theme to update your preference.";
+            var notice = (TextBlock)window.FindName("AppearanceNotice");
+            notice.Text = warning;
+            notice.Visibility = string.IsNullOrEmpty(warning) ? Visibility.Collapsed : Visibility.Visible;
+
+            colors.Apply(window);
+            TitleBar(window, custom, dark && !contrast);
             ((FrameworkElement)window.FindName("Body")).LayoutTransform = new ScaleTransform(scale, scale);
             window.MaxHeight = SystemParameters.WorkArea.Height;
             window.MaxWidth = SystemParameters.WorkArea.Width;
+            if (Picker != null)
+            {
+                TitleBar(Picker.Window, custom, dark && !contrast);
+                Picker.Update(Active, choice.Dark, system, contrast, scale, warning ?? catalog.Warning);
+            }
+        }
+
+        // Windows 11 DWM accepts COLORREF values. -1 returns ownership to Windows.
+        static int ColorRef(Color c) { return c.R | (c.G << 8) | (c.B << 16); }
+
+        static void TitleBar(Window target, Theme theme, bool dark)
+        {
+            IntPtr handle = new WindowInteropHelper(target).Handle;
+            if (handle == IntPtr.Zero) return;
+            int mode = dark ? 1 : 0;
+            int background = theme == null ? -1 : ColorRef(theme.Roles["navigationBackground"]);
+            int foreground = theme == null ? -1 : ColorRef(theme.Roles["navigationText"]);
+            int edge = theme == null ? -1 : ColorRef(theme.Roles["decorativeBorder"]);
+            DwmSetWindowAttribute(handle, 20, ref mode, 4);
+            DwmSetWindowAttribute(handle, 34, ref edge, 4);
+            DwmSetWindowAttribute(handle, 35, ref background, 4);
+            DwmSetWindowAttribute(handle, 36, ref foreground, 4);
         }
     }
 }

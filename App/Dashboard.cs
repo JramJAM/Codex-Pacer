@@ -27,11 +27,13 @@ namespace Pacer
 
         public readonly Appearance Appearance;
 
-        public Dashboard(AppearanceChoice choice)
+        public Dashboard(AppearanceChoice choice, ThemeCatalog catalog = null)
         {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Dashboard.xaml"))
                 Window = (Window)XamlReader.Load(stream);
-            Appearance = new Appearance(Window, choice);
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Controls.xaml"))
+                Window.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
+            Appearance = new Appearance(Window, choice, catalog);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
             Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
             ((Grid)Get<Border>("Bar").Parent).SizeChanged += delegate { ResizeBar(); };

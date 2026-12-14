@@ -6,6 +6,7 @@ namespace Pacer
     internal sealed class AppearanceChoice
     {
         readonly string file;
+        public string ThemeId { get; private set; }
         public bool? Dark { get; private set; }
         public string Warning { get; private set; }
 
@@ -14,7 +15,9 @@ namespace Pacer
             file = Path.Combine(directory, "appearance.txt");
             try
             {
-                Dark = Read();
+                string value = Read();
+                if (value.StartsWith("theme:", StringComparison.Ordinal)) ThemeId = value.Substring(6);
+                else if (value != "system") Dark = value == "dark";
             }
             catch (FormatException)
             {
@@ -27,26 +30,25 @@ namespace Pacer
             }
         }
 
-        bool? Read()
+        string Read()
         {
             try
             {
-                if (new FileInfo(file).Length > 32) throw new FormatException();
-                switch (File.ReadAllText(file).Trim())
-                {
-                    case "dark": return true;
-                    case "light": return false;
-                    case "system": return null;
-                    default: throw new FormatException();
-                }
+                if (new FileInfo(file).Length > 160) throw new FormatException();
+                string value = File.ReadAllText(file).Trim();
+                if (value == "dark" || value == "light" || value == "system" ||
+                    System.Text.RegularExpressions.Regex.IsMatch(value, @"^theme:[A-Za-z0-9_-]{1,128}$"))
+                    return value;
+                throw new FormatException();
             }
-            catch (FileNotFoundException) { return null; }
-            catch (DirectoryNotFoundException) { return null; }
+            catch (FileNotFoundException) { return "system"; }
+            catch (DirectoryNotFoundException) { return "system"; }
         }
 
-        public void Set(bool? dark)
+        public void Set(bool? dark, Theme theme = null)
         {
-            Dark = dark;
+            ThemeId = theme == null ? null : theme.Id;
+            Dark = theme == null ? dark : null;
             try
             {
                 Save();
@@ -65,7 +67,8 @@ namespace Pacer
             string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temporary, Dark == null ? "system" : Dark.Value ? "dark" : "light");
+                File.WriteAllText(temporary, ThemeId != null ? "theme:" + ThemeId :
+                    Dark == null ? "system" : Dark.Value ? "dark" : "light");
                 if (File.Exists(file))
                 {
                     string backup = null;

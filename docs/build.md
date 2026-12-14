@@ -14,6 +14,14 @@ The policy option applies only to that PowerShell process. Build from a trusted 
 
 The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard, switch between light and dark, reopen the dashboard with a saved preference, and simulate changes to contrast, scaling and connectivity. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
 
+## Theme resources
+
+The build embeds `App/modern-color-schemes.json` once, along with the WPF views and shared controls. Replace the complete file with a compatible schema 2 collection, then rebuild. No sidecar files or separate theme application are required. The catalog resolves role references against each theme’s five swatches and keeps JSON array order. Keep IDs stable for saved selections.
+
+`ThemeColors` translates the roles into shared brushes. Use the original graphic accent with a contrasting palette outline where needed. The system path uses Windows resources and handles manual light/dark choices separately. The tests compare every custom role and swatch with the embedded collection, exercise the picker and check invalid data, high contrast, persistence and system restoration.
+
+## Live checks
+
 Launch the executable with `--tray` to test the hidden sign-in path. A second `--tray` launch should exit quietly, while a normal launch should open the existing dashboard.
 
 For a live check sign in separately through Codex, launch Pacer, verify a successful refresh and test reopening from the notification area. Pacer uses the [Codex app-server rate limits request](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt) over standard input and output. It starts a local server for each check and closes it after reading the weekly window. Keep live screenshots and saved balances private.

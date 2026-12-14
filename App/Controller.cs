@@ -17,8 +17,8 @@ namespace Pacer
         readonly CancellationTokenSource quit = new CancellationTokenSource();
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
-        readonly Forms.ContextMenu menu = new Forms.ContextMenu();
-        readonly Forms.MenuItem refreshItem;
+        readonly TrayMenu menu;
+        readonly Forms.ToolStripItem refreshItem;
         readonly Dashboard view;
         internal Appearance Appearance { get { return view.Appearance; } }
         internal Window Window { get { return view.Window; } }
@@ -49,11 +49,13 @@ namespace Pacer
             };
             view.Hide.Click += delegate { Window.Hide(); };
             view.Refresh.Click += delegate { Refresh(); };
-            menu.MenuItems.Add("&Open JAM Codex Pacer", delegate { Show(); }).DefaultItem = true;
-            refreshItem = menu.MenuItems.Add("&Refresh", delegate { Refresh(); });
-            menu.MenuItems.Add("-");
-            menu.MenuItems.Add("&Quit", delegate { Exit(); });
-            tray.ContextMenu = menu;
+            menu = new TrayMenu(Window);
+            menu.Opening += delegate { if (!Window.IsLoaded) Appearance.Apply(); };
+            menu.Items.Add("&Open JAM Codex Pacer", null, delegate { Show(); }).Font = menu.DefaultItemFont;
+            refreshItem = menu.Items.Add("&Refresh", null, delegate { Refresh(); });
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("&Quit", null, delegate { Exit(); });
+            tray.ContextMenuStrip = menu;
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
             tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(
                 System.Reflection.Assembly.GetExecutingAssembly().Location);
@@ -83,6 +85,8 @@ namespace Pacer
 
         public void Start(bool trayOnly)
         {
+            // Route menu accelerators and arrow keys through the WPF message loop.
+            Forms.Integration.WindowsFormsHost.EnableWindowsFormsInterop();
             tray.Visible = true;
             SystemEvents.UserPreferenceChanged += PreferenceChanged;
             SystemEvents.PowerModeChanged += PowerChanged;
@@ -94,7 +98,12 @@ namespace Pacer
 
         void PreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
         {
-            Window.Dispatcher.BeginInvoke(new Action(() => { if (!closing && Window.IsLoaded) Appearance.Apply(); }));
+            Window.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (closing || (!Window.IsLoaded && !menu.Visible)) return;
+                Appearance.Apply();
+                if (menu.Visible) menu.Invalidate();
+            }));
         }
 
         void PowerChanged(object sender, PowerModeChangedEventArgs args)

@@ -9,39 +9,6 @@
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
-    <Style TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-      <Setter Property="Background" Value="{DynamicResource Card}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
-      <Setter Property="Padding" Value="12,7"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="5"
-                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
-                    Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-              </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Frame" Property="Opacity" Value="0.72"/>
-              </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/>
-                <Setter TargetName="Frame" Property="BorderThickness" Value="2"/>
-                <Setter TargetName="Frame" Property="Margin" Value="-1"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Frame" Property="Opacity" Value="0.65"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
     <Style x:Key="Panel" TargetType="Border">
       <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
       <Setter Property="BorderThickness" Value="1"/>
@@ -61,24 +28,30 @@
         <DockPanel Margin="0,0,0,16">
           <Border DockPanel.Dock="Right" CornerRadius="14" Background="{DynamicResource Tint}"
                   Padding="11,4" VerticalAlignment="Center">
-            <TextBlock Name="Days" FontSize="13" FontWeight="SemiBold"/>
+            <TextBlock Name="Days" Foreground="{DynamicResource OnTint}" FontSize="13" FontWeight="SemiBold"/>
           </Border>
           <Button Name="SwitchAppearance" DockPanel.Dock="Right" Margin="0,0,9,0"
                   Width="34" Height="34" Padding="0" VerticalAlignment="Center"
                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17"
-                  TabIndex="0" ToolTipService.ShowOnDisabled="True"/>
+                  TabIndex="1" ToolTipService.ShowOnDisabled="True"/>
+          <Button Name="OpenThemes" DockPanel.Dock="Right" Margin="0,0,6,0" Width="34" Height="34"
+                  VerticalAlignment="Center" Padding="0" FontSize="18" TabIndex="0"
+                  FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="&#xE790;"
+                  AutomationProperties.Name="Themes" ToolTip="Themes"/>
           <TextBlock Text="Today’s allowance" FontWeight="SemiBold" FontSize="23"/>
         </DockPanel>
-        <TextBlock Name="AppearanceNotice" Visibility="Collapsed" Margin="0,0,0,12"
+        <TextBlock Name="AppearanceNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,12"
                    AutomationProperties.LiveSetting="Polite"/>
-        <TextBlock Name="Notice" Visibility="Collapsed" Margin="0,0,0,14"
+        <TextBlock Name="Notice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,14"
                    FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
         <Border Style="{StaticResource Panel}">
           <StackPanel>
             <DockPanel>
               <Grid Height="132" Width="132" Margin="0,0,21,0" DockPanel.Dock="Left">
                 <Ellipse Stroke="{DynamicResource Track}" StrokeThickness="10"/>
-                <Path Name="Meter" Stroke="{DynamicResource Accent}" StrokeThickness="10"
+                <Path Name="Meter" Stroke="{DynamicResource MeterColor}" StrokeThickness="10"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                <Path Data="{Binding Data, ElementName=Meter}" Stroke="{DynamicResource Graphic}" StrokeThickness="6"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Name="Left" HorizontalAlignment="Center" FontSize="34" FontWeight="SemiBold"/>
@@ -99,7 +72,9 @@
             </DockPanel>
             <Grid Height="16" Margin="0,7,0,0">
               <Border Height="8" Background="{DynamicResource Track}" CornerRadius="4"/>
-              <Border Name="Bar" HorizontalAlignment="Left" Height="8" CornerRadius="4" Background="{DynamicResource Accent}"/>
+              <Border Name="Bar" HorizontalAlignment="Left" Height="8" CornerRadius="4" Background="{DynamicResource MeterColor}" Padding="2">
+                <Border Background="{DynamicResource Graphic}" CornerRadius="2"/>
+              </Border>
               <Border Name="Marker" HorizontalAlignment="Left" Width="4" CornerRadius="2" BorderThickness="1"
                       BorderBrush="{DynamicResource Card}" Background="{DynamicResource Ink}" ToolTip="Daily stop point"/>
             </Grid>
@@ -121,14 +96,14 @@
           </StackPanel>
         </Border>
         <CheckBox Name="Startup" Margin="2,17,0,0"
-                  Foreground="{DynamicResource Ink}" TabIndex="1"
+                  Foreground="{DynamicResource Ink}" TabIndex="2"
                   Content="Start with _Windows in the system tray"
                   ToolTip="Check usage in the background when you sign in to Windows.">
           <CheckBox.Template>
             <ControlTemplate TargetType="CheckBox">
               <StackPanel Orientation="Horizontal" Background="Transparent">
                 <Border Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1"
-                        Background="{DynamicResource Card}" BorderBrush="{DynamicResource Secondary}">
+                        Background="{DynamicResource Input}" BorderBrush="{DynamicResource InputBorder}">
                   <Path Name="Tick" Visibility="Collapsed" Stroke="{DynamicResource OnAccent}"
                         StrokeThickness="2" Data="M 3,8 L 7,12 L 13,4"/>
                 </Border>
@@ -140,27 +115,27 @@
                 </Trigger>
                 <Trigger Property="IsChecked" Value="True">
                   <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
-                  <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                  <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
                   <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
                 </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
-                  <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                  <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Focus}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                  <Setter Property="Opacity" Value="0.7"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
           </CheckBox.Template>
         </CheckBox>
-        <TextBlock Name="StartupNotice" Visibility="Collapsed" Margin="2,6,0,0"
+        <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
                    AutomationProperties.LiveSetting="Polite" FontSize="13"/>
         <DockPanel Margin="0,17,0,0">
           <Button Name="Hide" DockPanel.Dock="Right" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
                   Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                  BorderBrush="{DynamicResource Accent}" TabIndex="3"/>
+                  BorderBrush="{DynamicResource ControlBorder}" TabIndex="4"/>
           <Button Name="Refresh" DockPanel.Dock="Right" Content="_Refresh" Margin="0,0,8,0"
-                  ToolTip="Check Codex usage (F5)" TabIndex="2"/>
+                  ToolTip="Check Codex usage (F5)" TabIndex="3"/>
           <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
         </DockPanel>
       </StackPanel>

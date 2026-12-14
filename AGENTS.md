@@ -2,6 +2,12 @@
 
 This repository contains the Windows tray application. The source is in `App/`. See [the local build and test instructions](docs/build.md) before changing it. Keep usage reads read-only and use fictional balances and isolated settings in tests and screenshots.
 
+## Appearance
+
+- Use Pacer’s shared semantic brush resources and control styles for every new screen, menu, dialog and interactive state. Preserve keyboard focus, contrast overrides, text scaling and live System Default updates.
+- Keep `App/modern-color-schemes.json` as the only source of custom theme definitions. Embed the complete collection once and use the shared catalog and token mapping. Never split it up, copy palettes into code, generate custom shades or hardcode the selector list. Keep Windows settings separate.
+- Test new UI with System Default and every bundled scheme, including selection, hover, focus, disabled states and fallback. Verify previews and screenshots with isolated sample data.
+
 ## GitHub synchronization
 
 - Synchronize local `main` with `origin/main` on the public [JramJAM/JAM-Codex-Pacer](https://github.com/JramJAM/JAM-Codex-Pacer) repository (GitHub ID `1496782545`). The fetch and push URL is `https://github.com/JramJAM/JAM-Codex-Pacer.git`.
