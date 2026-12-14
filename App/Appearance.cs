@@ -116,8 +116,7 @@ namespace Pacer
             colors.Apply(window);
             TitleBar(window, custom, dark && !contrast);
             ((FrameworkElement)window.FindName("Body")).LayoutTransform = new ScaleTransform(scale, scale);
-            window.MaxHeight = SystemParameters.WorkArea.Height;
-            window.MaxWidth = SystemParameters.WorkArea.Width;
+            DashboardLayout.Reflow(window);
             if (Picker != null)
             {
                 TitleBar(Picker.Window, custom, dark && !contrast);

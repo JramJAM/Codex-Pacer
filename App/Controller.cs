@@ -22,6 +22,8 @@ namespace Pacer
         readonly Dashboard view;
         readonly ModeChoice mode;
         readonly SleepChoice sleep;
+        readonly WindowPlacement placement;
+        WindowState restoreState = WindowState.Normal;
         internal Appearance Appearance { get { return view.Appearance; } }
         internal Window Window { get { return view.Window; } }
         DateTimeOffset due;
@@ -30,13 +32,15 @@ namespace Pacer
         string error = "";
 
         internal Controller(Budget budget, Func<CancellationToken, Reading> read, WindowsStartup startup,
-            AppearanceChoice choice, ModeChoice mode, SleepChoice sleep)
+            AppearanceChoice choice, ModeChoice mode, SleepChoice sleep, string directory)
         {
             this.sleep = sleep;
             view = new Dashboard(choice, sleep: sleep);
             view.Sleep.Changed += Draw;
             this.mode = mode;
             view.SetMode(mode);
+            if (!mode.Weekly) Window.Height = 645;
+            placement = new WindowPlacement(Window, directory);
             view.DailyMode.Checked += delegate { ChangeMode(false); };
             view.WeeklyMode.Checked += delegate { ChangeMode(true); };
             this.startup = startup;
@@ -45,17 +49,20 @@ namespace Pacer
             Window.Activated += delegate { SyncStartup(null); };
             Window.Loaded += delegate { if (!Window.IsActive) SyncStartup(null); };
             this.read = read;
-            Window.Closing += (s, e) => { if (!closing) { e.Cancel = true; Window.Hide(); } };
-            Window.StateChanged += delegate { if (Window.WindowState == WindowState.Minimized) Window.Hide(); };
+            Window.Closing += (s, e) => { if (!closing) { e.Cancel = true; Hide(); } };
+            Window.StateChanged += delegate {
+                if (Window.WindowState == WindowState.Minimized) Hide();
+                else restoreState = Window.WindowState;
+            };
             Window.PreviewKeyDown += (s, e) =>
             {
-                if (e.Key == Key.Escape) Window.Hide();
+                if (e.Key == Key.Escape) Hide();
                 else if (e.Key == Key.F5) Refresh();
                 else if (e.Key == Key.Q && Keyboard.Modifiers == ModifierKeys.Control) Exit();
                 else return;
                 e.Handled = true;
             };
-            view.Hide.Click += delegate { Window.Hide(); };
+            view.Hide.Click += delegate { Hide(); };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
             menu.Opening += delegate { if (!Window.IsLoaded) Appearance.Apply(); };
@@ -135,21 +142,30 @@ namespace Pacer
             Window.Dispatcher.BeginInvoke(new Action(() => { TimeZoneInfo.ClearCachedData(); Refresh(); }));
         }
 
+        void Hide()
+        {
+            placement.Save();
+            Window.Hide();
+        }
+
         public void Show()
         {
             if (closing) return;
-            Window.WindowState = WindowState.Normal;
+            bool reopening = !Window.IsVisible && Window.IsLoaded;
+            if (Window.WindowState == WindowState.Minimized) Window.WindowState = restoreState;
             Window.Show();
+            if (reopening) placement.EnsureVisible();
             Window.Activate();
             if (DateTimeOffset.Now >= due || error != null) Refresh();
-            else if (mode.Weekly) Draw();
+            else Draw();
         }
 
         void Draw()
         {
             if (closing) return;
             refreshItem.Enabled = task == null;
-            string hint = view.Draw(budget.Last, DateTimeOffset.Now, task != null, error, budget.Warning);
+            string warning = (budget.Warning + " " + placement.Warning).Trim();
+            string hint = view.Draw(budget.Last, DateTimeOffset.Now, task != null, error, warning);
             string tooltip = Program.Title + "\n" + hint;
             tooltip = tooltip.Substring(0, Math.Min(tooltip.Length, 63));
             if (tray.Text != tooltip) tray.Text = tooltip;
@@ -217,6 +233,7 @@ namespace Pacer
         internal void Exit()
         {
             closing = true;
+            placement.Save();
             view.Sleep.Commit();
             Application.Current.Shutdown();
         }

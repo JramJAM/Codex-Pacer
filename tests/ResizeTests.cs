@@ -1,0 +1,144 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace Pacer
+{
+    internal static class ResizeTests
+    {
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Bounds { internal int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")]
+        static extern bool GetWindowRect(IntPtr hwnd, out Bounds rect);
+
+        static void Check(bool ok, string step)
+        {
+            if (!ok) throw new Exception("Resize test failed at " + step);
+        }
+
+        static void CheckFrame(Window window)
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            Bounds r;
+            Check(GetWindowRect(handle, out r), "window bounds");
+            // Ask Windows which parts of the real non-client frame can be dragged.
+            int[] targets = { 13, 12, 14, 10, 0, 11, 16, 15, 17 };
+            int[] xs = { r.Left + 2, (r.Left + r.Right) / 2, r.Right - 3 };
+            int[] ys = { r.Top + 2, (r.Top + r.Bottom) / 2, r.Bottom - 3 };
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (targets[i] == 0) continue;
+                int pos = (ys[i / 3] << 16) | (xs[i % 3] & 65535);
+                int hit = (int)SendMessage(handle, 0x84, IntPtr.Zero, new IntPtr(pos));
+                Check(hit == targets[i], "native resize edge " + targets[i] + " got " + hit);
+            }
+        }
+
+        internal static async Task Run(Controller pacer, string directory, Action<Window,string> capture,
+            Func<Window,Task> ready)
+        {
+            var window = pacer.Window;
+            var scroll = (ScrollViewer)window.Content;
+            var panel = (StackPanel)window.FindName("Details");
+            var mode = (RadioButton)window.FindName("WeeklyMode");
+            var hide = (Button)window.FindName("Hide");
+            Check(window.SizeToContent == SizeToContent.Manual && window.ResizeMode == ResizeMode.CanResize, "manual sizing");
+            CheckFrame(window);
+            window.Width = 340;
+            window.Height = 395;
+            await Task.Delay(160);
+            scroll.ScrollToTop();
+            await Task.Delay(60);
+            capture(window, "narrow");
+            Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 1 && Grid.GetRow(panel) == 1, "narrow daily");
+            mode.IsChecked = true;
+            pacer.Refresh();
+            await ready(window);
+            await Task.Delay(150);
+            Check(Math.Abs(window.ActualWidth - 340) < 1 && Math.Abs(window.ActualHeight - 395) < 1, "mode and refresh");
+            scroll.ScrollToBottom();
+            await Task.Delay(100);
+            capture(window, "narrow-bottom");
+            SleepPaceTests.CheckFields(window);
+            double top = hide.TranslatePoint(new Point(), scroll).Y;
+            Check(top >= 0 && top + hide.ActualHeight <= scroll.ViewportHeight + 1 &&
+                scroll.ScrollableWidth < 1, "narrow weekly actions");
+            scroll.ScrollToTop();
+            window.Width = 950;
+            window.Height = 535;
+            await Task.Delay(160);
+            capture(window, "wide");
+            Check(Grid.GetColumn(panel) == 1 && scroll.ScrollableWidth < 1, "wide weekly layout");
+            window.Width = 525;
+            window.Height = 490;
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
+            await Task.Delay(160);
+            capture(window, "scaled-window");
+            Check(scroll.ScrollableWidth < 1 && Grid.GetColumn(panel) == 0, "large text");
+            pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
+            await Task.Delay(120);
+            var size = window.RenderSize;
+            hide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var file = Path.Combine(directory, "window.txt");
+            Check(!window.IsVisible && File.Exists(file), "hide and save");
+            pacer.Show();
+            await Task.Delay(140);
+            Check(window.RenderSize == size, "tray normal");
+            SystemCommands.MaximizeWindow(window);
+            await Task.Delay(300);
+            Check(window.WindowState == WindowState.Maximized, "maximize");
+            pacer.Show();
+            Check(window.WindowState == WindowState.Maximized, "open while maximized");
+            SystemCommands.MinimizeWindow(window);
+            await Task.Delay(260);
+            Check(!window.IsVisible, "minimize hides");
+            bool maximized;
+            var saved = WindowPlacement.Decode(File.ReadAllText(file), out maximized);
+            Check(maximized && Math.Abs(saved.Width - 525) < 2 && Math.Abs(saved.Height - 490) < 2,
+                "save normal bounds when minimized from maximized");
+            pacer.Show();
+            await Task.Delay(280);
+            Check(window.IsVisible && window.WindowState == WindowState.Maximized, "maximize from tray");
+            SystemCommands.RestoreWindow(window);
+            await Task.Delay(280);
+            Check(window.WindowState == WindowState.Normal && window.RenderSize == size, "restore manual size");
+            var next = new Dashboard(new AppearanceChoice(directory));
+            var placement = new WindowPlacement(next.Window, directory);
+            next.Window.Show();
+            await Task.Delay(210);
+            Check(placement.Warning == null && next.Window.WindowState == WindowState.Maximized, "reopen maximized");
+            next.Window.WindowState = WindowState.Normal;
+            await Task.Delay(180);
+            Check(next.Window.RenderSize == size, "reopen normal bounds");
+            var now = DateTimeOffset.Now;
+            next.SetMode(new ModeChoice(directory));
+            var full = new Plan(new Reading(100, now.AddHours(167)), now, TimeZoneInfo.Local, 100);
+            next.Draw(full, now, false, null, null);
+            foreach (int width in new[] { 810, 340, 880, 425 })
+            {
+                next.Window.Width = width;
+                await Task.Delay(100);
+                var track = (Canvas)next.Window.FindName("BalanceTrack");
+                var marker = (Border)next.Window.FindName("Marker");
+                var bar = (Border)next.Window.FindName("Bar");
+                var card = (Border)next.Window.FindName("Overview");
+                Check(track.ActualWidth > 0 && track.ActualWidth < card.ActualWidth &&
+                    Math.Abs(bar.ActualWidth - track.ActualWidth) < 1 &&
+                    Canvas.GetLeft(marker) + marker.ActualWidth <= track.ActualWidth + 1,
+                    "full balance and marker fit after resize");
+            }
+            next.Window.Close();
+            ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
+            Console.WriteLine("All native edges and corners, resize, scaling, tray and maximize/restore passed.");
+        }
+    }
+}

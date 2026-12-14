@@ -1,6 +1,7 @@
 ﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="JAM Codex Pacer" ResizeMode="CanMinimize" SizeToContent="WidthAndHeight"
+        Title="JAM Codex Pacer" ResizeMode="CanResize" SizeToContent="Manual"
+        Width="480" Height="780" MinWidth="340" MinHeight="305"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
         Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
@@ -62,14 +63,14 @@
       </Setter>
     </Style>
       <ControlTemplate x:Key="SettingBox" TargetType="CheckBox">
-        <StackPanel Orientation="Horizontal" Background="Transparent">
+        <DockPanel Background="Transparent">
           <Border Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1"
                   Background="{DynamicResource Input}" BorderBrush="{DynamicResource InputBorder}">
             <Path Name="Tick" Visibility="Collapsed" Stroke="{DynamicResource OnAccent}"
                   StrokeThickness="2" Data="M 3,8 L 7,12 L 13,4"/>
           </Border>
           <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-        </StackPanel>
+        </DockPanel>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True">
             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
@@ -116,8 +117,8 @@
       </Style.Triggers>
     </Style>
   </Window.Resources>
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
-    <StackPanel Name="Body" Width="426">
+  <ScrollViewer Name="DashboardScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel Name="Body" HorizontalAlignment="Center">
       <Border Name="DashboardHeader" Background="{DynamicResource Header}" Padding="22,16,22,8">
         <DockPanel>
           <Border DockPanel.Dock="Right" CornerRadius="14" Background="{DynamicResource Badge}"
@@ -135,8 +136,8 @@
           <TextBlock Name="Heading" Text="Today’s allowance" Foreground="{DynamicResource HeaderText}" FontWeight="SemiBold" FontSize="23"/>
         </DockPanel>
       </Border>
-      <StackPanel Margin="22,8,22,18">
-        <UniformGrid Rows="1" Margin="0,0,0,12" KeyboardNavigation.TabNavigation="Once"
+      <StackPanel Name="MainContent" Margin="22,8,22,18">
+        <UniformGrid Name="Modes" Rows="1" Margin="0,0,0,12" KeyboardNavigation.TabNavigation="Once"
                      KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabIndex="2">
           <RadioButton Name="DailyMode" Style="{StaticResource PacingMode}" GroupName="Mode"
                        Margin="0,0,3,0" Content="Daily Allowance" ToolTip="Keep an equal share for each day"/>
@@ -147,97 +148,113 @@
                    AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Notice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,14"
                    FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-        <Border Style="{StaticResource Panel}">
-          <StackPanel>
-            <DockPanel>
-              <Grid Height="132" Width="132" Margin="0,0,21,0" DockPanel.Dock="Left">
-                <Ellipse Stroke="{DynamicResource Track}" StrokeThickness="10"/>
-                <Path Name="Meter" Stroke="{DynamicResource MeterColor}" StrokeThickness="10"
-                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                <Path Data="{Binding Data, ElementName=Meter}" Stroke="{DynamicResource Graphic}" StrokeThickness="6"
-                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        <Grid Name="Columns">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="0"/>
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <Border Name="Overview" Style="{StaticResource Panel}" VerticalAlignment="Top">
+            <StackPanel>
+              <DockPanel>
+                <Grid Name="Dial" Height="132" Width="132" Margin="0,0,21,0" DockPanel.Dock="Left">
+                  <Ellipse Stroke="{DynamicResource Track}" StrokeThickness="10"/>
+                  <Path Name="Meter" Stroke="{DynamicResource MeterColor}" StrokeThickness="10"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                  <Path Data="{Binding Data, ElementName=Meter}" Stroke="{DynamicResource Graphic}" StrokeThickness="6"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <Viewbox StretchDirection="DownOnly" MaxWidth="106">
+                      <TextBlock Name="Left" TextWrapping="NoWrap" FontSize="34" FontWeight="SemiBold"/>
+                    </Viewbox>
+                    <TextBlock Name="Unit" HorizontalAlignment="Center" Margin="0,-2,0,6"
+                               Foreground="{DynamicResource Secondary}" FontSize="13"/>
+                  </StackPanel>
+                </Grid>
                 <StackPanel VerticalAlignment="Center">
-                  <Viewbox StretchDirection="DownOnly" MaxWidth="106">
-                    <TextBlock Name="Left" TextWrapping="NoWrap" FontSize="34" FontWeight="SemiBold"/>
-                  </Viewbox>
-                  <TextBlock Name="Unit" HorizontalAlignment="Center" Margin="0,-2,0,6"
-                             Foreground="{DynamicResource Secondary}" FontSize="13"/>
+                  <TextBlock Name="Advice" AutomationProperties.LiveSetting="Polite" FontSize="21" FontWeight="SemiBold"/>
+                  <TextBlock Name="Goal" Margin="0,2,0,13" Foreground="{DynamicResource Secondary}"/>
+                  <TextBlock Name="Spent" FontWeight="SemiBold"/>
                 </StackPanel>
+              </DockPanel>
+              <Border Height="1" Background="{DynamicResource Edge}" Margin="0,20,0,15"/>
+              <DockPanel>
+                <TextBlock Name="Weekly" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="18"/>
+                <TextBlock Text="Weekly limit remaining"/>
+              </DockPanel>
+              <Grid Height="16" Margin="0,7,0,0">
+                <Border Height="8" Background="{DynamicResource Track}" CornerRadius="4"/>
+                <Canvas Name="BalanceTrack">
+                  <Border Name="Bar" Canvas.Top="4" Height="8" CornerRadius="4" Background="{DynamicResource MeterColor}" Padding="2">
+                    <Border Background="{DynamicResource Graphic}" CornerRadius="2"/>
+                  </Border>
+                  <Border Name="Marker" Height="16" Width="4" CornerRadius="2" BorderThickness="1"
+                          BorderBrush="{DynamicResource Card}" Background="{DynamicResource Ink}" ToolTip="Daily stop point"/>
+                </Canvas>
               </Grid>
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock Name="Advice" AutomationProperties.LiveSetting="Polite" FontSize="21" FontWeight="SemiBold"/>
-                <TextBlock Name="Goal" Margin="0,2,0,13" Foreground="{DynamicResource Secondary}"/>
-                <TextBlock Name="Spent" FontWeight="SemiBold"/>
-              </StackPanel>
-            </DockPanel>
-            <Border Height="1" Background="{DynamicResource Edge}" Margin="0,20,0,15"/>
-            <DockPanel>
-              <TextBlock Name="Weekly" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="18"/>
-              <TextBlock Text="Weekly limit remaining"/>
-            </DockPanel>
-            <Grid Height="16" Margin="0,7,0,0">
-              <Border Height="8" Background="{DynamicResource Track}" CornerRadius="4"/>
-              <Border Name="Bar" HorizontalAlignment="Left" Height="8" CornerRadius="4" Background="{DynamicResource MeterColor}" Padding="2">
-                <Border Background="{DynamicResource Graphic}" CornerRadius="2"/>
-              </Border>
-              <Border Name="Marker" HorizontalAlignment="Left" Width="4" CornerRadius="2" BorderThickness="1"
-                      BorderBrush="{DynamicResource Card}" Background="{DynamicResource Ink}" ToolTip="Daily stop point"/>
-            </Grid>
-            <TextBlock Name="Forecast" Visibility="Collapsed" Margin="0,12,0,0" LineHeight="21"
-                       Foreground="{DynamicResource Ink}" TextWrapping="Wrap">
-              <Run Name="ForecastLead"/><Run Name="ForecastResult" FontWeight="SemiBold"/>
-            </TextBlock>
-          </StackPanel>
-        </Border>
-        <Border Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="17,14">
-          <StackPanel>
-            <DockPanel>
-              <TextBlock Style="{StaticResource Symbol}" Text="&#xE823;"/>
-              <TextBlock Name="NextLabel" Text="Next allowance"/>
-              <TextBlock Name="Next" FontWeight="SemiBold" TextAlignment="Right"/>
-            </DockPanel>
-            <Border Height="1" Background="{DynamicResource Edge}" Margin="0,13"/>
-            <DockPanel>
-              <TextBlock Style="{StaticResource Symbol}" Text="&#xE787;"/>
-              <TextBlock Text="Weekly reset"/>
-              <TextBlock Name="Reset" FontWeight="SemiBold" TextAlignment="Right"/>
-            </DockPanel>
-          </StackPanel>
-        </Border>
-        <CheckBox Name="Startup" Template="{StaticResource SettingBox}" Margin="2,17,0,0"
-                  Foreground="{DynamicResource Ink}" TabIndex="3"
-                  Content="Start with _Windows in the system tray"
-                  ToolTip="Check usage in the background when you sign in to Windows."/>
-        <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
-                   AutomationProperties.LiveSetting="Polite" FontSize="13"/>
-        <StackPanel Name="SleepPanel" Visibility="Collapsed" Margin="2,10,0,0">
-          <DockPanel>
-            <CheckBox Name="SleepToggle" Template="{StaticResource SettingBox}" Content="_Sleep Modifier"
-                      VerticalAlignment="Center" Foreground="{DynamicResource Ink}" TabIndex="4"
-                      ToolTip="Exclude scheduled sleep every night from Weekly Pace. Usage still counts."/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-              <TextBlock Text="Hours" Margin="0,0,6,0"/>
-              <TextBox Name="SleepHours" Style="{StaticResource ScheduleField}" Width="51" TabIndex="5"
-                       AutomationProperties.Name="Hours of sleep per night"
-                       ToolTip="Hours each night, for example 8 or 7.5. Press Enter to save."/>
-              <TextBlock Text="Bedtime" Margin="10,0,6,0"/>
-              <TextBox Name="Bedtime" Style="{StaticResource ScheduleField}" Width="76" TabIndex="6"
-                       AutomationProperties.Name="Local bedtime every night"
-                       ToolTip="Local time, for example 23:00 or 11 PM. Press Enter to save."/>
+              <TextBlock Name="Forecast" Visibility="Collapsed" Margin="0,12,0,0" LineHeight="21"
+                         Foreground="{DynamicResource Ink}" TextWrapping="Wrap">
+                <Run Name="ForecastLead"/><Run Name="ForecastResult" FontWeight="SemiBold"/>
+              </TextBlock>
             </StackPanel>
-          </DockPanel>
-          <TextBlock Name="SleepSummary" Foreground="{DynamicResource Secondary}" FontSize="13" Margin="0,4,0,0"/>
-          <TextBlock Name="SleepNotice" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}"
-                     Visibility="Collapsed" Padding="8,5" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
-        </StackPanel>
-        <DockPanel Margin="0,17,0,0">
-          <Button Name="Hide" DockPanel.Dock="Right" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
-                  Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                  BorderBrush="{DynamicResource ControlBorder}" TabIndex="8"/>
-          <Button Name="Refresh" DockPanel.Dock="Right" Content="_Refresh" Margin="0,0,8,0"
-                  ToolTip="Check Codex usage (F5)" TabIndex="7"/>
-          <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
-        </DockPanel>
+          </Border>
+          <StackPanel Name="Details" Grid.Row="1" Margin="0,12,0,0">
+            <Border Name="Times" Style="{StaticResource Panel}" Padding="17,14">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock Style="{StaticResource Symbol}" Text="&#xE823;"/>
+                  <TextBlock Name="NextLabel" Text="Next allowance" Margin="0,0,8,0"/>
+                  <TextBlock Name="Next" FontWeight="SemiBold" TextAlignment="Right"/>
+                </DockPanel>
+                <Border Height="1" Background="{DynamicResource Edge}" Margin="0,13"/>
+                <DockPanel>
+                  <TextBlock Style="{StaticResource Symbol}" Text="&#xE787;"/>
+                  <TextBlock Text="Weekly reset" Margin="0,0,8,0"/>
+                  <TextBlock Name="Reset" FontWeight="SemiBold" TextAlignment="Right"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+            <CheckBox Name="Startup" Template="{StaticResource SettingBox}" Margin="2,17,0,0"
+                      Foreground="{DynamicResource Ink}" TabIndex="3"
+                      Content="Start with _Windows in the system tray"
+                      ToolTip="Check usage in the background when you sign in to Windows."/>
+            <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
+                       AutomationProperties.LiveSetting="Polite" FontSize="13"/>
+            <StackPanel Name="SleepPanel" Visibility="Collapsed" Margin="2,10,0,0">
+              <DockPanel>
+                <CheckBox Name="SleepToggle" Template="{StaticResource SettingBox}" Content="_Sleep Modifier"
+                          VerticalAlignment="Center" Foreground="{DynamicResource Ink}" TabIndex="4"
+                          ToolTip="Exclude scheduled sleep every night from Weekly Pace. Usage still counts."/>
+                <StackPanel Name="SleepFields" Orientation="Horizontal" HorizontalAlignment="Right">
+                  <TextBlock Text="Hours" Margin="0,0,6,0"/>
+                  <TextBox Name="SleepHours" Style="{StaticResource ScheduleField}" Width="51" TabIndex="5"
+                           AutomationProperties.Name="Hours of sleep per night"
+                           ToolTip="Hours each night, for example 8 or 7.5. Press Enter to save."/>
+                  <TextBlock Text="Bedtime" Margin="10,0,6,0"/>
+                  <TextBox Name="Bedtime" Style="{StaticResource ScheduleField}" Width="76" TabIndex="6"
+                           AutomationProperties.Name="Local bedtime every night"
+                           ToolTip="Local time, for example 23:00 or 11 PM. Press Enter to save."/>
+                </StackPanel>
+              </DockPanel>
+              <TextBlock Name="SleepSummary" Foreground="{DynamicResource Secondary}" FontSize="13" Margin="0,4,0,0"/>
+              <TextBlock Name="SleepNotice" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}"
+                         Visibility="Collapsed" Padding="8,5" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+            <DockPanel Margin="0,17,0,0">
+              <StackPanel Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                <Button Name="Refresh" Content="_Refresh" Margin="0,0,8,0"
+                        ToolTip="Check Codex usage (F5)" TabIndex="7"/>
+                <Button Name="Hide" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
+                        Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
+                        BorderBrush="{DynamicResource ControlBorder}" TabIndex="8"/>
+              </StackPanel>
+              <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
+            </DockPanel>
+          </StackPanel>
+        </Grid>
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

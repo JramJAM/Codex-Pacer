@@ -31,7 +31,7 @@ namespace Pacer
                     string directory = Path.Combine(Environment.GetFolderPath(
                         Environment.SpecialFolder.LocalApplicationData), Title);
                     using (var pacer = new Controller(new Budget(directory), CodexReader.Read, new WindowsStartup(),
-                        new AppearanceChoice(directory), new ModeChoice(directory), new SleepChoice(directory)))
+                        new AppearanceChoice(directory), new ModeChoice(directory), new SleepChoice(directory), directory))
                     {
                         var waiter = ThreadPool.RegisterWaitForSingleObject(open, delegate {
                             app.Dispatcher.BeginInvoke(new Action(pacer.Show));

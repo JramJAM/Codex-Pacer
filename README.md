@@ -93,6 +93,14 @@ The target stays still during scheduled sleep. **Any Codex usage still counts**,
 
 Only the parts of each night inside the weekly window count. Pacer uses your computer’s local time and counts the actual hours you entered, so a clock change can shift your wake time. A skipped bedtime moves to the next valid minute. A repeated bedtime starts on its first occurrence.
 
+### Resize the dashboard
+
+Drag any edge or corner to resize the window. Double-click the title bar to maximize it or return to your previous size. In a wide window, the reset time and settings move beside the meter. In a short window, scroll or use **Page Down** and **Page Up** to reach everything.
+
+![A wide Weekly Pace dashboard with the meter and forecast on the left and the settings on the right](docs/screenshots/wide.png)
+
+Refreshing and switching modes keep your chosen size. Pacer remembers the window size, position and whether it was maximized when you hide it or quit. If a monitor is disconnected, Pacer fits the window onto an available screen when you reopen it.
+
 ### Choose a theme
 
 1. Select the **palette** button in the upper right, just left of the sun or moon.

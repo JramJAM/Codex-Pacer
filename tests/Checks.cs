@@ -29,6 +29,7 @@ namespace Pacer
                 AwakeWindowTests.Run();
                 SleepChoiceTests.Run();
                 SleepPaceTests.Run();
+                WindowPlacementTests.Run();
                 ThemeCatalogTests.Run();
                 ReaderTests.Run();
                 BudgetTests.Run();
@@ -43,7 +44,7 @@ namespace Pacer
                     ++calls;
                     if (calls == 2) throw new ReadFailure("Check your connection and refresh.");
                     return new Reading(calls == 1 ? 63 : 52, reset);
-                }, startup, new AppearanceChoice(directory), new ModeChoice(directory), new SleepChoice(directory)))
+                }, startup, new AppearanceChoice(directory), new ModeChoice(directory), new SleepChoice(directory), directory))
                 {
                     app.Startup += async delegate {
                         try
@@ -163,6 +164,7 @@ namespace Pacer
             if (text("Advice") != "Stop for today" || text("Notice") != "") throw new Exception("Stop");
             await Task.Delay(150);
             Capture(window, "stop");
+            await ResizeTests.Run(pacer, directory, Capture, Ready);
             var view = new Dashboard(new AppearanceChoice(directory));
             DateTimeOffset now = DateTimeOffset.Now;
             var plan = new Plan(new Reading(55, now.AddDays(3)), now, TimeZoneInfo.Local, 60);

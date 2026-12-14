@@ -54,9 +54,10 @@ namespace Pacer
                 Window.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
             Appearance = new Appearance(Window, choice, catalog);
             if (sleep != null) Sleep = new SleepEditor(Window, sleep);
+            DashboardLayout.Attach(Window);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
             Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
-            ((Grid)Get<Border>("Bar").Parent).SizeChanged += delegate { ResizeBar(); };
+            Get<Canvas>("BalanceTrack").SizeChanged += delegate { ResizeBar(); };
         }
 
         T Get<T>(string name) { return (T)Window.FindName(name); }
@@ -96,11 +97,11 @@ namespace Pacer
         {
             var bar = Get<Border>("Bar");
             var marker = Get<Border>("Marker");
-            double width = ((Grid)bar.Parent).ActualWidth;
+            double width = Get<Canvas>("BalanceTrack").ActualWidth;
             bar.Width = shown == null ? 0 : width * (double)shown.Remaining / 100;
             marker.Visibility = shown != null && markerTarget > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (shown != null)
-                marker.Margin = new Thickness(Math.Max(0, Math.Min(width - 4, width * (double)markerTarget / 100 - 2)), 0, 0, 0);
+                Canvas.SetLeft(marker, Math.Max(0, Math.Min(width - 4, width * (double)markerTarget / 100 - 2)));
         }
 
         public string Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning)

@@ -35,7 +35,8 @@ namespace Pacer
                 var card = (Border)((FrameworkElement)forecast.Parent).Parent;
                 Check(Appearance.Contrast(((SolidColorBrush)card.Background).Color,
                     ((SolidColorBrush)forecast.Foreground).Color) >= 4.5, "forecast contrast");
-                Check(forecast.ActualHeight >= forecast.DesiredSize.Height - forecast.Margin.Top &&
+                // Fractional text scaling can differ by a floating-point rounding error.
+                Check(forecast.ActualHeight + .001 >= forecast.DesiredSize.Height - forecast.Margin.Top &&
                     forecast.TextWrapping == TextWrapping.Wrap, "forecast fits");
             }
             foreach (var key in new[] { "DailyMode", "WeeklyMode" })
