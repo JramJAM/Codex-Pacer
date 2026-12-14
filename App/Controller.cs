@@ -17,6 +17,8 @@ namespace Pacer
         readonly CancellationTokenSource quit = new CancellationTokenSource();
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
+        readonly PointsIcon pointsIcon;
+        int traySize;
         readonly TrayMenu menu;
         readonly Forms.ToolStripItem refreshItem;
         readonly Dashboard view;
@@ -72,12 +74,19 @@ namespace Pacer
             menu.Items.Add("&Quit", null, delegate { Exit(); });
             tray.ContextMenuStrip = menu;
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
-            tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(
-                System.Reflection.Assembly.GetExecutingAssembly().Location);
+            pointsIcon = new PointsIcon(tray);
+            traySize = PointsIcon.TraySize();
+            Appearance.Changed += UpdateIcon;
             timer.Tick += delegate {
                 if (DateTimeOffset.Now >= due && task == null) Refresh();
-                else if (mode.Weekly) Draw();
+                else if (mode.Weekly || task != null) Draw();
             };
+        }
+
+        void UpdateIcon()
+        {
+            if (!closing)
+                pointsIcon.Update(view.TrayLabel, traySize, TrayMenu.Token(Window, "Card"), TrayMenu.Token(Window, "Ink"));
         }
 
         void ChangeMode(bool weekly)
@@ -113,8 +122,10 @@ namespace Pacer
         {
             // Route menu accelerators and arrow keys through the WPF message loop.
             Forms.Integration.WindowsFormsHost.EnableWindowsFormsInterop();
+            Appearance.Apply();
             tray.Visible = true;
             SystemEvents.UserPreferenceChanged += PreferenceChanged;
+            SystemEvents.DisplaySettingsChanged += PreferenceChanged;
             SystemEvents.PowerModeChanged += PowerChanged;
             SystemEvents.TimeChanged += ClockChanged;
             timer.Start();
@@ -122,11 +133,12 @@ namespace Pacer
             else Show();
         }
 
-        void PreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
+        void PreferenceChanged(object sender, EventArgs args)
         {
             Window.Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (closing || (!Window.IsLoaded && !menu.Visible)) return;
+                if (closing) return;
+                traySize = PointsIcon.TraySize();
                 Appearance.Apply();
                 if (menu.Visible) menu.Invalidate();
             }));
@@ -162,10 +174,16 @@ namespace Pacer
 
         void Draw()
         {
+            DrawAt(DateTimeOffset.Now);
+        }
+
+        internal void DrawAt(DateTimeOffset now)
+        {
             if (closing) return;
             refreshItem.Enabled = task == null;
             string warning = (budget.Warning + " " + placement.Warning).Trim();
-            string hint = view.Draw(budget.Last, DateTimeOffset.Now, task != null, error, warning);
+            string hint = view.Draw(budget.Last, now, task != null, error, warning);
+            UpdateIcon();
             string tooltip = Program.Title + "\n" + hint;
             tooltip = tooltip.Substring(0, Math.Min(tooltip.Length, 63));
             if (tray.Text != tooltip) tray.Text = tooltip;
@@ -243,6 +261,7 @@ namespace Pacer
             closing = true;
             timer.Stop();
             SystemEvents.UserPreferenceChanged -= PreferenceChanged;
+            SystemEvents.DisplaySettingsChanged -= PreferenceChanged;
             SystemEvents.PowerModeChanged -= PowerChanged;
             SystemEvents.TimeChanged -= ClockChanged;
             tray.Visible = false;

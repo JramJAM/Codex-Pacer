@@ -2,7 +2,7 @@
 
 ## Overview
 
-JAM Codex Pacer helps you spread your Codex usage across the week. **Daily Allowance** gives you a budget for today. **Weekly Pace** shows whether you’re using your weekly balance faster or slower than an even pace. The clock icon stays in the Windows notification area while you work.
+JAM Codex Pacer helps you spread your Codex usage across the week. **Daily Allowance** gives you a budget for today. **Weekly Pace** shows whether you’re using your weekly balance faster or slower than an even pace. The number in the Windows notification area follows the points in the circle.
 
 Pacer only reads usage. It cannot pause Codex, buy credits, use a reset or change your account. Other limits, such as a shorter usage window, may still apply.
 
@@ -135,8 +135,18 @@ Clear the checkbox to turn automatic startup off. If you want to move the execut
 
 ### Use the tray
 
+Look for the number near the Windows clock or under the hidden icons arrow. Hover over it for the mode, points and status.
+
+- In **Daily Allowance**, the number shows how many points you have left today. **0** means stop for today.
+- In **Weekly Pace**, **+** means ahead and **−** means below pace. **0.0** means exactly on pace. A tiny difference appears as **+<0.1** or **−<0.1** so you can still see which side of zero you’re on. Sleep Modifier applies here too.
+- A **?** means Pacer is waiting for a current reading. Open the dashboard for details or choose **Refresh**.
+
+These examples use fictional readings. On small icons the decimal point sits just below the digits, and **+100.0** and **−100.0** appear as **+100** and **−100**.
+
+![Rendered tray icon preview showing daily points, signed weekly pace, zero and missing readings at several sizes](docs/screenshots/tray-preview.png)
+
 - Pacer checks about once a minute, including while hidden. Choose **Refresh** or press **F5** for an immediate check.
-- Choose **Hide to tray**, press **Esc**, minimize or close the window. Hover over the clock icon near the Windows clock to see your daily allowance or signed weekly pace. Check the hidden icons arrow if necessary.
+- Choose **Hide to tray**, press **Esc**, minimize or close the window. The number keeps updating while the dashboard is hidden.
 - Click the icon or run the executable again to reopen the window. Right-click the icon for **Open JAM Codex Pacer**, **Refresh** or **Quit**.
 - Press **Ctrl+Q** in the window to quit. Launch it again when you want to resume monitoring.
 

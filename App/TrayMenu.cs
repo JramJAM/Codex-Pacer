@@ -12,6 +12,12 @@ namespace Pacer
     {
         public readonly Font DefaultItemFont;
 
+        internal static Color Token(Window window, string key)
+        {
+            var brush = (SolidColorBrush)window.TryFindResource(key);
+            return Color.FromArgb(brush.Color.R, brush.Color.G, brush.Color.B);
+        }
+
         public TrayMenu(Window window)
         {
             ShowImageMargin = false;
@@ -33,8 +39,7 @@ namespace Pacer
 
             Color Token(string key)
             {
-                var brush = (SolidColorBrush)window.TryFindResource(key);
-                return Color.FromArgb(brush.Color.R, brush.Color.G, brush.Color.B);
+                return TrayMenu.Token(window, key);
             }
 
             protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)

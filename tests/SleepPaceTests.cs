@@ -93,6 +93,7 @@ namespace Pacer
             Check(!toggle.IsChecked.Value && hours.Text == "8" && bedtime.Text == "23:00", "initial fields");
             Toggle(toggle);
             CheckFields(window);
+            TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Weekly Pace");
             Check(new SleepChoice(directory).Enabled, "toggle on");
             window.Activate();
             hours.Focus();
@@ -156,6 +157,7 @@ namespace Pacer
             capture(screen, "sleep-contrast");
             screen.Close();
             Toggle(toggle);
+            TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Weekly Pace");
             Check(!new SleepChoice(directory).Enabled && ((TextBlock)window.FindName("Unit")).Text == "pace points",
                 "toggle off");
             ((RadioButton)window.FindName("DailyMode")).IsChecked = true;

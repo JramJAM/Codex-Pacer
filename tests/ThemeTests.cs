@@ -71,6 +71,7 @@ namespace Pacer
                     Check(Token(window, "Surface") == theme.Roles["appBackground"] &&
                         Token(picker.Window, "Card") == theme.Roles["surface"], "live resources");
                     CheckBadge(window, theme.Name);
+                    TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
                     PaceDashboardTests.CheckModeColors(window);
                     ((RadioButton)window.FindName("WeeklyMode")).IsChecked = true;
                     PaceDashboardTests.CheckModeColors(window);
@@ -86,6 +87,7 @@ namespace Pacer
                     Check(Token(window, "Accent") == theme.Roles["primaryAction"], "Windows changes ignored");
                     appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
                     CheckBadge(window, theme.Name, true);
+                    TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
                     Check(Token(window, "Ink") == Colors.White && appearance.Active == theme, "contrast override");
                     appearance.Apply();
                     CheckBadge(window, theme.Name);

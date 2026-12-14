@@ -22,6 +22,7 @@ namespace Pacer
             {
                 var startup = new WindowsStartup(keyPath, Path.Combine(directory, Program.Title + ".exe"));
                 CheckStartup(startup, keyPath, directory);
+                TrayIconTests.Run();
                 AppearanceChoiceTests.Run();
                 ModeChoiceTests.Run();
                 WeeklyPaceTests.Run();
@@ -40,7 +41,9 @@ namespace Pacer
                 var budget = new Budget(directory);
                 budget.Update(new Reading(66, reset), now);
                 int calls = 0;
-                using (var pacer = new Controller(budget, delegate {
+                using (var allowRead = new System.Threading.ManualResetEventSlim())
+                using (var pacer = new Controller(budget, token => {
+                    if (!allowRead.Wait(5000, token)) throw new Exception("Test reading timed out.");
                     ++calls;
                     if (calls == 2) throw new ReadFailure("Check your connection and refresh.");
                     return new Reading(calls == 1 ? 63 : 52, reset);
@@ -52,11 +55,15 @@ namespace Pacer
                             bool opened = false;
                             pacer.Window.IsVisibleChanged += delegate { if (pacer.Window.IsVisible) opened = true; };
                             pacer.Start(true);
+                            TrayIconTests.CheckTray(pacer, "?", "Checking");
+                            allowRead.Set();
                             await Ready(pacer.Window);
+                            TrayIconTests.CheckTray(pacer, 10.2m.ToString("0.#"), "Daily Allowance");
                             if (opened || budget.Last.Remaining != 63)
                                 throw new Exception("Tray start should refresh without showing the dashboard.");
                             Menu(pacer).Items[0].PerformClick();
-                            await Inspect(pacer, startup, directory);
+                            await Inspect(pacer, startup, directory, allowRead);
+                            await TrayIconTests.HiddenPace(pacer, budget);
                             Console.WriteLine("Dashboard checks passed.");
                             Menu(pacer).Items[3].PerformClick();
                         }
@@ -117,7 +124,8 @@ namespace Pacer
             throw new Exception("UI timeout");
         }
 
-        static async Task Inspect(Controller pacer, WindowsStartup startup, string directory)
+        static async Task Inspect(Controller pacer, WindowsStartup startup, string directory,
+            System.Threading.ManualResetEventSlim allowRead)
         {
             Window window = pacer.Window;
             Func<string,string> text = name => ((TextBlock)window.FindName(name)).Text;
@@ -152,8 +160,14 @@ namespace Pacer
             if (window.IsVisible) throw new Exception("Hide");
             Menu(pacer).Items[0].PerformClick();
             if (!window.IsVisible) throw new Exception("Reopen");
+            var current = TrayIconTests.CheckTray(pacer, text("Left"), "Daily Allowance");
+            allowRead.Reset();
             Menu(pacer).Items[1].PerformClick();
+            if (current != TrayIconTests.CheckTray(pacer, text("Left"), "Daily Allowance"))
+                throw new Exception("Routine refresh replaced a current icon.");
+            allowRead.Set();
             await Ready(window);
+            TrayIconTests.CheckTray(pacer, "?", "No current reading");
             if (!text("Notice").Contains("Last known")) throw new Exception("Offline warning");
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
             var button = (Button)window.FindName("SwitchAppearance");
@@ -165,6 +179,7 @@ namespace Pacer
             pacer.Refresh();
             await Ready(window);
             if (text("Advice") != "Stop for today" || text("Notice") != "") throw new Exception("Stop");
+            TrayIconTests.CheckTray(pacer, "0", "Stop for today");
             await Task.Delay(150);
             Capture(window, "stop");
             await ResizeTests.Run(pacer, directory, Capture, Ready);

@@ -14,6 +14,7 @@ namespace Pacer
     {
         internal static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(3);
         public readonly Window Window;
+        internal string TrayLabel { get; private set; }
         internal readonly SleepEditor Sleep;
         public Button Refresh { get { return Get<Button>("Refresh"); } }
         public CheckBox Startup { get { return Get<CheckBox>("Startup"); } }
@@ -62,6 +63,11 @@ namespace Pacer
 
         T Get<T>(string name) { return (T)Window.FindName(name); }
         void Text(string name, string value) { Get<TextBlock>(name).Text = value; }
+        void ShowPoints(string label, bool current)
+        {
+            Text("Left", label);
+            TrayLabel = current ? label : "?";
+        }
         static string Points(decimal value)
         {
             return value > 0 && value < .05m ? "<0.1" : value.ToString("0.#");
@@ -218,7 +224,7 @@ namespace Pacer
             var pace = p == null ? null : new WeeklyPace(p, now, schedule);
             markerTarget = pace == null ? 0 : pace.Target;
             Text("Unit", "pace points");
-            Text("Left", pace == null ? "—" : pace.Signed);
+            ShowPoints(pace == null ? "—" : pace.Signed, pace != null);
             Get<Path>("Meter").Data = Ring(pace == null ? 0 : (double)pace.Points / 100);
             Text("Next", p == null ? "—" : Duration(p.Reset - now));
             if (pace == null)
@@ -251,7 +257,7 @@ namespace Pacer
         {
             markerTarget = p == null ? 0 : p.Target;
             bool stop = p != null && p.Left == 0;
-            Text("Left", p == null ? "—" : Points(p.Left));
+            ShowPoints(p == null ? "—" : Points(p.Left), p != null && !stale);
             Text("Unit", p != null && p.Left == 1 ? "point left" : "points left");
             Get<Path>("Meter").Data = Ring(p == null || p.Allowance == 0 ? 0 : (double)(p.Left / p.Allowance));
             Text("Advice", p == null ? (checking ? "Checking…" : "Unavailable") :
@@ -263,10 +269,9 @@ namespace Pacer
                 Points(p.Allowance - p.Left) +
                 " of " + Points(p.Allowance) + " points used");
             Text("Next", p == null ? "—" : When(p.NextDay));
-            if (p == null) return checking ? "Checking Codex…" : "Weekly usage unavailable";
-            if (stale) return "Reading out of date · Open to check";
-            return (stop ? "Stop for today" : Points(p.Left) + " pts left today") +
-                " · " + Points(p.Remaining) + "% weekly";
+            if (p == null || stale) return checking ? "Daily Allowance · Checking…" : "Daily Allowance · No current reading";
+            if (stop) return "Daily Allowance 0 pts · Stop for today";
+            return "Daily Allowance " + TrayLabel + " pts left · " + Points(p.Remaining) + "% weekly";
         }
     }
 }

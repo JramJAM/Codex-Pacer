@@ -16,6 +16,7 @@ namespace Pacer
         readonly AppearanceChoice choice;
         readonly ThemeCatalog catalog;
         bool dark;
+        internal event Action Changed;
         internal ThemePicker Picker { get; private set; }
         internal Theme Active { get { return catalog.Find(choice.ThemeId); } }
 
@@ -114,6 +115,7 @@ namespace Pacer
             notice.Visibility = string.IsNullOrEmpty(warning) ? Visibility.Collapsed : Visibility.Visible;
 
             colors.Apply(window);
+            if (Changed != null) Changed();
             TitleBar(window, custom, dark && !contrast);
             ((FrameworkElement)window.FindName("Body")).LayoutTransform = new ScaleTransform(scale, scale);
             DashboardLayout.Reflow(window);
