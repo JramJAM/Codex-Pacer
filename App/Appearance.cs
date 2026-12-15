@@ -12,6 +12,7 @@ namespace Pacer
     internal sealed class Appearance
     {
         readonly Window window;
+        readonly DashboardLayout layout;
         readonly Button toggle;
         readonly AppearanceChoice choice;
         readonly ThemeCatalog catalog;
@@ -24,6 +25,7 @@ namespace Pacer
         {
             this.catalog = catalog ?? ThemeCatalog.Load();
             this.window = window;
+            layout = new DashboardLayout(window);
             this.choice = choice;
             toggle = (Button)window.FindName("SwitchAppearance");
             toggle.Click += delegate { Apply(true); };
@@ -117,8 +119,7 @@ namespace Pacer
             colors.Apply(window);
             if (Changed != null) Changed();
             TitleBar(window, custom, dark && !contrast);
-            ((FrameworkElement)window.FindName("Body")).LayoutTransform = new ScaleTransform(scale, scale);
-            DashboardLayout.Reflow(window);
+            layout.SetTextScale(scale);
             if (Picker != null)
             {
                 TitleBar(Picker.Window, custom, dark && !contrast);

@@ -180,7 +180,7 @@
                   <TextBlock Name="Spent" FontWeight="SemiBold"/>
                 </StackPanel>
               </DockPanel>
-              <Border Height="1" Background="{DynamicResource Edge}" Margin="0,20,0,15"/>
+              <Border Name="BalanceDivider" Height="1" Background="{DynamicResource Edge}" Margin="0,20,0,15"/>
               <DockPanel>
                 <TextBlock Name="Weekly" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="18"/>
                 <TextBlock Text="Weekly limit remaining"/>
@@ -209,7 +209,7 @@
                   <TextBlock Name="NextLabel" Text="Next allowance" Margin="0,0,8,0"/>
                   <TextBlock Name="Next" FontWeight="SemiBold" TextAlignment="Right"/>
                 </DockPanel>
-                <Border Height="1" Background="{DynamicResource Edge}" Margin="0,13"/>
+                <Border Name="TimeDivider" Height="1" Background="{DynamicResource Edge}" Margin="0,13"/>
                 <DockPanel>
                   <TextBlock Style="{StaticResource Symbol}" Text="&#xE787;"/>
                   <TextBlock Text="Weekly reset" Margin="0,0,8,0"/>
@@ -243,7 +243,7 @@
               <TextBlock Name="SleepNotice" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}"
                          Visibility="Collapsed" Padding="8,5" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
-            <DockPanel Margin="0,17,0,0">
+            <DockPanel Name="Footer" Margin="0,17,0,0">
               <StackPanel Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
                 <Button Name="Refresh" Content="_Refresh" Margin="0,0,8,0"
                         ToolTip="Check Codex usage (F5)" TabIndex="7"/>

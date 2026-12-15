@@ -55,7 +55,6 @@ namespace Pacer
                 Window.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
             Appearance = new Appearance(Window, choice, catalog);
             if (sleep != null) Sleep = new SleepEditor(Window, sleep);
-            DashboardLayout.Attach(Window);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
             Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
             Get<Canvas>("BalanceTrack").SizeChanged += delegate { ResizeBar(); };

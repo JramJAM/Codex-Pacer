@@ -53,6 +53,30 @@ namespace Pacer
             var hide = (Button)window.FindName("Hide");
             Check(window.SizeToContent == SizeToContent.Manual && window.ResizeMode == ResizeMode.CanResize, "manual sizing");
             CheckFrame(window);
+            window.Width = 480;
+            window.Height = 780;
+            await Task.Delay(160);
+            var dial = (Grid)window.FindName("Dial");
+            Func<FrameworkElement, double> height = element =>
+                element.TransformToAncestor(scroll).TransformBounds(new Rect(element.RenderSize)).Height;
+            double original = height(dial);
+            double originalButton = height(hide);
+            double originalText = height((TextBlock)window.FindName("Goal"));
+            window.Height = 600;
+            await Task.Delay(160);
+            Check(height(dial) < original && height(dial) >= original * .85 &&
+                height(hide) < originalButton && height((TextBlock)window.FindName("Goal")) < originalText,
+                "shorter window shrinks the dial, text and buttons");
+            window.Width = 400;
+            await Task.Delay(160);
+            capture(window, "compact-daily");
+            Check(scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "compact daily fits");
+            window.Height = 780;
+            await Task.Delay(160);
+            Check(height(dial) < original, "width alone compacts the dashboard");
+            window.Width = 480;
+            await Task.Delay(160);
+            Check(Math.Abs(height(dial) - original) < 1, "restore original scale");
             window.Width = 340;
             window.Height = 395;
             await Task.Delay(160);
@@ -70,9 +94,15 @@ namespace Pacer
             capture(window, "narrow-bottom");
             SleepPaceTests.CheckFields(window);
             double top = hide.TranslatePoint(new Point(), scroll).Y;
-            Check(top >= 0 && top + hide.ActualHeight <= scroll.ViewportHeight + 1 &&
+            Check(top >= 0 && top + height(hide) <= scroll.ViewportHeight + 1 &&
                 scroll.ScrollableWidth < 1, "narrow weekly actions");
             scroll.ScrollToTop();
+            window.Width = 420;
+            window.Height = 600;
+            await Task.Delay(160);
+            capture(window, "compact-weekly");
+            SleepPaceTests.CheckFields(window);
+            Check(scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "compact weekly fits");
             window.Width = 950;
             window.Height = 535;
             await Task.Delay(160);
@@ -83,7 +113,8 @@ namespace Pacer
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             await Task.Delay(160);
             capture(window, "scaled-window");
-            Check(scroll.ScrollableWidth < 1 && Grid.GetColumn(panel) == 0, "large text");
+            Check(scroll.ScrollableWidth < 1 && Grid.GetColumn(panel) == 0 &&
+                height(dial) > original * 1.25, "large text");
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             await Task.Delay(120);
             var size = window.RenderSize;
