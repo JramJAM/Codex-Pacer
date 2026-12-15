@@ -33,7 +33,9 @@ namespace Pacer
             Get<StackPanel>("SleepPanel").Visibility = weekly && Sleep != null ? Visibility.Visible : Visibility.Collapsed;
             (weekly ? WeeklyMode : DailyMode).IsChecked = true;
             Text("Heading", weekly ? "This week" : "Today’s allowance");
-            Text("ModeAction", weekly ? "Switch to Daily Allowance" : "Switch to Weekly Pace");
+            string action = weekly ? "Switch to Daily Allowance" : "Switch to Weekly Pace";
+            System.Windows.Automation.AutomationProperties.SetName(SwitchPacing, action);
+            SwitchPacing.ToolTip = action;
             Text("NextLabel", weekly ? "Time to reset" : "Next allowance");
             Get<Border>("Marker").ToolTip = weekly ? "Balance for a pace of zero" : "Daily stop point";
         }

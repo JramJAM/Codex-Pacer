@@ -178,8 +178,6 @@
                   <TextBlock Name="Advice" AutomationProperties.LiveSetting="Polite" FontSize="21" FontWeight="SemiBold"/>
                   <TextBlock Name="Goal" Margin="0,2,0,13" Foreground="{DynamicResource Secondary}"/>
                   <TextBlock Name="CompactSummary" FontWeight="SemiBold" Visibility="Collapsed"/>
-                  <TextBlock Name="ModeAction" Visibility="{Binding Visibility, ElementName=CompactSummary}"
-                             Margin="0,6,0,0" FontSize="13" TextDecorations="Underline"/>
                   <TextBlock Name="Spent" FontWeight="SemiBold"/>
                 </StackPanel>
               </DockPanel>
@@ -206,9 +204,8 @@
           </Border>
           <!-- A single hit target covers the card, leaving its text accessible to screen readers. -->
           <Button Name="SwitchPacing" TabIndex="0" Cursor="Hand"
-                  Visibility="{Binding Visibility, ElementName=CompactSummary}"
-                  AutomationProperties.Name="{Binding Text, ElementName=ModeAction}"
-                  ToolTip="{Binding Text, ElementName=ModeAction}">
+                  ToolTipService.Placement="Mouse" ToolTipService.ShowsToolTipOnKeyboardFocus="False"
+                  Visibility="{Binding Visibility, ElementName=CompactSummary}">
             <Button.Template>
               <ControlTemplate TargetType="Button">
                 <Grid Background="Transparent">

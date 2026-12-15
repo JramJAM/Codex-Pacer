@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -44,8 +45,13 @@ namespace Pacer
                 var center = new Point(target.ActualWidth / 2, target.ActualHeight / 2);
                 Check(HitsCard(window, target, center), "hit test " + id);
                 bool next = weekly.IsChecked != true;
-                Check(peer.GetName() == (next ? "Switch to Weekly Pace" : "Switch to Daily Allowance"),
-                    "accessible action");
+                string action = next ? "Switch to Weekly Pace" : "Switch to Daily Allowance";
+                Check(card.Content == null && window.FindName("ModeAction") == null,
+                    "no permanent switch instruction");
+                Check(peer.GetName() == action && Equals(card.ToolTip, action) &&
+                    ToolTipService.GetPlacement(card) == PlacementMode.Mouse &&
+                    ToolTipService.GetShowsToolTipOnKeyboardFocus(card) == false,
+                    "accessible action and hover tooltip");
                 invoke.Invoke();
                 await Task.Delay(100);
                 Check(weekly.IsChecked == next && new ModeChoice(directory).Weekly == next &&

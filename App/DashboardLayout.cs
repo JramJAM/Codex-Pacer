@@ -48,7 +48,6 @@ namespace Pacer
                 "WeeklyBalance", "BalanceMeter", "FullSettings", "Hide" })
                 ((UIElement)window.FindName(id)).Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             ((TextBlock)window.FindName("CompactSummary")).Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
-            ((TextBlock)window.FindName("Goal")).Margin = new Thickness(0, 2, 0, compact ? 5 : 13);
             var toggle = (Button)window.FindName("CompactMode");
             toggle.Content = compact ? "_Full view" : "_Compact";
             string action = compact ? "Return to full dashboard" : "Compact mode";
