@@ -12,36 +12,31 @@ namespace Pacer
     internal sealed class WindowPlacement
     {
         readonly Window window;
-        readonly string file;
+        readonly PlacementFile dashboard, widget;
+        readonly bool startMaximized;
+        internal bool StartCompact { get; private set; }
         bool maximized, ready;
-        string baseline;
         Rectangle fullBounds, widgetBounds;
         WindowStyle fullStyle;
         ResizeMode fullResize;
         bool fullMaximized;
         Size fullMinimum;
-        internal string Warning { get; private set; }
+        internal string Warning
+        {
+            get { return dashboard.Warning ?? widget.Warning; }
+        }
 
         // Positions use virtual desktop pixels. Sizes use WPF units so changing
         // the display scale preserves the intended amount of usable space.
         internal WindowPlacement(Window window, string directory)
         {
             this.window = window;
-            file = Path.Combine(directory, "window.txt");
-            Rectangle saved = Rectangle.Empty;
-            bool startMaximized = false;
-            try { saved = Read(out startMaximized); }
-            catch (FileNotFoundException) { }
-            catch (DirectoryNotFoundException) { }
-            catch (FormatException)
-            {
-                Warning = "Invalid window settings. Move or resize the window to save a new position.";
-            }
-            catch (Exception ex)
-            {
-                if (!(ex is IOException || ex is UnauthorizedAccessException)) throw;
-                Warning = "Cannot read the saved window position. Check folder permissions.";
-            }
+            dashboard = new PlacementFile(directory, "window");
+            widget = new PlacementFile(directory, "widget");
+            var saved = dashboard.Load(out startMaximized);
+            bool compact;
+            widgetBounds = widget.Load(out compact);
+            StartCompact = compact;
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.SourceInitialized += delegate { Place(saved); };
             window.StateChanged += delegate {
@@ -50,8 +45,8 @@ namespace Pacer
             };
             window.Loaded += delegate {
                 if (ready) return;
-                if (startMaximized) window.WindowState = WindowState.Maximized;
-                baseline = Current();
+                if (startMaximized && fullBounds.IsEmpty) window.WindowState = WindowState.Maximized;
+                if (!saved.IsEmpty || dashboard.Warning != null) dashboard.Baseline = Current();
                 ready = true;
             };
         }
@@ -115,13 +110,13 @@ namespace Pacer
             if (!bounds.IsEmpty) Place(bounds);
         }
 
-        // Compact mode lasts for this session. Only full bounds belong in window.txt.
+        // Each view owns its placement. The widget always uses the current text scale.
         internal void SetCompact(bool compact, double textScale)
         {
             if (compact)
             {
                 fullBounds = NormalBounds();
-                fullMaximized = maximized;
+                fullMaximized = ready ? maximized : startMaximized;
                 fullMinimum = new Size(window.MinWidth, window.MinHeight);
                 fullStyle = window.WindowStyle;
                 fullResize = window.ResizeMode;
@@ -202,51 +197,13 @@ namespace Pacer
             return new Rectangle(numbers[0], numbers[1], numbers[2], numbers[3]);
         }
 
-        Rectangle Read(out bool max)
-        {
-            if (new FileInfo(file).Length > 128) throw new FormatException();
-            return Decode(File.ReadAllText(file), out max);
-        }
-
         internal void Save()
         {
             if (!ready || new WindowInteropHelper(window).Handle == IntPtr.Zero) return;
-            string value = Current();
-            if (value == null || value == baseline) return;
-            try
-            {
-                Write(value);
-                baseline = value;
-                Warning = null;
-            }
-            catch (Exception ex)
-            {
-                if (!(ex is IOException || ex is UnauthorizedAccessException)) throw;
-                Warning = "Cannot save the window position. Check folder permissions.";
-            }
-        }
-
-        void Write(string value)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(file));
-            string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllText(temporary, value);
-                if (File.Exists(file))
-                {
-                    string backup = null;
-                    bool ignored;
-                    try { Read(out ignored); }
-                    catch (FormatException) { backup = temporary + ".damaged"; }
-                    File.Replace(temporary, file, backup);
-                }
-                else File.Move(temporary, file);
-            }
-            finally
-            {
-                if (File.Exists(temporary)) File.Delete(temporary);
-            }
+            dashboard.Save(Current());
+            bool compact = !fullBounds.IsEmpty;
+            if (compact) widgetBounds = NormalBounds();
+            if (!widgetBounds.IsEmpty) widget.Save(Encode(widgetBounds, compact));
         }
     }
 }

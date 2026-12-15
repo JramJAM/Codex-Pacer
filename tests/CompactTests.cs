@@ -60,7 +60,7 @@ namespace Pacer
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
-        static void Press(UIElement target, Key key)
+        internal static void Press(UIElement target, Key key)
         {
             var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target),
                 Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };

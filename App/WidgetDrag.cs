@@ -42,6 +42,7 @@ namespace Pacer
                     e.Handled = true;
                     placement.MoveWidget(start.Value, current);
                     card.ReleaseMouseCapture();
+                    placement.Save();
                 }
                 start = null;
             };

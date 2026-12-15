@@ -1,0 +1,135 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using Screen = System.Windows.Forms.Screen;
+using Rectangle = System.Drawing.Rectangle;
+
+namespace Pacer
+{
+    internal static class RestartTests
+    {
+        static string Profile(Guid id)
+        {
+            return Path.Combine(Path.GetTempPath(), "Pacer restart " + id.ToString("N"));
+        }
+
+        static void Check(bool ok, string step)
+        {
+            if (!ok) throw new Exception("Restart test failed: " + step);
+        }
+
+        internal static void Run()
+        {
+            var id = Guid.NewGuid();
+            var directory = Profile(id);
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var work = Screen.PrimaryScreen.WorkingArea;
+                string full = Path.Combine(directory, "window.txt");
+                string widget = Path.Combine(directory, "widget.txt");
+                var original = WindowPlacement.Encode(new Rectangle(work.X + 24, work.Y + 24, 460, 510), false);
+                File.WriteAllText(full, original);
+                foreach (string step in new[] { "legacy", "hidden", "tray", "compact", "full", "max", "missing", "invalid" })
+                {
+                    if (step == "missing") File.WriteAllText(widget, "1|990000|-990000|999|999|1");
+                    if (step == "invalid") File.WriteAllText(widget, "damaged");
+                    var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
+                        "--placement-test " + id.ToString("N") + " " + step) { UseShellExecute = false };
+                    using (var child = Process.Start(start))
+                    {
+                        if (!child.WaitForExit(15000)) { child.Kill(); child.WaitForExit(); throw new TimeoutException(step); }
+                        Check(child.ExitCode == 0, step);
+                    }
+                    if (step == "compact") Check(File.ReadAllText(full) == original, "full placement unchanged");
+                }
+                var backups = Directory.GetFiles(directory, "widget.txt.*.damaged");
+                Check(backups.Length == 1 && File.ReadAllText(backups[0]) == "damaged", "preserve invalid settings");
+                Console.WriteLine("Separate-process full, compact, tray, maximize and fallback checks passed.");
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+
+        internal static int Child(Guid id, string step)
+        {
+            var dir = Profile(id);
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var startup = new WindowsStartup(@"Software\PacerRestart-" + id, Assembly.GetExecutingAssembly().Location);
+            using (var pacer = new Controller(new Budget(dir), token => new Reading(55, DateTimeOffset.Now.AddDays(4)),
+                startup, new AppearanceChoice(dir), new ModeChoice(dir), new SleepChoice(dir), dir))
+            {
+                app.Startup += async delegate {
+                    try
+                    {
+                        await Inspect(pacer, dir, step);
+                        Checks.Menu(pacer).Items[4].PerformClick();
+                    }
+                    catch (Exception ex) { Console.WriteLine(ex); app.Shutdown(1); }
+                };
+                return app.Run();
+            }
+        }
+
+        static async Task Inspect(Controller pacer, string dir, string step)
+        {
+            var w = pacer.Window;
+            var card = (Button)w.FindName("SwitchPacing");
+            var toggle = (Button)w.FindName("CompactMode");
+            bool tray = step == "tray" || step == "hidden";
+            pacer.Start(tray);
+            await Task.Delay(250);
+            if (tray)
+            {
+                Check(!w.IsVisible && !w.IsLoaded, "hidden startup");
+                if (step == "hidden") return;
+                Checks.Menu(pacer).Items[0].PerformClick();
+                await Task.Delay(220);
+            }
+            bool compact = step == "tray" || step == "compact" || step == "max" || step == "missing";
+            Check(w.IsVisible && card.IsVisible == compact && toggle.IsVisible != compact, step + " view");
+            var handle = new WindowInteropHelper(w).Handle;
+            var point = w.PointToScreen(new Point());
+            var work = Screen.FromHandle(handle).WorkingArea;
+            if (compact)
+            {
+                Check(w.WindowState == WindowState.Normal && w.WindowStyle == WindowStyle.None &&
+                    work.Contains((int)point.X, (int)point.Y) && w.ActualWidth < 999, step + " visible widget");
+                if (step != "missing")
+                    Check(Math.Abs(point.X - work.Left - 90) < 2 && Math.Abs(point.Y - work.Top - 80) < 2,
+                        step + " position " + point);
+                if (step == "tray" || step == "missing") return;
+                CompactTests.Press(card, Key.Escape);
+                await Task.Delay(250);
+                Check(toggle.IsVisible && w.WindowState == (step == "max" ? WindowState.Maximized : WindowState.Normal) &&
+                    Math.Abs(w.RestoreBounds.Width - 460) < 1 && Math.Abs(w.RestoreBounds.Height - 510) < 1,
+                    step + " Escape " + w.RestoreBounds + " " + w.WindowState);
+                return;
+            }
+            if (step == "invalid") Check(((TextBlock)w.FindName("Notice")).Text.Contains("Invalid widget"), "warning");
+            else Check(Math.Abs(w.ActualWidth - 460) < 1, "legacy full size");
+            if (step == "full")
+            {
+                w.WindowState = WindowState.Maximized;
+                await Task.Delay(240);
+            }
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(180);
+            if (step == "legacy")
+            {
+                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w);
+                w.Left = (work.Left + 90) / dpi.DpiScaleX;
+                w.Top = (work.Top + 80) / dpi.DpiScaleY;
+                await Task.Delay(120);
+            }
+            bool saved;
+            WindowPlacement.Decode(File.ReadAllText(Path.Combine(dir, "widget.txt")), out saved);
+            Check(saved, "view stored on change");
+        }
+    }
+}

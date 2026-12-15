@@ -14,8 +14,10 @@ namespace Pacer
     internal static class Checks
     {
         [STAThread]
-        static int Main()
+        static int Main(string[] args)
         {
+            if (args.Length == 3 && args[0] == "--placement-test")
+                return RestartTests.Child(Guid.ParseExact(args[1], "N"), args[2]);
             string directory = Path.Combine(Path.GetTempPath(), "Pacer UI " + Guid.NewGuid().ToString("N"));
             string keyPath = @"Software\PacerTest-" + Guid.NewGuid().ToString("N");
             try
@@ -31,6 +33,7 @@ namespace Pacer
                 SleepChoiceTests.Run();
                 SleepPaceTests.Run();
                 WindowPlacementTests.Run();
+                RestartTests.Run();
                 ThemeCatalogTests.Run();
                 ReaderTests.Run();
                 BudgetTests.Run();
@@ -108,7 +111,7 @@ namespace Pacer
             Console.WriteLine("Isolated Windows startup checks passed.");
         }
 
-        static System.Windows.Forms.ContextMenuStrip Menu(Controller pacer)
+        internal static System.Windows.Forms.ContextMenuStrip Menu(Controller pacer)
         {
             // Exercise the real tray commands without clicking the user's notification area.
             var field = typeof(Controller).GetField("menu", BindingFlags.Instance | BindingFlags.NonPublic);

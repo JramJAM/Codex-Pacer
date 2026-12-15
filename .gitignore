@@ -6,6 +6,8 @@
 *.damaged
 budget.txt
 appearance.txt
+window.txt
+widget.txt
 .vs/
 bin/
 obj/

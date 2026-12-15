@@ -117,6 +117,7 @@ namespace Pacer
             if (view.Layout.IsCompact == compact) return;
             view.Layout.SetCompact(compact);
             placement.SetCompact(compact, view.Layout.TextScale);
+            placement.Save();
             Draw();
             (compact ? view.SwitchPacing : view.CompactMode).Focus();
         }
@@ -196,11 +197,18 @@ namespace Pacer
         {
             if (closing) return;
             bool reopening = !Window.IsVisible && Window.IsLoaded;
+            // Create the native handle while hidden so the first frame is already the widget.
+            if (!Window.IsLoaded && placement.StartCompact && !view.Layout.IsCompact)
+            {
+                new System.Windows.Interop.WindowInteropHelper(Window).EnsureHandle();
+                SetCompact(true);
+            }
             // Changing WindowState while hidden can leave the native window minimized.
             Window.Show();
             if (Window.WindowState == WindowState.Minimized) Window.WindowState = restoreState;
             if (reopening) placement.EnsureVisible();
             Window.Activate();
+            if (view.Layout.IsCompact) view.SwitchPacing.Focus();
             if (DateTimeOffset.Now >= due || error != null) Refresh();
             else Draw();
         }
