@@ -1,0 +1,219 @@
+"""Run on an isolated D-Bus session with a fictional CLI and no user profile."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+LAUNCHER = ROOT / "jam-codex-pacer"
+CLI = """#!/usr/bin/python3
+import json, os, sys, time
+assert sys.argv[1:] == ['app-server']
+for line in sys.stdin:
+    request = json.loads(line)
+    method = request['method']
+    if method == 'initialized':
+        continue
+    assert method in ('initialize', 'account/rateLimits/read')
+    window = dict(usedPercent=55, windowDurationMins=10080, resetsAt=int(time.time())+4731*60)
+    if method != 'initialize' and os.path.exists(os.path.join(os.environ['HOME'], 'offline')):
+        print(json.dumps(dict(id=request['id'], error=dict(message='private diagnostic'))), flush=True)
+        continue
+    result = {} if method == 'initialize' else {'rateLimits': {'secondary': window}}
+    print(json.dumps(dict(id=request['id'], result=result)), flush=True)
+"""
+
+
+def isolate():
+    with tempfile.TemporaryDirectory(prefix="Pacer Linux Ω ") as folder:
+        home = Path(folder)
+        cli = home / "codex"
+        cli.write_text(CLI)
+        cli.chmod(0o700)
+        env = dict(os.environ, HOME=folder, CODEX_HOME=str(home / ".codex"),
+                   XDG_CONFIG_HOME=str(home / "config"), XDG_STATE_HOME=str(home / "state"),
+                   XDG_CACHE_HOME=str(home / "cache"), XDG_DATA_HOME=str(home / "data"),
+                   PATH=folder + os.pathsep + os.environ["PATH"])
+        # A private accessibility bus must not compete with the desktop's socket.
+        runtime = home / "runtime"
+        runtime.mkdir(mode=0o700)
+        if env.get("WAYLAND_DISPLAY") and env.get("XDG_RUNTIME_DIR"):
+            env["WAYLAND_DISPLAY"] = str(Path(env["XDG_RUNTIME_DIR"]) / env["WAYLAND_DISPLAY"])
+        env["XDG_RUNTIME_DIR"] = str(runtime)
+        subprocess.run(["dbus-run-session", "--", sys.executable, "-B", __file__, "isolated"],
+                       check=True, env=env, timeout=90)
+
+
+def run():
+    sys.path.insert(0, str(ROOT / "App/Linux"))
+    from pacer import Pacer, Gdk, GLib, Gtk
+    from placement import Placement, clamp
+    from integration import startup_enabled
+    from types import SimpleNamespace
+    assert clamp(-8000, 5000, 320, 140, SimpleNamespace(
+        x=0, y=0, width=800, height=600)) == (0, 460)
+    state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"
+    app = Pacer()
+    errors = []
+
+    def snapshot(name):
+        path = os.environ.get("PACER_LINUX_IMAGES")
+        if path:
+            import cairo
+            win = app.window
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, win.get_allocated_width(), win.get_allocated_height())
+            win.draw(cairo.Context(surface))
+            surface.write_to_png(str(Path(path) / (name + ".png")))
+
+    def workflow():
+        while not app.ready or app.data["Checking"]:
+            yield
+        assert app.data["Remaining"] == 45, app.data["Texts"]["Notice"]
+        assert app.full.get_mapped() and not app.place.compact
+        yield
+        snapshot("daily")
+        app.full.startup.set_active(True)
+        assert startup_enabled()
+        app.full.startup.set_active(False)
+        assert not startup_enabled()
+        app.full.weekly.set_active(True)
+        yield
+        assert app.data["Weekly"] and "3h 15m" in app.data["Texts"]["Goal"]
+        offline = Path.home() / "offline"
+        offline.touch()
+        app.refresh()
+        yield
+        while app.data["Checking"]:
+            yield
+        assert app.data["TrayLabel"] == "?" and "private diagnostic" not in app.data["Texts"]["Notice"]
+        offline.unlink()
+        app.refresh()
+        yield
+        while app.data["Checking"]:
+            yield
+        assert app.data["Remaining"] == 45
+        app.full.hours.set_text("bad")
+        app.full.apply.clicked()
+        yield
+        assert app.data["Invalid"]
+        app.full.hours.set_text("7.5")
+        app.full.enabled.set_active(True)
+        yield
+        assert app.data["Enabled"] and app.data["HoursText"].replace(",", ".") == "7.5"
+        app.full.enabled.set_active(False)
+        yield
+        snapshot("weekly")
+        assert len(app.style.themes) == 22
+        for name in ["dark", "light", *app.style.themes, "system"]:
+            app.full.theme.set_active_id(name)
+            yield
+            assert app.style.current == name
+            if name == next(iter(app.style.themes)):
+                yield
+                snapshot("scheme")
+                settings = app.style.settings
+                original = settings.props.gtk_theme_name
+                settings.props.gtk_theme_name = "HighContrast"
+                yield
+                assert app.style.roles is None
+                settings.props.gtk_theme_name = original
+                yield
+                assert app.style.roles
+            app.full.refresh.set_sensitive(False)
+            app.full.compact.grab_focus()
+            app.full.compact.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            yield
+            app.full.compact.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+            app.full.refresh.set_sensitive(True)
+        app.full.compact.clicked()
+        yield
+        w = app.widget
+        assert w.get_mapped() and not w.get_decorated() and not app.full.get_visible()
+        assert w.switch.get_tooltip_text() == "Switch to Daily Allowance"
+        print("Dashboard", app.full.get_size(), "Widget", w.get_size(), flush=True)
+        snapshot("widget")
+        event = SimpleNamespace(button=1, type=Gdk.EventType.BUTTON_PRESS, x_root=20, y_root=30,
+                                state=Gdk.ModifierType.BUTTON1_MASK, time=1)
+        w.press(w.switch, event)
+        w.release(w.switch, event)
+        yield
+        assert not app.data["Weekly"] and w.switch.get_tooltip_text() == "Switch to Weekly Pace"
+        w.press(w.switch, event)
+        event.x_root += 80
+        moves = []
+        w.begin_move_drag = lambda *args: moves.append(args)
+        w.motion(w.switch, event)
+        w.release(w.switch, event)
+        yield
+        assert moves and not app.data["Weekly"]
+        app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
+        yield
+        assert app.data["Weekly"]
+        app.key(w, SimpleNamespace(keyval=Gdk.KEY_F5))
+        yield
+        while app.data["Checking"]:
+            yield
+        assert app.data["Remaining"] == 45
+        app.key(w, SimpleNamespace(keyval=Gdk.KEY_Escape))
+        yield
+        assert app.full.get_mapped() and not app.place.compact
+        app.full.compact.clicked()
+        yield
+        app.tray.available = True
+        app.dismiss()
+        assert not app.window.get_visible()
+        app.tray.available = False
+        app.tray_changed()
+        yield
+        assert app.window.get_mapped()
+        app.save()
+        assert Placement(state).compact
+        app.quit()
+
+    steps = workflow()
+    def advance():
+        try:
+            next(steps)
+            return True
+        except StopIteration:
+            return False
+        except Exception as exc:
+            errors.append(exc)
+            app.quit()
+            return False
+
+    GLib.timeout_add(120, advance)
+    app.run([str(LAUNCHER)])
+    if errors:
+        raise errors[0]
+    saved = state / "windows.json"
+    before = (state / "budget.txt").stat().st_mtime_ns
+    # Start an independent production process and request the existing window.
+    proc = subprocess.Popen([str(LAUNCHER)])
+    try:
+        for _ in range(100):
+            if (state / "budget.txt").stat().st_mtime_ns != before:
+                break
+            time.sleep(.1)
+        assert proc.poll() is None and (state / "budget.txt").stat().st_mtime_ns > before
+        subprocess.run([str(LAUNCHER)], check=True, timeout=5)
+    finally:
+        proc.terminate()
+        assert proc.wait(timeout=6) == 0
+    assert json.loads(saved.read_text())["compact"]
+    saved.write_text("broken")
+    restored = Placement(state)
+    assert not restored.compact and restored.damaged
+    restored.save()
+    assert next(state.glob("*.damaged")).read_text() == "broken"
+    print("GTK, themes, widget, XDG settings, isolated launcher and restart passed.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        isolate()
+    else:
+        run()

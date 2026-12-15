@@ -57,7 +57,8 @@ namespace Pacer
             var replacement = new Plan(new Reading(98m, reset.AddDays(7)), reset, TimeZoneInfo.Utc, 98m);
             Check(new WeeklyPace(replacement, reset).Points == -2m, "new reset uses full reference");
 
-            var east = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            var east = TimeZoneInfo.FindSystemTimeZoneById(Environment.OSVersion.Platform == PlatformID.Unix ?
+                "America/New_York" : "Eastern Standard Time");
             foreach (var end in new[] {
                 new DateTimeOffset(2026, 3, 11, 12, 0, 0, TimeSpan.FromHours(-4)),
                 new DateTimeOffset(2026, 11, 4, 12, 0, 0, TimeSpan.FromHours(-5)) })

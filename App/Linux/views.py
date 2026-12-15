@@ -1,0 +1,300 @@
+"""Native GTK dashboard and compact card."""
+import math
+import cairo
+from gi.repository import Gtk, Gdk, Pango
+from integration import TITLE
+
+
+def column(spacing=8):
+    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing)
+
+
+def row(*items, equal=False):
+    box = Gtk.Box(spacing=8, homogeneous=equal)
+    for index, item in enumerate(items):
+        box.pack_start(item, equal or index == 0, True, 0)
+    return box
+
+
+def label(text="", style=None, right=False):
+    item = Gtk.Label(label=text, xalign=1 if right else 0)
+    item.set_line_wrap(True)
+    item.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    item.set_max_width_chars(35)
+    if style:
+        item.get_style_context().add_class(style)
+    return item
+
+
+def button(text, callback):
+    item = Gtk.Button.new_with_mnemonic(text)
+    item.connect("clicked", lambda _: callback())
+    return item
+
+
+def color(widget, ctx):
+    style = widget.get_style_context()
+    found, accent = style.lookup_color("theme_selected_bg_color")
+    ink = style.get_color(widget.get_state_flags())
+    Gdk.cairo_set_source_rgba(ctx, accent if found else ink)
+    return ink
+
+
+class Card:
+    def __init__(self, compact):
+        self.compact = compact
+        self.accent = None
+        self.fraction = 0
+        self.left = label("", "points")
+        self.unit = label("", "caption")
+        wheel = Gtk.Overlay()
+        self.meter = Gtk.DrawingArea()
+        # The full card owns pointer input, including the wheel.
+        self.meter.set_has_window(False)
+        self.meter.connect("draw", self.draw)
+        wheel.add(self.meter)
+        values = column(0)
+        for item in (self.left, self.unit):
+            item.set_xalign(.5)
+            values.add(item)
+        values.set_valign(Gtk.Align.CENTER)
+        wheel.add_overlay(values)
+        wheel.set_overlay_pass_through(values, True)
+        wheel.set_valign(Gtk.Align.CENTER)
+        self.left.connect("style-updated", self.scale)
+        self.scale()
+        self.status = label("", "caption", True)
+        self.advice = label("", "title-value")
+        self.goal = label()
+        self.detail = label("", "caption")
+        content = column(4)
+        content.set_valign(Gtk.Align.CENTER)
+        if compact:
+            content.add(self.status)
+        for item in (self.advice, self.goal, self.detail):
+            item.set_max_width_chars(22 if compact else 30)
+            content.add(item)
+        self.box = Gtk.Box(spacing=12)
+        self.box.pack_start(wheel, False, False, 0)
+        self.box.pack_start(content, True, True, 0)
+
+    def scale(self, *_):
+        size = self.left.create_pango_layout("−100.0").get_pixel_size()
+        side = max(size[0] + 24, size[1] * 4, 100 if self.compact else 122)
+        self.meter.set_size_request(side, side)
+
+    def draw(self, widget, ctx):
+        radius = min(widget.get_allocated_width(), widget.get_allocated_height()) / 2
+        ctx.translate(radius, radius)
+        ink = color(widget, ctx)
+        ctx.set_source_rgba(ink.red, ink.green, ink.blue, .25)
+        ctx.set_line_width(radius * .08)
+        ctx.arc(0, 0, radius * .94, 0, math.tau)
+        ctx.stroke()
+        color(widget, ctx)
+        if self.accent:
+            Gdk.cairo_set_source_rgba(ctx, self.accent)
+        ctx.rotate(-math.pi / 2)
+        if self.fraction < 0:
+            ctx.scale(1, -1)
+        ctx.arc(0, 0, radius * .94, 0, math.tau * min(1, abs(self.fraction)))
+        ctx.stroke_preserve()
+        ctx.set_line_width(1)
+        Gdk.cairo_set_source_rgba(ctx, ink)
+        ctx.stroke()
+
+    def update(self, data, roles):
+        t = data["Texts"]
+        self.fraction = data["Fraction"]
+        self.accent = None
+        if roles:
+            self.accent = Gdk.RGBA()
+            self.accent.parse(roles["graphicAccent"])
+        self.meter.queue_draw()
+        for item, key in ((self.left, "Left"), (self.unit, "Unit"), (self.status, "Status"),
+                          (self.advice, "Advice"), (self.goal, "Goal"),
+                          (self.detail, "CompactSummary" if self.compact else "Spent")):
+            item.set_text(t[key])
+            item.set_visible(bool(t[key]))
+
+
+class Widget(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=TITLE)
+        self.set_decorated(False)
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+            self.get_style_context().add_class("widget-window")
+        self.set_resizable(False)
+        self.card = Card(True)
+        self.card.box.set_size_request(300, -1)
+        self.notice = label()
+        box = column(4)
+        box.add(self.card.box)
+        box.add(self.notice)
+        self.switch = Gtk.Button()
+        self.switch.add(box)
+        self.switch.get_style_context().add_class("card")
+        self.switch.get_accessible().set_description(
+            "Drag to move. Press Escape for the full dashboard or F5 to refresh.")
+        self.add(self.switch)
+        self.start = None
+        self.switch.connect("clicked", lambda _: app.change_mode(not app.data["Weekly"]))
+        self.switch.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
+        self.switch.connect("button-press-event", self.press)
+        self.switch.connect("motion-notify-event", self.motion)
+        self.switch.connect("button-release-event", self.release)
+        self.connect("size-allocate", self.shape)
+        self.connect("map", lambda w: self.shape(w, w.get_allocation()))
+        self.switch.show_all()
+
+    def shape(self, window, size):
+        if not self.get_realized():
+            return
+        region = cairo.Region()
+        r = min(12, size.width // 2, size.height // 2)
+        for y in range(r):
+            inset = round(r - math.sqrt(r*r - (r-y-.5)**2))
+            for top in (y, size.height-1-y):
+                region.union(cairo.RectangleInt(inset, top, size.width-2*inset, 1))
+        region.union(cairo.RectangleInt(0, r, size.width, size.height-2*r))
+        self.get_window().shape_combine_region(region, 0, 0)
+        self.get_window().input_shape_combine_region(region, 0, 0)
+
+    def press(self, widget, event):
+        if event.button != 1:
+            return False
+        if event.type == Gdk.EventType.BUTTON_PRESS:
+            widget.grab_focus()
+            self.start = int(event.x_root), int(event.y_root), event.time
+        return True
+
+    def motion(self, widget, event):
+        if self.start and event.state & Gdk.ModifierType.BUTTON1_MASK:
+            x, y, stamp = self.start
+            if widget.drag_check_threshold(x, y, int(event.x_root), int(event.y_root)):
+                self.start = None
+                self.begin_move_drag(1, x, y, stamp)
+                return True
+        return False
+
+    def release(self, widget, event):
+        if event.button != 1:
+            return False
+        if self.start:
+            x, y, _ = self.start
+            self.start = None
+            if not widget.drag_check_threshold(x, y, int(event.x_root), int(event.y_root)):
+                widget.clicked()
+        return True
+
+    def update(self, data, roles, notice):
+        self.card.update(data, roles)
+        self.notice.set_text(notice)
+        self.notice.set_visible(bool(notice))
+        action = "Switch to " + ("Daily Allowance" if data["Weekly"] else "Weekly Pace")
+        self.switch.set_tooltip_text(action)
+        t = data["Texts"]
+        self.switch.get_accessible().set_name(". ".join(
+            (action, data["Hint"], t["Advice"], t["Goal"], t["CompactSummary"], t["Status"], notice)))
+
+
+class Dashboard(Gtk.ApplicationWindow):
+    def __init__(self, app, themes):
+        super().__init__(application=app, title=TITLE)
+        scroll = Gtk.ScrolledWindow()
+        self.add(scroll)
+        main = column(12)
+        main.set_border_width(16)
+        scroll.add(main)
+        self.labels = {name: label() for name in
+                       ("Days", "Weekly", "Reset", "NextLabel", "Next", "Notice", "Forecast")}
+        self.heading = label("", "title-value")
+        self.remaining = self.target = 0
+        self.refresh = button("_Refresh", app.refresh)
+        self.compact = button("_Compact Mode", lambda: app.select(True))
+        for item in (self.compact, self.refresh):
+            item.set_valign(Gtk.Align.CENTER)
+        main.add(row(self.heading, self.compact, self.refresh))
+        self.daily = Gtk.RadioButton.new_with_label(None, "Daily Allowance")
+        self.weekly = Gtk.RadioButton.new_with_label_from_widget(self.daily, "Weekly Pace")
+        self.weekly.connect("toggled", lambda item: app.change_mode(item.get_active()))
+        main.add(row(self.daily, self.weekly, equal=True))
+        self.card = Card(False)
+        main.add(self.card.box)
+        main.add(self.labels["Forecast"])
+        main.add(Gtk.Separator())
+        main.add(row(label("Weekly limit remaining"), self.labels["Days"], self.labels["Weekly"]))
+        self.track = Gtk.DrawingArea(height_request=14)
+        self.track.connect("draw", self.bar)
+        main.add(self.track)
+        main.add(row(self.labels["NextLabel"], self.labels["Next"]))
+        main.add(row(label("Weekly reset"), self.labels["Reset"]))
+        self.sleep = column()
+        self.enabled = Gtk.CheckButton(label="Sleep Modifier")
+        self.enabled.set_tooltip_text("Exclude sleep from Weekly Pace. Use Apply after editing your schedule.")
+        self.hours, self.bedtime = Gtk.Entry(), Gtk.Entry()
+        for item, name in ((self.hours, "Hours"), (self.bedtime, "Bedtime")):
+            item.set_width_chars(6)
+            item.set_max_length(16)
+            item.set_placeholder_text("8" if name == "Hours" else "23:00")
+            item.get_accessible().set_name(name)
+            item.connect("activate", lambda _: app.schedule())
+        self.apply = button("_Apply", app.schedule)
+        self.sleep.add(self.enabled)
+        self.sleep.add(row(row(label("Hours"), self.hours), row(label("Bedtime"), self.bedtime), self.apply))
+        self.enabled.connect("toggled", lambda _: app.schedule())
+        main.add(self.sleep)
+        main.add(Gtk.Separator())
+        self.theme = Gtk.ComboBoxText()
+        self.theme.get_accessible().set_name("Appearance")
+        for name, title in [("system", "System Default"), ("light", "Light"), ("dark", "Dark")]:
+            self.theme.append(name, title)
+        for theme in themes:
+            self.theme.append(theme["Id"], theme["Name"])
+        self.theme.connect("changed", lambda item: app.command("theme", item.get_active_id()))
+        main.add(row(label("Appearance"), self.theme))
+        self.points = Gtk.CheckButton(label="Show points on tray icon")
+        self.points.connect("toggled", lambda w: app.command("points" if w.get_active() else "clock"))
+        main.add(self.points)
+        self.startup = Gtk.CheckButton(label="Start at sign-in")
+        self.startup.connect("toggled", lambda w: app.startup(w.get_active()))
+        main.add(self.startup)
+        main.add(self.labels["Notice"])
+        self.hide_button = button("_Hide", app.dismiss)
+        main.add(row(self.card.status, self.hide_button, button("_Quit", app.quit)))
+        scroll.show_all()
+
+    def bar(self, widget, ctx):
+        width, height = widget.get_allocated_width(), widget.get_allocated_height()
+        ink = color(widget, ctx)
+        ctx.set_source_rgba(ink.red, ink.green, ink.blue, .22)
+        ctx.paint()
+        color(widget, ctx)
+        if self.card.accent:
+            Gdk.cairo_set_source_rgba(ctx, self.card.accent)
+        ctx.rectangle(0, 2, self.remaining * width / 100, height-4)
+        ctx.fill()
+        if self.target:
+            Gdk.cairo_set_source_rgba(ctx, ink)
+            ctx.rectangle(min(width-3, self.target * width / 100), 0, 3, height)
+            ctx.fill()
+
+    def update(self, data, roles, notice):
+        self.card.update(data, roles)
+        self.remaining, self.target = data["Remaining"], data["Target"]
+        self.track.queue_draw()
+        self.track.get_accessible().set_name(data["Texts"]["Weekly"] + " remaining")
+        t = dict(data["Texts"], Notice=notice)
+        t["Forecast"] = t["ForecastLead"] + t["ForecastResult"]
+        for name, item in self.labels.items():
+            item.set_text(t[name])
+            item.set_visible(bool(t[name]))
+        self.heading.set_text(t["Heading"])
+        self.refresh.set_sensitive(not data["Checking"])
+        (self.weekly if data["Weekly"] else self.daily).set_active(True)
+        self.points.set_active(data["ShowPoints"])
+        self.theme.set_active_id(data["Theme"])
+        self.sleep.set_visible(data["Weekly"])
+        self.enabled.set_active(data["Enabled"])

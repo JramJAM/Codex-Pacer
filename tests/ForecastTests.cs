@@ -44,7 +44,8 @@ namespace Pacer
             Check(!new WeeklyPace(next, reset).RunOut.HasValue &&
                 new WeeklyPace(next, reset.AddSeconds(1)).RunOut == reset.AddSeconds(100), "new weekly window");
 
-            var east = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            var east = TimeZoneInfo.FindSystemTimeZoneById(Environment.OSVersion.Platform == PlatformID.Unix ?
+                "America/New_York" : "Eastern Standard Time");
             foreach (var boundary in new[] {
                 new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.FromHours(-4)),
                 new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.FromHours(-5)) })

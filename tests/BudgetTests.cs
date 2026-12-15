@@ -85,11 +85,15 @@ namespace Pacer
             Check(saved.Length == 1 && File.ReadAllText(saved[0]) == "damaged", "keep original");
             Check(new Budget(directory).Last.Remaining == 63.5m, "repair saved plan");
 
-            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            // Unix permits an atomic rename over an open file.
+            if (Environment.OSVersion.Platform != PlatformID.Unix)
             {
-                budget.Update(new Reading(61m, reading.Reset), now.AddMinutes(1));
-                Check(budget.Warning != null && budget.Last.Remaining == 61m, "write lock");
-                Check(new Budget(directory).Last.Remaining == 63.5m, "previous file intact");
+                using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    budget.Update(new Reading(61m, reading.Reset), now.AddMinutes(1));
+                    Check(budget.Warning != null && budget.Last.Remaining == 61m, "write lock");
+                    Check(new Budget(directory).Last.Remaining == 63.5m, "previous file intact");
+                }
             }
             budget.Update(new Reading(58m, reading.Reset), now.AddMinutes(2));
             Check(budget.Warning == null && new Budget(directory).Last.Remaining == 58m, "retry");
@@ -98,7 +102,8 @@ namespace Pacer
 
         private static void TestClock()
         {
-            var east = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            var east = TimeZoneInfo.FindSystemTimeZoneById(Environment.OSVersion.Platform == PlatformID.Unix ?
+                "America/New_York" : "Eastern Standard Time");
             var spring = new DateTimeOffset(2026, 3, 9, 2, 30, 0, TimeSpan.FromHours(-4));
             var plan = new Plan(new Reading(70m, spring), spring.AddDays(-1), east, 70m);
             Check(plan.Days == 2 && plan.NextDay == spring.AddDays(-1).AddMinutes(30),

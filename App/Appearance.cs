@@ -59,22 +59,8 @@ namespace Pacer
             return Color.FromRgb(value.R, value.G, value.B);
         }
 
-        static double Linear(byte channel)
-        {
-            double c = channel / 255.0;
-            return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
-        }
-
-        internal static double Luminance(Color color)
-        {
-            return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
-        }
-
-        internal static double Contrast(Color a, Color b)
-        {
-            double ratio = (Luminance(a) + .05) / (Luminance(b) + .05);
-            return Math.Max(ratio, 1 / ratio);
-        }
+        internal static double Luminance(Color color) { return ThemeCatalog.Luminance(color); }
+        internal static double Contrast(Color a, Color b) { return ThemeCatalog.Contrast(a, b); }
 
         public void Apply(bool switchMode = false)
         {

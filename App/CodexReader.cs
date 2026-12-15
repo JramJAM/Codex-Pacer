@@ -11,9 +11,18 @@ namespace Pacer
 {
     internal static class CodexReader
     {
-        // The Store app bundles the CLI but may not expose a codex.exe alias.
         private static string FindCli()
         {
+#if LINUX
+            foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':'))
+            {
+                if (!directory.StartsWith("/", StringComparison.Ordinal)) continue;
+                string cli = Path.Combine(directory, "codex");
+                if (File.Exists(cli) && access(cli, 1) == 0) return cli;
+            }
+            throw new ReadFailure("Install the Linux Codex CLI on PATH and sign in, then refresh.");
+#else
+            // The Store app bundles the CLI but may not expose a codex.exe alias.
             const string packages = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
             using (var repository = Registry.CurrentUser.OpenSubKey(packages))
             {
@@ -44,7 +53,13 @@ namespace Pacer
                 if (File.Exists(cli)) return cli;
             }
             throw new ReadFailure("Install Codex for Windows or add codex.exe to PATH.");
+#endif
         }
+
+#if LINUX
+        [System.Runtime.InteropServices.DllImport("libc")]
+        static extern int access(string path, int mode);
+#endif
 
         public static Reading Read(CancellationToken token)
         {
@@ -56,7 +71,11 @@ namespace Pacer
                 {
                     process.StartInfo = new ProcessStartInfo(FindCli(), "app-server")
                     {
+#if LINUX
+                        WorkingDirectory = "/",
+#else
                         WorkingDirectory = Environment.SystemDirectory,
+#endif
                         UseShellExecute = false, CreateNoWindow = true,
                         RedirectStandardInput = true, RedirectStandardOutput = true,
                         RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8

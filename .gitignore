@@ -13,3 +13,9 @@ bin/
 obj/
 Thumbs.db
 Desktop.ini
+__pycache__/
+*.pyc
+mode.txt
+sleep.txt
+tray-icon.txt
+windows.json

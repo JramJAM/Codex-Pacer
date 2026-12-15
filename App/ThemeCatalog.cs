@@ -5,7 +5,11 @@ using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
+#if LINUX
+using Color = System.Drawing.Color;
+#else
 using System.Windows.Media;
+#endif
 using Json = System.Collections.Generic.Dictionary<string, object>;
 
 namespace Pacer
@@ -20,6 +24,23 @@ namespace Pacer
 
     internal sealed class ThemeCatalog
     {
+        static double Linear(byte channel)
+        {
+            double c = channel / 255.0;
+            return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+        }
+
+        internal static double Luminance(Color color)
+        {
+            return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
+        }
+
+        internal static double Contrast(Color a, Color b)
+        {
+            double ratio = (Luminance(a) + .05) / (Luminance(b) + .05);
+            return Math.Max(ratio, 1 / ratio);
+        }
+
         internal const string Resource = "modern-color-schemes.json";
         static readonly Lazy<ThemeCatalog> Bundled = new Lazy<ThemeCatalog>(ReadResource);
         static readonly ThemeCatalog Unavailable = new ThemeCatalog(new List<Theme>(), 0);
@@ -128,7 +149,11 @@ namespace Pacer
                 string hex = Field(swatches, key) as string;
                 if (hex == null || !Regex.IsMatch(hex, @"\A#[0-9a-fA-F]{6}\z")) return null;
                 int rgb = int.Parse(hex.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+#if LINUX
+                colors[i] = Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+#else
                 colors[i] = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+#endif
                 palette.Add(key, colors[i]);
             }
             var resolved = new Dictionary<string, Color>();
@@ -141,7 +166,7 @@ namespace Pacer
             foreach (string role in RequiredRoles)
                 if (!resolved.ContainsKey(role)) return null;
             for (int i = 0; i < TextPairs.Length; i += 2)
-                if (Appearance.Contrast(resolved[TextPairs[i]], resolved[TextPairs[i + 1]]) < 4.5)
+                if (Contrast(resolved[TextPairs[i]], resolved[TextPairs[i + 1]]) < 4.5)
                     return null;
 
             return new Theme { Id = id, Name = name, Description = Field(source, "description") as string ?? "",

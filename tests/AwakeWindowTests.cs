@@ -49,7 +49,8 @@ namespace Pacer
 
         static void CheckClockChanges()
         {
-            var east = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            var east = TimeZoneInfo.FindSystemTimeZoneById(Environment.OSVersion.Platform == PlatformID.Unix ?
+                "America/New_York" : "Eastern Standard Time");
             var spring = new DateTimeOffset(2026, 3, 12, 4, 0, 0, TimeSpan.FromHours(-4));
             var fall = new DateTimeOffset(2026, 11, 5, 4, 0, 0, TimeSpan.FromHours(-5));
             var eight = TimeSpan.FromHours(8);

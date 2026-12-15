@@ -1,0 +1,268 @@
+"""JAM Codex Pacer for Linux. GTK runs on the main thread, Mono owns the plan."""
+import json
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import threading
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_foreign("cairo")
+from gi.repository import Gtk, Gdk, Gio, GLib
+
+try:
+    from gi.repository import GLibUnix
+    watch_signal = GLibUnix.signal_add
+except ImportError:
+    watch_signal = GLib.unix_signal_add
+
+from integration import Tray, TITLE, startup_enabled, set_startup
+from placement import Placement, directory
+from style import Style
+from views import Dashboard, Widget
+
+ENGINE = Path(__file__).resolve().parents[2] / "bin/linux/Pacer.Engine.dll"
+
+
+class Pacer(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="io.github.JramJAM.CodexPacer",
+                         flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.ready = self.updating = self.closing = False
+        self.engine = self.tray = self.data = None
+        self.timer = self.saver = 0
+        self.startup_warning = ""
+        self.want_show = False
+        self.pending = []
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        self.hold()
+        watch_signal(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.quit)
+        watch_signal(GLib.PRIORITY_DEFAULT, signal.SIGINT, self.quit)
+        config = directory("XDG_CONFIG_HOME", ".config")
+        state = directory("XDG_STATE_HOME", ".local/state")
+        self.place = Placement(state)
+        try:
+            self.engine = subprocess.Popen(["mono", str(ENGINE), str(config), str(state)],
+                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                           encoding="utf-8", bufsize=1)
+        except OSError:
+            GLib.idle_add(self.failed)
+            return
+        threading.Thread(target=self.receive, daemon=True).start()
+
+    def receive(self):
+        try:
+            stream = self.engine.stdout
+            GLib.idle_add(self.build, json.loads(stream.readline()))
+            for line in stream:
+                GLib.idle_add(self.render, json.loads(line))
+        except (ValueError, OSError):
+            pass
+        GLib.idle_add(self.failed)
+
+    def failed(self):
+        if self.closing:
+            return
+        self.closing = True
+        dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
+                                   text="Could not run the Pacer engine.")
+        dialog.format_secondary_text("Check Mono and rebuild using tools/build-linux.sh. Then reopen Pacer.")
+        dialog.run()
+        dialog.destroy()
+        self.quit()
+
+    def build(self, themes):
+        self.style = Style(themes, self.redraw)
+        self.full = Dashboard(self, themes)
+        self.widget = Widget(self)
+        for window in (self.full, self.widget):
+            window.set_icon_name("appointment-soon")
+            window.connect("key-press-event", self.key)
+            window.connect("delete-event", lambda *_: self.dismiss() or True)
+            window.connect("configure-event", self.moved)
+        self.full.get_screen().connect("monitors-changed", self.monitors_changed)
+        self.tray = Tray(self.show, self.refresh, self.quit, self.tray_changed)
+        self.startup()
+        self.full.hide_button.set_label("_Hide" if self.tray.available else "_Minimize")
+        self.command("tick")
+        GLib.timeout_add(1500, self.tray_changed)
+
+    def do_command_line(self, command):
+        if "--tray" not in command.get_arguments()[1:]:
+            self.show()
+        return 0
+
+    def startup(self, enabled=None):
+        if self.updating:
+            return
+        self.updating = True
+        try:
+            if enabled is not None:
+                set_startup(enabled)
+            self.full.startup.set_active(startup_enabled())
+            self.startup_warning = ""
+        except OSError:
+            self.startup_warning = "Check permissions or an existing Pacer entry in your autostart folder."
+            self.full.startup.set_sensitive(False)
+        finally:
+            self.updating = False
+        self.redraw()
+
+    @property
+    def window(self):
+        return self.widget if self.place.compact else self.full
+
+    def tray_changed(self):
+        if self.closing:
+            return
+        self.full.hide_button.set_label("_Hide" if self.tray.available else "_Minimize")
+        if not self.tray.available and not self.window.get_visible():
+            self.show()
+
+    def show(self):
+        self.want_show = True
+        if self.ready:
+            if not self.window.get_visible():
+                self.place.restore(self.window, self.place.compact)
+            self.window.present()
+            if self.place.compact:
+                self.widget.switch.grab_focus()
+            self.command("tick")
+
+    def monitors_changed(self, *_):
+        if self.ready and self.window.get_mapped():
+            self.place.restore(self.window, self.place.compact)
+
+    def moved(self, window, event):
+        if self.ready and window == self.window:
+            if self.saver:
+                GLib.source_remove(self.saver)
+            self.saver = GLib.timeout_add(300, self.save)
+        return False
+
+    def save(self):
+        if self.saver:
+            GLib.source_remove(self.saver)
+            self.saver = 0
+        self.place.remember(self.window, self.place.compact)
+        self.place.save()
+
+    def select(self, compact):
+        if compact == self.place.compact:
+            return
+        self.place.remember(self.window, self.place.compact)
+        self.window.hide()
+        self.place.compact = compact
+        self.place.save()
+        self.show()
+
+    def dismiss(self):
+        self.save()
+        if self.tray.available:
+            self.window.hide()
+        else:
+            self.window.iconify()
+
+    def key(self, window, event):
+        if event.keyval == Gdk.KEY_Escape:
+            if self.place.compact:
+                self.select(False)
+            else:
+                self.dismiss()
+        elif self.place.compact and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.widget.switch.clicked()
+        elif event.keyval == Gdk.KEY_F5:
+            self.refresh()
+        elif event.keyval in (Gdk.KEY_q, Gdk.KEY_Q) and event.state & Gdk.ModifierType.CONTROL_MASK:
+            self.quit()
+        else:
+            return False
+        return True
+
+    def command(self, action, *args):
+        if self.updating or self.closing:
+            return
+        message = ["compact" if self.place.compact else "full", action, *args]
+        self.pending.append(action)
+        try:
+            self.engine.stdin.write(json.dumps(message) + "\n")
+        except OSError:
+            self.failed()
+
+    def change_mode(self, weekly):
+        self.command("weekly" if weekly else "daily")
+
+    def schedule(self):
+        self.command("sleep", "on" if self.full.enabled.get_active() else "off",
+                     self.full.hours.get_text(), self.full.bedtime.get_text())
+
+    def refresh(self):
+        self.command("refresh")
+
+    def tick(self):
+        self.timer = 0
+        self.command("tick")
+
+    def render(self, data):
+        if self.closing:
+            return
+        action = self.pending.pop(0)
+        self.data = data
+        if not self.ready or (action == "sleep" and not data["Invalid"]):
+            self.full.hours.set_text(data["HoursText"])
+            self.full.bedtime.set_text(data["BedtimeText"])
+        if not self.ready or self.style.current != data["Theme"]:
+            self.style.apply(data["Theme"])
+        else:
+            self.redraw()
+        if not self.ready:
+            self.ready = True
+            if self.want_show:
+                self.show()
+        if data["Alert"] and not self.window.get_visible():
+            notification = Gio.Notification.new(TITLE)
+            notification.set_body(data["Alert"])
+            self.send_notification("pace", notification)
+        if self.timer:
+            GLib.source_remove(self.timer)
+        self.timer = GLib.timeout_add(200 if data["Checking"] else 5000, self.tick)
+
+    def redraw(self):
+        if not self.data:
+            return
+        d = self.data
+        notice = " ".join(filter(None, (d["Texts"]["Notice"], self.place.warning, self.startup_warning)))
+        self.updating = True
+        try:
+            self.full.update(d, self.style.roles, notice)
+            self.widget.update(d, self.style.roles, notice)
+            self.tray.update(d["TrayLabel"], d["Hint"], d["ShowPoints"], self.full)
+        finally:
+            self.updating = False
+
+    def do_shutdown(self):
+        self.closing = True
+        if self.ready:
+            self.save()
+        if self.tray:
+            self.tray.close()
+        if self.engine:
+            try:
+                self.engine.stdin.close()
+            except BrokenPipeError:
+                pass
+            try:
+                self.engine.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.engine.kill()
+                self.engine.wait()
+        Gtk.Application.do_shutdown(self)
+
+
+if __name__ == "__main__":
+    GLib.set_application_name(TITLE)
+    sys.exit(Pacer().run(sys.argv))

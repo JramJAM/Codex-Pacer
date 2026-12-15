@@ -1,0 +1,57 @@
+"""GTK owns the system appearance. Custom colors come from the shared catalog."""
+from gi.repository import Gtk, Gdk
+
+BASE = """
+.title-value { font-size: 135%; font-weight: bold; }
+.points { font-size: 155%; font-weight: bold; }
+.caption { font-size: 92%; }
+.card { border-radius: 12px; padding: 10px; }
+.card:focus { outline-offset: -4px; }
+"""
+
+CUSTOM = """
+window, menu, popover, .background { background-color: %(appBackground)s; color: %(primaryText)s; }
+label { color: inherit; }
+button, checkbutton, radiobutton, modelbutton, menuitem {
+ background-image: none; background-color: %(secondaryAction)s; color: %(onSecondaryAction)s;
+ border-color: %(controlBorder)s; box-shadow: none; text-shadow: none;
+}
+.card { background-color: %(surface)s; color: %(primaryText)s; border-color: %(decorativeBorder)s; }
+button:hover, menuitem:hover, modelbutton:hover, checkbutton:hover, radiobutton:hover {
+ background-color: %(primaryHover)s; color: %(onPrimaryHover)s;
+}
+button:active { background-color: %(primaryPressed)s; color: %(onPrimaryPressed)s; }
+button:checked, check:checked, radio:checked, selection {
+ background-image: none; background-color: %(selectedBackground)s; color: %(selectedForeground)s;
+}
+entry { background-color: %(inputBackground)s; color: %(inputText)s; border-color: %(inputBorder)s; }
+*:focus { outline: 2px solid %(focusIndicator)s; outline-offset: -2px; }
+*:disabled { color: %(disabledText)s; }
+"""
+
+WINDOW = """
+window.widget-window { background: transparent; box-shadow: none; }
+window.widget-window decoration { box-shadow: none; }
+"""
+
+class Style:
+    def __init__(self, themes, redraw):
+        self.themes = {item["Id"]: item for item in themes}
+        self.current = "system"
+        self.redraw = redraw
+        self.settings = Gtk.Settings.get_default()
+        self.provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.settings.connect("notify::gtk-theme-name", lambda *_: self.apply(self.current))
+
+    def apply(self, name):
+        self.current = name
+        contrast = "highcontrast" in self.settings.props.gtk_theme_name.lower().replace("-", "")
+        if not contrast and name in ("dark", "light"):
+            self.settings.props.gtk_application_prefer_dark_theme = name == "dark"
+        else:
+            self.settings.reset_property("gtk-application-prefer-dark-theme")
+        self.roles = None if contrast else self.themes.get(name, {}).get("Roles")
+        self.provider.load_from_data((BASE + (CUSTOM % self.roles if self.roles else "") + WINDOW).encode())
+        self.redraw()

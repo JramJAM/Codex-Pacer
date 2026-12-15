@@ -1,0 +1,113 @@
+"""Keep dashboard geometry and widget position independent in GTK logical pixels."""
+import json
+import os
+from pathlib import Path
+import tempfile
+
+
+def directory(variable, fallback):
+    path = Path(os.environ.get(variable, ""))
+    if not path.is_absolute():
+        path = Path.home() / fallback
+    return path / "jam-codex-pacer"
+
+
+def clamp(x, y, width, height, area):
+    return (max(area.x, min(x, area.x + area.width - width)),
+            max(area.y, min(y, area.y + area.height - height)))
+
+
+class Placement:
+    def __init__(self, state):
+        self.path = state / "windows.json"
+        self.warning = ""
+        self.damaged = False
+        self.compact = self.maximized = False
+        self.size = [510, 655]
+        self.positions = {}
+        try:
+            with self.path.open("rb") as stream:
+                data = json.loads(stream.read(2049))
+            if not isinstance(data, dict) or data.get("version") != 1:
+                raise ValueError
+            for key in ("size", "widget", "dashboard"):
+                pair = data.get(key)
+                if pair is None and key != "size":
+                    continue
+                if not isinstance(pair, list) or len(pair) != 2 or not all(
+                        type(i) is int and abs(i) < 100000 for i in pair):
+                    raise ValueError
+                if key == "size":
+                    if min(pair) < 100:
+                        raise ValueError
+                    self.size = pair
+                else:
+                    self.positions[key] = pair
+            self.compact = data.get("compact") is True
+            self.maximized = data.get("maximized") is True
+        except FileNotFoundError:
+            pass
+        except (ValueError, RecursionError):
+            self.positions.clear()
+            self.size = [510, 655]
+            self.damaged = True
+            self.warning = "Invalid window settings. Keeping a recovery copy."
+        except OSError:
+            self.warning = "Cannot read window settings."
+            self.path = None
+
+    def remember(self, window, compact):
+        if not window.get_mapped():
+            return
+        if not compact:
+            self.maximized = window.is_maximized()
+            if self.maximized:
+                return
+            self.size = list(window.get_size())
+        if "X11" in type(window.get_display()).__name__:
+            x, y = window.get_position()
+            if compact:
+                area = window.get_display().get_monitor_at_window(window.get_window()).get_workarea()
+                x, y = clamp(x, y, *window.get_size(), area)
+                if (x, y) != tuple(window.get_position()):
+                    window.move(x, y)
+            self.positions["widget" if compact else "dashboard"] = [x, y]
+
+    def restore(self, window, compact):
+        display = window.get_display()
+        position = self.positions.get("widget" if compact else "dashboard")
+        x, y = position or self.positions.get("dashboard", (0, 0))
+        monitor = display.get_monitor_at_point(x, y) if position else display.get_primary_monitor()
+        area = (monitor or display.get_monitor(0)).get_workarea()
+        if compact:
+            request = window.get_preferred_size()[1]
+            width, height = request.width, request.height
+        else:
+            width, height = min(self.size[0], area.width), min(self.size[1], area.height)
+            window.resize(width, height)
+            if self.maximized:
+                window.maximize()
+        if "X11" in type(display).__name__:
+            if not position:
+                x, y = area.x + (area.width-width)//2, area.y + (area.height-height)//2
+            window.move(*clamp(x, y, width, height, area))
+
+    def save(self):
+        if self.path is None:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, mode="w", delete=False) as stream:
+                try:
+                    json.dump(dict(self.positions, version=1, compact=self.compact,
+                                   maximized=self.maximized, size=self.size), stream)
+                    stream.flush()
+                    if self.damaged:
+                        os.link(self.path, stream.name + ".damaged")
+                        self.damaged = False
+                    os.replace(stream.name, self.path)
+                    self.warning = ""
+                finally:
+                    Path(stream.name).unlink(missing_ok=True)
+        except OSError:
+            self.warning = "Could not save window settings. Check folder permissions."

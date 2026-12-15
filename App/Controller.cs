@@ -230,27 +230,9 @@ namespace Pacer
             if (tray.Text != tooltip) tray.Text = tooltip;
         }
 
-        // Only a new reading can move pace down through zero. Never alert on a
-        // redraw, a mode switch, a new week or repeated readings below zero.
         internal static string Alert(Plan previous, Plan plan, bool weekly, SleepChoice sleep = null)
         {
-            if (previous == null || plan.Reset != previous.Reset || plan.Checked < previous.Checked)
-                return null;
-            if (weekly)
-            {
-                // Count recovery between fresh reads, but don't assume unused
-                // time during an outage. Both observations share the same reset.
-                bool fresh = plan.Checked - previous.Checked < Dashboard.MaxAge;
-                // Evaluate both balances on the same schedule, even after an edit.
-                var schedule = WeeklyPace.Schedule(plan, sleep);
-                var before = new WeeklyPace(previous, fresh ? plan.Checked : previous.Checked, schedule);
-                if (!before.Warning && new WeeklyPace(plan, plan.Checked, schedule).Warning)
-                    return plan.Remaining == 0 ? "Weekly limit reached. Wait for the weekly reset." :
-                        "Weekly Pace is at or below zero. Pause to get back above zero.";
-            }
-            else if (plan.Left == 0 && previous.Left > 0 && plan.Checked < previous.NextDay)
-                return "You’ve reached today’s stop point.";
-            return null;
+            return RefreshPolicy.Alert(previous, plan, weekly, sleep);
         }
 
         internal async void Refresh()
@@ -278,12 +260,7 @@ namespace Pacer
                 task = null;
                 if (!closing)
                 {
-                    due = DateTimeOffset.Now.AddMinutes(error == null ? 1 : 2);
-                    if (budget.Last != null)
-                    {
-                        var boundary = budget.Last.NextDay > DateTimeOffset.Now ? budget.Last.NextDay : budget.Last.Reset;
-                        if (boundary > DateTimeOffset.Now && boundary < due) due = boundary;
-                    }
+                    due = RefreshPolicy.Next(budget.Last, DateTimeOffset.Now, error != null);
                     Draw();
                 }
             }
