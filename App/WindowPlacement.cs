@@ -19,7 +19,7 @@ namespace Pacer
         WindowStyle fullStyle;
         ResizeMode fullResize;
         bool fullMaximized;
-        double fullMinHeight;
+        Size fullMinimum;
         internal string Warning { get; private set; }
 
         // Positions use virtual desktop pixels. Sizes use WPF units so changing
@@ -122,22 +122,26 @@ namespace Pacer
             {
                 fullBounds = NormalBounds();
                 fullMaximized = maximized;
-                fullMinHeight = window.MinHeight;
+                fullMinimum = new Size(window.MinWidth, window.MinHeight);
                 fullStyle = window.WindowStyle;
                 fullResize = window.ResizeMode;
                 window.WindowState = WindowState.Normal;
                 window.ResizeMode = ResizeMode.NoResize;
                 window.WindowStyle = WindowStyle.None;
+                window.MinWidth = 0;
                 window.MinHeight = 0;
                 PlaceWidget(widgetBounds.IsEmpty ? fullBounds : widgetBounds, textScale);
+                WidgetCorners.Attach(window);
             }
             else
             {
+                WidgetCorners.Detach(window);
                 widgetBounds = NormalBounds();
                 window.WindowState = WindowState.Normal;
                 window.WindowStyle = fullStyle;
                 window.ResizeMode = fullResize;
-                window.MinHeight = fullMinHeight;
+                window.MinWidth = fullMinimum.Width;
+                window.MinHeight = fullMinimum.Height;
                 Place(fullBounds);
                 if (fullMaximized) window.WindowState = WindowState.Maximized;
                 fullBounds = Rectangle.Empty;
@@ -159,7 +163,7 @@ namespace Pacer
 
         void PlaceWidget(Rectangle bounds, double textScale)
         {
-            bounds.Width = (int)Math.Ceiling(340 * textScale);
+            bounds.Width = (int)Math.Ceiling(322 * textScale);
             bounds.Height = (int)Math.Ceiling(134 * textScale);
             Place(bounds);
         }

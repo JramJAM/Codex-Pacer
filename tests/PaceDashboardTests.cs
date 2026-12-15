@@ -67,6 +67,7 @@ namespace Pacer
             var mode = new ModeChoice(directory);
             var view = new Dashboard(new AppearanceChoice(directory), sleep: new SleepChoice(directory));
             view.SetMode(mode);
+            var placement = new WindowPlacement(view.Window, directory);
             view.Window.Show();
             var screen = view.Window;
             Func<string,string> text = name => name == "Forecast" ?
@@ -100,6 +101,21 @@ namespace Pacer
             await Task.Delay(120);
             capture(screen, "behind");
             view.Layout.SetCompact(true);
+            var pause = new Plan(new Reading(45, now.AddMinutes(4731)), now, TimeZoneInfo.Utc, 65);
+            foreach (double scale in new[] { 1.0, 1.5 })
+            {
+                view.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, scale);
+                placement.SetCompact(true, scale);
+                view.Draw(pause, now, false, null, null);
+                await Task.Delay(120);
+                var goal = (TextBlock)screen.FindName("Goal");
+                var scroll = (ScrollViewer)screen.Content;
+                Check(goal.Text.Contains("3h 15m to reach\u00a0zero.") && scroll.ScrollableWidth < 1 &&
+                    scroll.ScrollableHeight < 1, "compact pause fits at " + scale);
+                capture(screen, scale == 1 ? "pause" : "pause-large");
+                placement.SetCompact(false, scale);
+            }
+            view.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             view.Draw(behind, now, false, null, null);
             Check(text("CompactSummary").Contains("50%") && text("Goal").Contains("8h 24m"),
                 "compact target and pause");

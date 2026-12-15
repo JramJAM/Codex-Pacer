@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -16,6 +18,41 @@ namespace Pacer
         static void Check(bool ok, string step)
         {
             if (!ok) throw new Exception("Compact mode failed at " + step);
+        }
+
+        [DllImport("user32.dll")]
+        static extern int GetWindowRgn(IntPtr hwnd, IntPtr region);
+
+        [DllImport("gdi32.dll")]
+        static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+        [DllImport("gdi32.dll")]
+        static extern bool PtInRegion(IntPtr region, int x, int y);
+
+        [DllImport("gdi32.dll")]
+        static extern bool DeleteObject(IntPtr region);
+
+        static void CheckCorners(Window window, bool compact)
+        {
+            var region = CreateRectRgn(0, 0, 0, 0);
+            Check(region != IntPtr.Zero, "test region");
+            try
+            {
+                int shape = GetWindowRgn(new WindowInteropHelper(window).Handle, region);
+                if (!compact)
+                {
+                    Check(shape == 0, "remove widget region on Escape");
+                    return;
+                }
+                var dpi = VisualTreeHelper.GetDpi(window);
+                int x = (int)Math.Round(window.ActualWidth * dpi.DpiScaleX) - 1;
+                int y = (int)Math.Round(window.ActualHeight * dpi.DpiScaleY) - 1;
+                Check(shape != 0 && !PtInRegion(region, 0, 0) && !PtInRegion(region, x, 0) &&
+                    !PtInRegion(region, 0, y) && !PtInRegion(region, x, y) &&
+                    PtInRegion(region, x / 2, y / 2) && PtInRegion(region, x, y / 2) &&
+                    PtInRegion(region, x / 2, y), "rounded native widget hit area");
+            }
+            finally { DeleteObject(region); }
         }
 
         static void Click(Button button)
@@ -117,8 +154,9 @@ namespace Pacer
                 var full = w.RestoreBounds;
                 Click(toggle);
                 await Task.Delay(160);
-                Check(w.WindowStyle == WindowStyle.None && w.ResizeMode == ResizeMode.NoResize && !w.Topmost &&
-                    w.ActualWidth < 356 && w.ActualHeight < 156 && !daily.IsVisible &&
+                CheckCorners(w, true);
+                Check(w.ShowInTaskbar && w.WindowStyle == WindowStyle.None && w.ResizeMode == ResizeMode.NoResize && !w.Topmost &&
+                    Math.Abs(w.ActualWidth - 322) < 1 && w.ActualHeight < 156 && !daily.IsVisible &&
                     summary.IsVisible && ((Grid)w.FindName("Dial")).IsVisible &&
                     !((TextBlock)w.FindName("Forecast")).IsVisible &&
                     !toggle.IsVisible && !refresh.IsVisible && !footerStatus.IsVisible &&
@@ -146,7 +184,8 @@ namespace Pacer
                 var moved = w.RestoreBounds;
                 Press(mode == daily ? (UIElement)card : w, Key.Escape);
                 await Task.Delay(160);
-                Check(w.WindowStyle == WindowStyle.SingleBorderWindow && w.ResizeMode == ResizeMode.CanResize &&
+                CheckCorners(w, false);
+                Check(w.MinWidth == 340 && w.WindowStyle == WindowStyle.SingleBorderWindow && w.ResizeMode == ResizeMode.CanResize &&
                     w.IsVisible && toggle.IsVisible && refresh.IsVisible && footerStatus.IsVisible &&
                     !status.IsVisible && Math.Abs(w.Left - full.Left) < 1 && Math.Abs(w.Top - full.Top) < 1,
                     "Escape restores controls and position");
@@ -165,6 +204,7 @@ namespace Pacer
                 Check(!max && saved.Width == 490 && saved.Height == 710, "saved full size");
                 pacer.Show();
                 await Task.Delay(120);
+                CheckCorners(w, true);
                 Check(summary.IsVisible && w.ActualHeight < 300, "tray preserves compact mode");
                 Press(card, Key.Escape);
                 await Task.Delay(160);
@@ -177,7 +217,8 @@ namespace Pacer
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             Click(toggle);
             await Task.Delay(220);
-            Check(w.WindowState == WindowState.Normal && w.ActualWidth > 500 && !toggle.IsVisible && status.IsVisible &&
+            CheckCorners(w, true);
+            Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 483) < 1 && !toggle.IsVisible && status.IsVisible &&
                 scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "large text from maximized");
             capture(w, "focused-contrast");
             Press(w, Key.Escape);

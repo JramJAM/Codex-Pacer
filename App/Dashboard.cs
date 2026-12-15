@@ -252,14 +252,15 @@ namespace Pacer
                 " · " + Points(p.Remaining) + "% left";
         }
 
-        static string Guidance(Plan plan, WeeklyPace pace)
+        string Guidance(Plan plan, WeeklyPace pace)
         {
             if (plan.Remaining == 0) return "Weekly limit reached. Wait for reset.";
             if (pace.NoAwakeTimeLeft) return "No awake time left before reset.";
             if (!pace.Warning) return pace.Sleeping ? "Sleep hours · Target paused." : "Keep this above zero.";
             if (pace.Points == 0) return pace.Sleeping ? "Pace rises after sleep if you pause." : "Pause to get above zero.";
             if (!pace.CanRecover) return "Too little time to recover before reset.";
-            return "Pause for about " + Duration(pace.AwakeBreak) + " to reach zero.";
+            string ending = Layout.IsCompact ? " to reach\u00a0zero." : " to reach zero.";
+            return "Pause for about " + Duration(pace.AwakeBreak) + ending;
         }
 
         string DrawDaily(Plan p, bool checking, bool stale)
