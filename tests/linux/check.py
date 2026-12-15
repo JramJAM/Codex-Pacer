@@ -47,12 +47,28 @@ def isolate():
                        check=True, env=env, timeout=90)
 
 
+def check_signal_watcher():
+    from types import ModuleType
+    from unittest.mock import patch
+    from pacer import GLib, signal_watcher
+
+    unix = ModuleType("gi.repository.GLibUnix")
+    with patch.dict(sys.modules, {unix.__name__: unix}), patch("gi.require_version") as require, \
+            patch.object(GLib, "unix_signal_add", create=True) as legacy:
+        assert signal_watcher() is legacy
+        unix.signal_add = object()
+        assert signal_watcher() is unix.signal_add
+        require.side_effect = ValueError("Namespace GLibUnix not available")
+        assert signal_watcher() is legacy
+
+
 def run():
     sys.path.insert(0, str(ROOT / "App/Linux"))
     from pacer import Pacer, Gdk, GLib, Gtk
     from placement import Placement, clamp
     from integration import startup_enabled
     from types import SimpleNamespace
+    check_signal_watcher()
     assert clamp(-8000, 5000, 320, 140, SimpleNamespace(
         x=0, y=0, width=800, height=600)) == (0, 460)
     state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"

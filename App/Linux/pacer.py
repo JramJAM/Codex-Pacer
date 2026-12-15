@@ -12,12 +12,6 @@ gi.require_version("Gdk", "3.0")
 gi.require_foreign("cairo")
 from gi.repository import Gtk, Gdk, Gio, GLib
 
-try:
-    from gi.repository import GLibUnix
-    watch_signal = GLibUnix.signal_add
-except ImportError:
-    watch_signal = GLib.unix_signal_add
-
 from integration import Tray, TITLE, startup_enabled, set_startup
 from placement import Placement, directory
 from style import Style
@@ -27,6 +21,16 @@ from views import Dashboard, Widget
 ENGINE = Path(__file__).resolve().with_name("Pacer.Engine.dll")
 if not ENGINE.is_file():
     ENGINE = ENGINE.parents[2] / "bin/linux/Pacer.Engine.dll"
+
+
+def signal_watcher():
+    # Some distributions expose GLibUnix without the signal_add binding.
+    try:
+        gi.require_version("GLibUnix", "2.0")
+        from gi.repository.GLibUnix import signal_add
+    except (ImportError, ValueError):
+        return GLib.unix_signal_add
+    return signal_add
 
 
 class Pacer(Gtk.Application):
@@ -43,6 +47,7 @@ class Pacer(Gtk.Application):
     def do_startup(self):
         Gtk.Application.do_startup(self)
         self.hold()
+        watch_signal = signal_watcher()
         watch_signal(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.quit)
         watch_signal(GLib.PRIORITY_DEFAULT, signal.SIGINT, self.quit)
         config = directory("XDG_CONFIG_HOME", ".config")

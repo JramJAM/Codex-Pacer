@@ -10,6 +10,8 @@ Use a graphical Linux session with a session D-Bus, or WSL 2 with WSLg. The deve
 sudo apt install mono-devel python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 dbus-daemon
 ```
 
+On Ubuntu 24.04 and derivatives, `mono-mcs libmono-system-web-extensions4.0-cil` can replace `mono-devel` in that command. The build and desktop checks also passed on Zorin OS 18.2 with Mono 6.8, Python 3.12 and GLib 2.80.
+
 From the repository root in Linux, run
 
 ```sh
@@ -31,6 +33,8 @@ For live readings, sign in separately with the Linux Codex CLI. Its executable m
 - Preferences live under `$XDG_CONFIG_HOME/jam-codex-pacer` (default `~/.config/jam-codex-pacer`). Budget and placement use `$XDG_STATE_HOME/jam-codex-pacer` (default `~/.local/state/jam-codex-pacer`). Start at sign-in creates an XDG autostart entry pointing to the current launcher. Disable it before moving the checkout.
 
 ## Local checks
+
+The GTK checks simulate both signal APIs and verify that the launcher exits cleanly on SIGTERM using the installed bindings. Some distributions expose the GLibUnix namespace but provide signal handling only through `GLib.unix_signal_add`.
 
 ```sh
 ./tools/build-linux.sh test
