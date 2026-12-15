@@ -90,6 +90,12 @@ namespace Pacer
         internal static async Task Run(Controller pacer, string directory, Action<Window,string> capture,
             Func<Window,Task> ready)
         {
+            var origin = new Point();
+            double dx = SystemParameters.MinimumHorizontalDragDistance;
+            double dy = SystemParameters.MinimumVerticalDragDistance;
+            Check(!WidgetDrag.BeyondThreshold(origin, new Point(dx / 2, -dy / 2)) &&
+                WidgetDrag.BeyondThreshold(origin, new Point(-dx, 0)) &&
+                WidgetDrag.BeyondThreshold(origin, new Point(0, dy)), "Windows drag threshold");
             var w = pacer.Window;
             var toggle = (Button)w.FindName("CompactMode");
             var refresh = (Button)w.FindName("Refresh");
@@ -111,7 +117,8 @@ namespace Pacer
                 var full = w.RestoreBounds;
                 Click(toggle);
                 await Task.Delay(160);
-                Check(w.ActualWidth < 368 && w.ActualHeight < 210 && !daily.IsVisible &&
+                Check(w.WindowStyle == WindowStyle.None && w.ResizeMode == ResizeMode.NoResize && !w.Topmost &&
+                    w.ActualWidth < 356 && w.ActualHeight < 156 && !daily.IsVisible &&
                     summary.IsVisible && ((Grid)w.FindName("Dial")).IsVisible &&
                     !((TextBlock)w.FindName("Forecast")).IsVisible &&
                     !toggle.IsVisible && !refresh.IsVisible && !footerStatus.IsVisible &&
@@ -122,18 +129,25 @@ namespace Pacer
                 Press(card, Key.F5);
                 await ready(w);
                 await Task.Delay(130);
+                capture(w, "focused-" + mode.Name);
                 Check(scroll.ScrollableHeight < 1 && scroll.ScrollableWidth < 1 &&
                     mode.IsChecked == true && refresh.IsEnabled && status.IsVisible &&
                     status.Text == footerStatus.Text && status.Text.StartsWith("Updated ") &&
                     status.TextAlignment == TextAlignment.Right &&
                     status.TranslatePoint(new Point(), card).Y < 16 &&
-                    HitsCard(w, status, new Point(status.ActualWidth - 5, 5)), "refreshed status inside card");
-                capture(w, "focused-" + mode.Name);
+                    HitsCard(w, status, new Point(status.ActualWidth - 5, 5)), "refreshed status inside card " +
+                    scroll.ScrollableWidth + " x " + scroll.ScrollableHeight);
+                var rect = card.TransformToAncestor(w).TransformBounds(new Rect(card.RenderSize));
+                Check(Math.Abs(rect.X) < 1 && Math.Abs(rect.Y) < 1 &&
+                    Math.Abs(rect.Width - w.ActualWidth) < 1 && Math.Abs(rect.Height - w.ActualHeight) < 1,
+                    "card fills widget " + rect + " in " + w.RenderSize);
                 w.Left += 20;
                 w.Top += 10;
+                var moved = w.RestoreBounds;
                 Press(mode == daily ? (UIElement)card : w, Key.Escape);
                 await Task.Delay(160);
-                Check(w.IsVisible && toggle.IsVisible && refresh.IsVisible && footerStatus.IsVisible &&
+                Check(w.WindowStyle == WindowStyle.SingleBorderWindow && w.ResizeMode == ResizeMode.CanResize &&
+                    w.IsVisible && toggle.IsVisible && refresh.IsVisible && footerStatus.IsVisible &&
                     !status.IsVisible && Math.Abs(w.Left - full.Left) < 1 && Math.Abs(w.Top - full.Top) < 1,
                     "Escape restores controls and position");
                 Press(toggle, Key.Escape);
@@ -141,6 +155,8 @@ namespace Pacer
                 pacer.Show();
                 Click(toggle);
                 await Task.Delay(120);
+                Check(Math.Abs(w.Left - moved.Left) < 1 && Math.Abs(w.Top - moved.Top) < 1,
+                    "session widget position");
                 SystemCommands.MinimizeWindow(w);
                 await Task.Delay(220);
                 Check(!w.IsVisible, "compact minimize hides");

@@ -44,6 +44,8 @@ namespace Pacer
             view.SetMode(mode);
             if (!mode.Weekly) Window.Height = 645;
             placement = new WindowPlacement(Window, directory);
+            WidgetDrag.Attach(Window, view.SwitchPacing, placement);
+            view.Layout.TextScaleChanged += placement.ResizeWidget;
             view.DailyMode.Checked += delegate { ChangeMode(false); };
             view.WeeklyMode.Checked += delegate { ChangeMode(true); };
             this.startup = startup;

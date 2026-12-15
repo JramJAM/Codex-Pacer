@@ -13,6 +13,7 @@ namespace Pacer
         readonly ScrollViewer scroll;
         readonly StackPanel body;
         internal bool IsCompact { get; private set; }
+        internal event Action<double> TextScaleChanged;
         internal double TextScale { get; private set; }
 
         internal DashboardLayout(Window window)
@@ -36,7 +37,9 @@ namespace Pacer
 
         internal void SetTextScale(double scale)
         {
+            if (TextScale == scale) return;
             TextScale = scale;
+            if (TextScaleChanged != null) TextScaleChanged(scale);
             Reflow();
         }
 
@@ -48,6 +51,10 @@ namespace Pacer
                 ((UIElement)window.FindName(id)).Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             ((TextBlock)window.FindName("CompactSummary")).Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
             ((TextBlock)window.FindName("Goal")).Margin = new Thickness(0, 2, 0, compact ? 6 : 13);
+            var overview = (Border)window.FindName("Overview");
+            overview.BorderThickness = new Thickness(compact ? 0 : 1);
+            overview.CornerRadius = new CornerRadius(compact ? 0 : 10);
+            scroll.SetResourceReference(Control.BackgroundProperty, compact ? "Card" : "Surface");
             scroll.ScrollToHome();
             Reflow(true);
         }
@@ -61,20 +68,27 @@ namespace Pacer
             double density = Math.Max(.86, Math.Min(1, fit));
             double scale = density * TextScale;
             double viewport = scroll.ViewportWidth > 0 ? scroll.ViewportWidth : window.Width;
-            // Leave one DIP for rounding at fractional display scales.
+            // Constrain compact text to the client width so long guidance wraps before
+            // the scroll viewer measures it. Keep scrolling for oversized text.
             double width = Math.Max(296, Math.Min(1080, Math.Floor((viewport - 1) / scale)));
-            if (!force && body.Width == width && body.LayoutTransform.Value.M11 == scale) return;
+            if (!force && !IsCompact && body.Width == width && body.LayoutTransform.Value.M11 == scale) return;
+            scroll.HorizontalScrollBarVisibility = IsCompact && viewport >= 296 * scale ?
+                ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            body.HorizontalAlignment = IsCompact ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+            body.Width = IsCompact && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled ?
+                double.NaN : width;
             body.LayoutTransform = new ScaleTransform(scale, scale);
+            ((Border)window.FindName("Overview")).MinHeight = IsCompact ? Math.Floor(scroll.ActualHeight / scale) : 0;
             bool tight = IsCompact || density < .96;
-            body.Width = width;
             bool compact = width < 425;
             bool stacked = width < (IsCompact ? 350 : 380);
             bool wide = !IsCompact && width >= (tight ? 830 : 860);
             double gap = tight ? 8 : 12;
-            double inset = IsCompact ? 8 : compact || tight ? 12 : 22;
+            double inset = compact || tight ? 12 : 22;
             ((Border)window.FindName("DashboardHeader")).Padding = new Thickness(inset, tight ? 8 : 16, inset, 8);
             ((TextBlock)window.FindName("Heading")).FontSize = compact ? 19 : 23;
-            ((StackPanel)window.FindName("MainContent")).Margin = new Thickness(inset, IsCompact ? 8 : tight ? 2 : 8, inset, tight ? 8 : 18);
+            ((StackPanel)window.FindName("MainContent")).Margin = IsCompact ?
+                new Thickness(0) : new Thickness(inset, tight ? 2 : 8, inset, tight ? 8 : 18);
             var modes = (UniformGrid)window.FindName("Modes");
             modes.Margin = new Thickness(0, 0, 0, gap);
             modes.Rows = width < 325 ? 2 : 1;

@@ -15,7 +15,9 @@ namespace Pacer
         readonly string file;
         bool maximized, ready;
         string baseline;
-        Rectangle fullBounds;
+        Rectangle fullBounds, widgetBounds;
+        WindowStyle fullStyle;
+        ResizeMode fullResize;
         bool fullMaximized;
         double fullMinHeight;
         internal string Warning { get; private set; }
@@ -121,21 +123,51 @@ namespace Pacer
                 fullBounds = NormalBounds();
                 fullMaximized = maximized;
                 fullMinHeight = window.MinHeight;
+                fullStyle = window.WindowStyle;
+                fullResize = window.ResizeMode;
                 window.WindowState = WindowState.Normal;
-                window.MinHeight = 180;
-                var small = fullBounds;
-                small.Width = (int)Math.Ceiling(356 * textScale);
-                small.Height = (int)Math.Ceiling(40 + 156 * textScale);
-                Place(small);
+                window.ResizeMode = ResizeMode.NoResize;
+                window.WindowStyle = WindowStyle.None;
+                window.MinHeight = 0;
+                PlaceWidget(widgetBounds.IsEmpty ? fullBounds : widgetBounds, textScale);
             }
             else
             {
+                widgetBounds = NormalBounds();
                 window.WindowState = WindowState.Normal;
+                window.WindowStyle = fullStyle;
+                window.ResizeMode = fullResize;
                 window.MinHeight = fullMinHeight;
                 Place(fullBounds);
                 if (fullMaximized) window.WindowState = WindowState.Maximized;
                 fullBounds = Rectangle.Empty;
             }
+        }
+
+        internal void MoveWidget(Point anchor, Point current)
+        {
+            if (fullBounds.IsEmpty || window.WindowState != WindowState.Normal) return;
+            // The pointer is in virtual desktop pixels. Keep the grab point in DIPs
+            // so it tracks the same part of the card across monitor DPI changes.
+            var pointer = window.PointToScreen(current);
+            double scale = Scale;
+            var requested = new Rectangle((int)Math.Round(pointer.X - anchor.X * scale),
+                (int)Math.Round(pointer.Y - anchor.Y * scale), (int)Math.Round(window.ActualWidth),
+                (int)Math.Round(window.ActualHeight));
+            Place(requested);
+        }
+
+        void PlaceWidget(Rectangle bounds, double textScale)
+        {
+            bounds.Width = (int)Math.Ceiling(340 * textScale);
+            bounds.Height = (int)Math.Ceiling(134 * textScale);
+            Place(bounds);
+        }
+
+        internal void ResizeWidget(double textScale)
+        {
+            if (!fullBounds.IsEmpty && window.WindowState == WindowState.Normal)
+                PlaceWidget(NormalBounds(), textScale);
         }
 
         string Current()
