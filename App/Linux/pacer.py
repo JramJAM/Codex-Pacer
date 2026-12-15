@@ -23,7 +23,10 @@ from placement import Placement, directory
 from style import Style
 from views import Dashboard, Widget
 
-ENGINE = Path(__file__).resolve().parents[2] / "bin/linux/Pacer.Engine.dll"
+# Portable archives keep the engine beside the GTK modules.
+ENGINE = Path(__file__).resolve().with_name("Pacer.Engine.dll")
+if not ENGINE.is_file():
+    ENGINE = ENGINE.parents[2] / "bin/linux/Pacer.Engine.dll"
 
 
 class Pacer(Gtk.Application):
@@ -70,7 +73,7 @@ class Pacer(Gtk.Application):
         self.closing = True
         dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
                                    text="Could not run the Pacer engine.")
-        dialog.format_secondary_text("Check Mono and rebuild using tools/build-linux.sh. Then reopen Pacer.")
+        dialog.format_secondary_text("Check the Mono runtime and extract the complete download again.")
         dialog.run()
         dialog.destroy()
         self.quit()
