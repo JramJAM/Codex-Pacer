@@ -23,6 +23,14 @@ namespace Pacer
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
+        static void Press(UIElement target, Key key)
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target),
+                Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            target.RaiseEvent(args);
+            Check(args.Handled, "shortcut " + key);
+        }
+
         static bool HitsCard(Window window, FrameworkElement target, Point point)
         {
             var hit = window.InputHitTest(target.TranslatePoint(point, window)) as DependencyObject;
@@ -76,7 +84,7 @@ namespace Pacer
                 new Point(66, 66)), "themed card");
             Check(summary.IsVisible && ((SolidColorBrush)summary.Foreground).Color ==
                 ((SolidColorBrush)window.FindResource("Ink")).Color && toggle.IsEnabled, "theme");
-            Click(toggle);
+            Press(card, Key.Escape);
         }
 
         internal static async Task Run(Controller pacer, string directory, Action<Window,string> capture,
@@ -85,6 +93,9 @@ namespace Pacer
             var w = pacer.Window;
             var toggle = (Button)w.FindName("CompactMode");
             var refresh = (Button)w.FindName("Refresh");
+            var card = (Button)w.FindName("SwitchPacing");
+            var status = (TextBlock)w.FindName("CompactStatus");
+            var footerStatus = (TextBlock)w.FindName("Status");
             var actions = (StackPanel)w.FindName("Actions");
             var scroll = (ScrollViewer)w.Content;
             var summary = (TextBlock)w.FindName("CompactSummary");
@@ -97,28 +108,49 @@ namespace Pacer
             foreach (var mode in new[] { daily, weekly })
             {
                 mode.IsChecked = true;
+                var full = w.RestoreBounds;
                 Click(toggle);
                 await Task.Delay(160);
-                Check(w.ActualWidth < 490 && w.ActualHeight < 300 && !daily.IsVisible &&
+                Check(w.ActualWidth < 368 && w.ActualHeight < 210 && !daily.IsVisible &&
                     summary.IsVisible && ((Grid)w.FindName("Dial")).IsVisible &&
                     !((TextBlock)w.FindName("Forecast")).IsVisible &&
-                    new ButtonAutomationPeer(toggle).GetName().Contains("full dashboard"), "focused view");
+                    !toggle.IsVisible && !refresh.IsVisible && !footerStatus.IsVisible &&
+                    card.IsKeyboardFocused && new ButtonAutomationPeer(card).GetHelpText().Contains("Escape"),
+                    "focused card without footer");
                 Check(summary.Text.Contains(mode == daily ? "Next allowance" : "Pace target"), "metrics");
                 await CheckCard(w, directory, mode);
-                Click(refresh);
+                Press(card, Key.F5);
                 await ready(w);
                 await Task.Delay(130);
                 Check(scroll.ScrollableHeight < 1 && scroll.ScrollableWidth < 1 &&
-                    mode.IsChecked == true && toggle.IsVisible && refresh.IsVisible && refresh.IsEnabled, "refresh fits");
+                    mode.IsChecked == true && refresh.IsEnabled && status.IsVisible &&
+                    status.Text == footerStatus.Text && status.Text.StartsWith("Updated ") &&
+                    status.TextAlignment == TextAlignment.Right &&
+                    status.TranslatePoint(new Point(), card).Y < 16 &&
+                    HitsCard(w, status, new Point(status.ActualWidth - 5, 5)), "refreshed status inside card");
                 capture(w, "focused-" + mode.Name);
-                ((Button)w.FindName("Hide")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                w.Left += 20;
+                w.Top += 10;
+                Press(mode == daily ? (UIElement)card : w, Key.Escape);
+                await Task.Delay(160);
+                Check(w.IsVisible && toggle.IsVisible && refresh.IsVisible && footerStatus.IsVisible &&
+                    !status.IsVisible && Math.Abs(w.Left - full.Left) < 1 && Math.Abs(w.Top - full.Top) < 1,
+                    "Escape restores controls and position");
+                Press(toggle, Key.Escape);
+                Check(!w.IsVisible, "full Escape hides");
+                pacer.Show();
+                Click(toggle);
+                await Task.Delay(120);
+                SystemCommands.MinimizeWindow(w);
+                await Task.Delay(220);
+                Check(!w.IsVisible, "compact minimize hides");
                 bool max;
                 var saved = WindowPlacement.Decode(File.ReadAllText(Path.Combine(directory, "window.txt")), out max);
                 Check(!max && saved.Width == 490 && saved.Height == 710, "saved full size");
                 pacer.Show();
                 await Task.Delay(120);
                 Check(summary.IsVisible && w.ActualHeight < 300, "tray preserves compact mode");
-                Click(toggle);
+                Press(card, Key.Escape);
                 await Task.Delay(160);
                 Check(Math.Abs(w.ActualWidth - 490) < 1 && Math.Abs(w.ActualHeight - 710) < 1 &&
                     daily.IsVisible && mode.IsChecked == true && !summary.IsVisible &&
@@ -129,10 +161,10 @@ namespace Pacer
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             Click(toggle);
             await Task.Delay(220);
-            Check(w.WindowState == WindowState.Normal && w.ActualWidth > 500 && toggle.IsVisible &&
-                scroll.ScrollableWidth < 1, "large text from maximized");
+            Check(w.WindowState == WindowState.Normal && w.ActualWidth > 500 && !toggle.IsVisible && status.IsVisible &&
+                scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "large text from maximized");
             capture(w, "focused-contrast");
-            Click(toggle);
+            Press(w, Key.Escape);
             await Task.Delay(240);
             Check(w.WindowState == WindowState.Maximized, "restore maximized");
             w.WindowState = WindowState.Normal;

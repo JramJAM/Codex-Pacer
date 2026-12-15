@@ -122,10 +122,10 @@ namespace Pacer
                 fullMaximized = maximized;
                 fullMinHeight = window.MinHeight;
                 window.WindowState = WindowState.Normal;
-                window.MinHeight = 210;
+                window.MinHeight = 180;
                 var small = fullBounds;
-                small.Width = (int)Math.Ceiling(368 * textScale);
-                small.Height = (int)Math.Ceiling(40 + 198 * textScale);
+                small.Width = (int)Math.Ceiling(356 * textScale);
+                small.Height = (int)Math.Ceiling(40 + 156 * textScale);
                 Place(small);
             }
             else

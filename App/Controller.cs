@@ -59,7 +59,12 @@ namespace Pacer
             };
             Window.PreviewKeyDown += (s, e) =>
             {
-                if (e.Key == Key.Escape) Hide();
+                if (e.Key == Key.Escape)
+                {
+                    if (e.IsRepeat) { e.Handled = true; return; }
+                    if (view.Layout.IsCompact) SetCompact(false);
+                    else Hide();
+                }
                 else if (e.Key == Key.F5) Refresh();
                 else if (e.Key == Key.Q && Keyboard.Modifiers == ModifierKeys.Control) Exit();
                 else return;
@@ -69,13 +74,7 @@ namespace Pacer
             view.SwitchPacing.Click += delegate {
                 if (view.Layout.IsCompact) ChangeMode(!mode.Weekly);
             };
-            view.CompactMode.Click += delegate {
-                bool compact = !view.Layout.IsCompact;
-                view.Layout.SetCompact(compact);
-                placement.SetCompact(compact, view.Layout.TextScale);
-                Draw();
-                view.CompactMode.Focus();
-            };
+            view.CompactMode.Click += delegate { SetCompact(true); };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
             menu.Opening += delegate { if (!Window.IsLoaded) Appearance.Apply(); };
@@ -109,6 +108,15 @@ namespace Pacer
             if (closing) return;
             if (!trayChoice.ShowPoints) pointsIcon.ShowClock();
             else pointsIcon.Update(view.TrayLabel, traySize, TrayMenu.Token(Window, "Card"), TrayMenu.Token(Window, "Ink"));
+        }
+
+        void SetCompact(bool compact)
+        {
+            if (view.Layout.IsCompact == compact) return;
+            view.Layout.SetCompact(compact);
+            placement.SetCompact(compact, view.Layout.TextScale);
+            Draw();
+            (compact ? view.SwitchPacing : view.CompactMode).Focus();
         }
 
         void ChangeMode(bool weekly)
@@ -186,8 +194,9 @@ namespace Pacer
         {
             if (closing) return;
             bool reopening = !Window.IsVisible && Window.IsLoaded;
-            if (Window.WindowState == WindowState.Minimized) Window.WindowState = restoreState;
+            // Changing WindowState while hidden can leave the native window minimized.
             Window.Show();
+            if (Window.WindowState == WindowState.Minimized) Window.WindowState = restoreState;
             if (reopening) placement.EnsureVisible();
             Window.Activate();
             if (DateTimeOffset.Now >= due || error != null) Refresh();

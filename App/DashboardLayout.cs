@@ -1,6 +1,5 @@
 using System;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -45,14 +44,10 @@ namespace Pacer
         {
             IsCompact = compact;
             foreach (string id in new[] { "DashboardHeader", "Modes", "Spent", "BalanceDivider",
-                "WeeklyBalance", "BalanceMeter", "FullSettings", "Hide" })
+                "WeeklyBalance", "BalanceMeter", "Details" })
                 ((UIElement)window.FindName(id)).Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             ((TextBlock)window.FindName("CompactSummary")).Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
-            var toggle = (Button)window.FindName("CompactMode");
-            toggle.Content = compact ? "_Full view" : "_Compact";
-            string action = compact ? "Return to full dashboard" : "Compact mode";
-            toggle.ToolTip = action;
-            AutomationProperties.SetName(toggle, action);
+            ((TextBlock)window.FindName("Goal")).Margin = new Thickness(0, 2, 0, compact ? 6 : 13);
             scroll.ScrollToHome();
             Reflow(true);
         }
@@ -73,10 +68,10 @@ namespace Pacer
             bool tight = IsCompact || density < .96;
             body.Width = width;
             bool compact = width < 425;
-            bool stacked = width < 380;
+            bool stacked = width < (IsCompact ? 350 : 380);
             bool wide = !IsCompact && width >= (tight ? 830 : 860);
             double gap = tight ? 8 : 12;
-            double inset = compact || tight ? 12 : 22;
+            double inset = IsCompact ? 8 : compact || tight ? 12 : 22;
             ((Border)window.FindName("DashboardHeader")).Padding = new Thickness(inset, tight ? 8 : 16, inset, 8);
             ((TextBlock)window.FindName("Heading")).FontSize = compact ? 19 : 23;
             ((StackPanel)window.FindName("MainContent")).Margin = new Thickness(inset, IsCompact ? 8 : tight ? 2 : 8, inset, tight ? 8 : 18);
@@ -104,17 +99,17 @@ namespace Pacer
             double separator = tight ? 6 : 13;
             ((Border)window.FindName("TimeDivider")).Margin = new Thickness(0, separator, 0, separator);
             ((CheckBox)window.FindName("Startup")).Margin = new Thickness(2, tight ? 8 : 17, 0, 0);
-            ((DockPanel)window.FindName("Footer")).Margin = new Thickness(0, IsCompact ? 0 : tight ? 8 : 17, 0, 0);
+            ((DockPanel)window.FindName("Footer")).Margin = new Thickness(0, tight ? 8 : 17, 0, 0);
             var dial = (Grid)window.FindName("Dial");
             DockPanel.SetDock(dial, stacked ? Dock.Top : Dock.Left);
-            dial.Margin = stacked ? new Thickness(0, 0, 0, 14) : new Thickness(0, 0, 21, 0);
+            dial.Margin = stacked ? new Thickness(0, 0, 0, 14) : new Thickness(0, 0, IsCompact ? 14 : 21, 0);
 
             DockPanel.SetDock((CheckBox)window.FindName("SleepToggle"), compact ? Dock.Top : Dock.Left);
             var fields = (StackPanel)window.FindName("SleepFields");
             fields.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Right;
             fields.Margin = new Thickness(0, compact ? 8 : 0, 0, 0);
             var actions = (StackPanel)window.FindName("Actions");
-            bool separateRow = IsCompact ? width < 345 : width < 415;
+            bool separateRow = width < 415;
             DockPanel.SetDock(actions, separateRow ? Dock.Bottom : Dock.Right);
             actions.Margin = new Thickness(0, separateRow ? 8 : 0, 0, 0);
             foreach (Button button in actions.Children)
