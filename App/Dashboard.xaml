@@ -177,15 +177,16 @@
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Name="Advice" AutomationProperties.LiveSetting="Polite" FontSize="21" FontWeight="SemiBold"/>
                   <TextBlock Name="Goal" Margin="0,2,0,13" Foreground="{DynamicResource Secondary}"/>
+                  <TextBlock Name="CompactSummary" FontWeight="SemiBold" Visibility="Collapsed"/>
                   <TextBlock Name="Spent" FontWeight="SemiBold"/>
                 </StackPanel>
               </DockPanel>
               <Border Name="BalanceDivider" Height="1" Background="{DynamicResource Edge}" Margin="0,20,0,15"/>
-              <DockPanel>
+              <DockPanel Name="WeeklyBalance">
                 <TextBlock Name="Weekly" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="18"/>
                 <TextBlock Text="Weekly limit remaining"/>
               </DockPanel>
-              <Grid Height="16" Margin="0,7,0,0">
+              <Grid Name="BalanceMeter" Height="16" Margin="0,7,0,0">
                 <Border Height="8" Background="{DynamicResource Track}" CornerRadius="4"/>
                 <Canvas Name="BalanceTrack">
                   <Border Name="Bar" Canvas.Top="4" Height="8" CornerRadius="4" Background="{DynamicResource MeterColor}" Padding="2">
@@ -202,54 +203,58 @@
             </StackPanel>
           </Border>
           <StackPanel Name="Details" Grid.Row="1" Margin="0,12,0,0">
-            <Border Name="Times" Style="{StaticResource Panel}" Padding="17,14">
-              <StackPanel>
-                <DockPanel>
-                  <TextBlock Style="{StaticResource Symbol}" Text="&#xE823;"/>
-                  <TextBlock Name="NextLabel" Text="Next allowance" Margin="0,0,8,0"/>
-                  <TextBlock Name="Next" FontWeight="SemiBold" TextAlignment="Right"/>
-                </DockPanel>
-                <Border Name="TimeDivider" Height="1" Background="{DynamicResource Edge}" Margin="0,13"/>
-                <DockPanel>
-                  <TextBlock Style="{StaticResource Symbol}" Text="&#xE787;"/>
-                  <TextBlock Text="Weekly reset" Margin="0,0,8,0"/>
-                  <TextBlock Name="Reset" FontWeight="SemiBold" TextAlignment="Right"/>
-                </DockPanel>
-              </StackPanel>
-            </Border>
-            <CheckBox Name="Startup" Template="{StaticResource SettingBox}" Margin="2,17,0,0"
-                      Foreground="{DynamicResource Ink}" TabIndex="3"
-                      Content="Start with _Windows"
-                      ToolTip="Check usage in the background when you sign in to Windows."/>
-            <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
-                       AutomationProperties.LiveSetting="Polite" FontSize="13"/>
-            <StackPanel Name="SleepPanel" Visibility="Collapsed" Margin="2,10,0,0">
-              <DockPanel>
-                <CheckBox Name="SleepToggle" Template="{StaticResource SettingBox}" Content="_Sleep Modifier"
-                          VerticalAlignment="Center" Foreground="{DynamicResource Ink}" TabIndex="4"
-                          ToolTip="Exclude scheduled sleep every night from Weekly Pace. Usage still counts."/>
-                <StackPanel Name="SleepFields" Orientation="Horizontal" HorizontalAlignment="Right">
-                  <TextBlock Text="Hours" Margin="0,0,6,0"/>
-                  <TextBox Name="SleepHours" Style="{StaticResource ScheduleField}" Width="51" TabIndex="5"
-                           AutomationProperties.Name="Hours of sleep per night"
-                           ToolTip="Hours each night, for example 8 or 7.5. Press Enter to save."/>
-                  <TextBlock Text="Bedtime" Margin="10,0,6,0"/>
-                  <TextBox Name="Bedtime" Style="{StaticResource ScheduleField}" Width="76" TabIndex="6"
-                           AutomationProperties.Name="Local bedtime every night"
-                           ToolTip="Local time, for example 23:00 or 11 PM. Press Enter to save."/>
+            <StackPanel Name="FullSettings">
+              <Border Name="Times" Style="{StaticResource Panel}" Padding="17,14">
+                <StackPanel>
+                  <DockPanel>
+                    <TextBlock Style="{StaticResource Symbol}" Text="&#xE823;"/>
+                    <TextBlock Name="NextLabel" Text="Next allowance" Margin="0,0,8,0"/>
+                    <TextBlock Name="Next" FontWeight="SemiBold" TextAlignment="Right"/>
+                  </DockPanel>
+                  <Border Name="TimeDivider" Height="1" Background="{DynamicResource Edge}" Margin="0,13"/>
+                  <DockPanel>
+                    <TextBlock Style="{StaticResource Symbol}" Text="&#xE787;"/>
+                    <TextBlock Text="Weekly reset" Margin="0,0,8,0"/>
+                    <TextBlock Name="Reset" FontWeight="SemiBold" TextAlignment="Right"/>
+                  </DockPanel>
                 </StackPanel>
-              </DockPanel>
-              <TextBlock Name="SleepSummary" Foreground="{DynamicResource Secondary}" FontSize="13" Margin="0,4,0,0"/>
-              <TextBlock Name="SleepNotice" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}"
-                         Visibility="Collapsed" Padding="8,5" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+              </Border>
+              <CheckBox Name="Startup" Template="{StaticResource SettingBox}" Margin="2,17,0,0"
+                        Foreground="{DynamicResource Ink}" TabIndex="3"
+                        Content="Start with _Windows"
+                        ToolTip="Check usage in the background when you sign in to Windows."/>
+              <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
+                         AutomationProperties.LiveSetting="Polite" FontSize="13"/>
+              <StackPanel Name="SleepPanel" Visibility="Collapsed" Margin="2,10,0,0">
+                <DockPanel>
+                  <CheckBox Name="SleepToggle" Template="{StaticResource SettingBox}" Content="_Sleep Modifier"
+                            VerticalAlignment="Center" Foreground="{DynamicResource Ink}" TabIndex="4"
+                            ToolTip="Exclude scheduled sleep every night from Weekly Pace. Usage still counts."/>
+                  <StackPanel Name="SleepFields" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <TextBlock Text="Hours" Margin="0,0,6,0"/>
+                    <TextBox Name="SleepHours" Style="{StaticResource ScheduleField}" Width="51" TabIndex="5"
+                             AutomationProperties.Name="Hours of sleep per night"
+                             ToolTip="Hours each night, for example 8 or 7.5. Press Enter to save."/>
+                    <TextBlock Text="Bedtime" Margin="10,0,6,0"/>
+                    <TextBox Name="Bedtime" Style="{StaticResource ScheduleField}" Width="76" TabIndex="6"
+                             AutomationProperties.Name="Local bedtime every night"
+                             ToolTip="Local time, for example 23:00 or 11 PM. Press Enter to save."/>
+                  </StackPanel>
+                </DockPanel>
+                <TextBlock Name="SleepSummary" Foreground="{DynamicResource Secondary}" FontSize="13" Margin="0,4,0,0"/>
+                <TextBlock Name="SleepNotice" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}"
+                           Visibility="Collapsed" Padding="8,5" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+              </StackPanel>
             </StackPanel>
             <DockPanel Name="Footer" Margin="0,17,0,0">
               <StackPanel Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                <Button Name="CompactMode" Content="_Compact" Margin="0,0,8,0" TabIndex="7"
+                        ToolTip="Compact mode" AutomationProperties.Name="Compact mode"/>
                 <Button Name="Refresh" Content="_Refresh" Margin="0,0,8,0"
-                        ToolTip="Check Codex usage (F5)" TabIndex="7"/>
+                        ToolTip="Check Codex usage (F5)" TabIndex="8"/>
                 <Button Name="Hide" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
                         Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                        BorderBrush="{DynamicResource ControlBorder}" TabIndex="8"/>
+                        BorderBrush="{DynamicResource ControlBorder}" TabIndex="9"/>
               </StackPanel>
               <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
             </DockPanel>

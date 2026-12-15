@@ -183,6 +183,7 @@ namespace Pacer
             TrayIconTests.CheckTray(pacer, "0", "Stop for today");
             await Task.Delay(150);
             Capture(window, "stop");
+            await CompactTests.Run(pacer, directory, Capture, Ready);
             await ResizeTests.Run(pacer, directory, Capture, Ready);
             var view = new Dashboard(new AppearanceChoice(directory));
             DateTimeOffset now = DateTimeOffset.Now;

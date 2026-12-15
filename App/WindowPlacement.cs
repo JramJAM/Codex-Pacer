@@ -15,6 +15,9 @@ namespace Pacer
         readonly string file;
         bool maximized, ready;
         string baseline;
+        Rectangle fullBounds;
+        bool fullMaximized;
+        double fullMinHeight;
         internal string Warning { get; private set; }
 
         // Positions use virtual desktop pixels. Sizes use WPF units so changing
@@ -110,8 +113,34 @@ namespace Pacer
             if (!bounds.IsEmpty) Place(bounds);
         }
 
+        // Compact mode lasts for this session. Only full bounds belong in window.txt.
+        internal void SetCompact(bool compact, double textScale)
+        {
+            if (compact)
+            {
+                fullBounds = NormalBounds();
+                fullMaximized = maximized;
+                fullMinHeight = window.MinHeight;
+                window.WindowState = WindowState.Normal;
+                window.MinHeight = 210;
+                var small = fullBounds;
+                small.Width = (int)Math.Ceiling(368 * textScale);
+                small.Height = (int)Math.Ceiling(40 + 198 * textScale);
+                Place(small);
+            }
+            else
+            {
+                window.WindowState = WindowState.Normal;
+                window.MinHeight = fullMinHeight;
+                Place(fullBounds);
+                if (fullMaximized) window.WindowState = WindowState.Maximized;
+                fullBounds = Rectangle.Empty;
+            }
+        }
+
         string Current()
         {
+            if (!fullBounds.IsEmpty) return Encode(fullBounds, fullMaximized);
             var bounds = NormalBounds();
             return bounds.IsEmpty ? null : Encode(bounds, maximized);
         }

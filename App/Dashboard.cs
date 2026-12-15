@@ -16,6 +16,7 @@ namespace Pacer
         public readonly Window Window;
         internal string TrayLabel { get; private set; }
         internal readonly SleepEditor Sleep;
+        public Button CompactMode { get { return Get<Button>("CompactMode"); } }
         public Button Refresh { get { return Get<Button>("Refresh"); } }
         public CheckBox Startup { get { return Get<CheckBox>("Startup"); } }
 
@@ -46,6 +47,7 @@ namespace Pacer
         public Button Hide { get { return Get<Button>("Hide"); } }
 
         public readonly Appearance Appearance;
+        internal readonly DashboardLayout Layout;
 
         public Dashboard(AppearanceChoice choice, ThemeCatalog catalog = null, SleepChoice sleep = null)
         {
@@ -53,7 +55,8 @@ namespace Pacer
                 Window = (Window)XamlReader.Load(stream);
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Controls.xaml"))
                 Window.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
-            Appearance = new Appearance(Window, choice, catalog);
+            Layout = new DashboardLayout(Window);
+            Appearance = new Appearance(Window, Layout, choice, catalog);
             if (sleep != null) Sleep = new SleepEditor(Window, sleep);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
             Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
@@ -165,7 +168,7 @@ namespace Pacer
         void SetForecast(string lead, string result)
         {
             var label = Get<TextBlock>("Forecast");
-            label.Visibility = lead.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            label.Visibility = Layout.IsCompact || lead.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             Get<Run>("ForecastLead").Text = lead;
             Get<Run>("ForecastResult").Text = result;
             System.Windows.Automation.AutomationProperties.SetName(label, lead + result);
@@ -226,6 +229,9 @@ namespace Pacer
             ShowPoints(pace == null ? "—" : pace.Signed, pace != null);
             Get<Path>("Meter").Data = Ring(pace == null ? 0 : (double)pace.Points / 100);
             Text("Next", p == null ? "—" : Duration(p.Reset - now));
+            Text("CompactSummary", pace == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :
+                pace.NoAwakeTimeLeft ? Points(p.Remaining) + "% left" :
+                "Pace target " + Points(pace.Target) + "% \u00b7 " + Points(p.Remaining) + "% left");
             if (pace == null)
             {
                 Text("Advice", checking ? "Checking…" : "Unavailable");
@@ -268,6 +274,8 @@ namespace Pacer
                 Points(p.Allowance - p.Left) +
                 " of " + Points(p.Allowance) + " points used");
             Text("Next", p == null ? "—" : When(p.NextDay));
+            Text("CompactSummary", p == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :
+                stop ? "Next allowance " + When(p.NextDay) : Points(p.Remaining) + "% left this week");
             if (p == null || stale) return checking ? "Daily Allowance · Checking…" : "Daily Allowance · No current reading";
             if (stop) return "Daily Allowance 0 pts · Stop for today";
             return "Daily Allowance " + TrayLabel + " pts left · " + Points(p.Remaining) + "% weekly";

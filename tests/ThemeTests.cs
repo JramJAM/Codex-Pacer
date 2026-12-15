@@ -71,6 +71,7 @@ namespace Pacer
                     Check(Token(window, "Surface") == theme.Roles["appBackground"] &&
                         Token(picker.Window, "Card") == theme.Roles["surface"], "live resources");
                     CheckBadge(window, theme.Name);
+                    CompactTests.CheckTheme(window);
                     TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
                     PaceDashboardTests.CheckModeColors(window);
                     ((RadioButton)window.FindName("WeeklyMode")).IsChecked = true;

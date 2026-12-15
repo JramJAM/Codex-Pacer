@@ -21,11 +21,11 @@ namespace Pacer
         internal ThemePicker Picker { get; private set; }
         internal Theme Active { get { return catalog.Find(choice.ThemeId); } }
 
-        public Appearance(Window window, AppearanceChoice choice, ThemeCatalog catalog = null)
+        public Appearance(Window window, DashboardLayout layout, AppearanceChoice choice, ThemeCatalog catalog = null)
         {
             this.catalog = catalog ?? ThemeCatalog.Load();
             this.window = window;
-            layout = new DashboardLayout(window);
+            this.layout = layout;
             this.choice = choice;
             toggle = (Button)window.FindName("SwitchAppearance");
             toggle.Click += delegate { Apply(true); };

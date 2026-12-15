@@ -99,6 +99,17 @@ namespace Pacer
                 hint.Contains("Pause") && text("Left").StartsWith("\u2212"), "negative warning");
             await Task.Delay(120);
             capture(screen, "behind");
+            view.Layout.SetCompact(true);
+            view.Draw(behind, now, false, null, null);
+            Check(text("CompactSummary").Contains("50%") && text("Goal").Contains("8h 24m"),
+                "compact target and pause");
+            view.Draw(behind, now.AddMinutes(4), false, "Offline", null);
+            Check(text("CompactSummary") == "" && !text("Goal").Contains("8h") &&
+                text("Notice").Contains("fresh"), "compact stale reading");
+            view.Draw(sample(0), now, false, null, null);
+            Check(text("CompactSummary").StartsWith("Reset ") && text("Goal").Contains("Wait for reset"),
+                "compact exhausted");
+            view.Layout.SetCompact(false);
             var exampleReset = new DateTimeOffset(2026, 12, 19, 4, 0, 0, TimeSpan.FromHours(-5));
             var exampleNow = exampleReset.AddTicks(-168 * TimeSpan.TicksPerHour * 653 / 1000);
             var example = new Plan(new Reading(63, exampleReset), exampleNow, TimeZoneInfo.Utc, 66);

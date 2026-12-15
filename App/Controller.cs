@@ -66,6 +66,13 @@ namespace Pacer
                 e.Handled = true;
             };
             view.Hide.Click += delegate { Hide(); };
+            view.CompactMode.Click += delegate {
+                bool compact = !view.Layout.IsCompact;
+                view.Layout.SetCompact(compact);
+                placement.SetCompact(compact, view.Layout.TextScale);
+                Draw();
+                view.CompactMode.Focus();
+            };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
             menu.Opening += delegate { if (!Window.IsLoaded) Appearance.Apply(); };
