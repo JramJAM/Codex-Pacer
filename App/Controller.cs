@@ -66,6 +66,9 @@ namespace Pacer
                 e.Handled = true;
             };
             view.Hide.Click += delegate { Hide(); };
+            view.SwitchPacing.Click += delegate {
+                if (view.Layout.IsCompact) ChangeMode(!mode.Weekly);
+            };
             view.CompactMode.Click += delegate {
                 bool compact = !view.Layout.IsCompact;
                 view.Layout.SetCompact(compact);

@@ -178,6 +178,8 @@
                   <TextBlock Name="Advice" AutomationProperties.LiveSetting="Polite" FontSize="21" FontWeight="SemiBold"/>
                   <TextBlock Name="Goal" Margin="0,2,0,13" Foreground="{DynamicResource Secondary}"/>
                   <TextBlock Name="CompactSummary" FontWeight="SemiBold" Visibility="Collapsed"/>
+                  <TextBlock Name="ModeAction" Visibility="{Binding Visibility, ElementName=CompactSummary}"
+                             Margin="0,6,0,0" FontSize="13" TextDecorations="Underline"/>
                   <TextBlock Name="Spent" FontWeight="SemiBold"/>
                 </StackPanel>
               </DockPanel>
@@ -202,6 +204,35 @@
               </TextBlock>
             </StackPanel>
           </Border>
+          <!-- A single hit target covers the card, leaving its text accessible to screen readers. -->
+          <Button Name="SwitchPacing" TabIndex="0" Cursor="Hand"
+                  Visibility="{Binding Visibility, ElementName=CompactSummary}"
+                  AutomationProperties.Name="{Binding Text, ElementName=ModeAction}"
+                  ToolTip="{Binding Text, ElementName=ModeAction}">
+            <Button.Template>
+              <ControlTemplate TargetType="Button">
+                <Grid Background="Transparent">
+                  <Border Name="Ring" CornerRadius="10" BorderBrush="{DynamicResource Focus}"/>
+                </Grid>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Ring" Property="BorderThickness" Value="2"/>
+                  </Trigger>
+                  <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter TargetName="Ring" Property="BorderThickness" Value="2"/>
+                    <Setter TargetName="Ring" Property="Margin" Value="3"/>
+                  </Trigger>
+                  <Trigger Property="IsPressed" Value="True">
+                    <Setter TargetName="Ring" Property="BorderThickness" Value="4"/>
+                  </Trigger>
+                  <Trigger Property="IsEnabled" Value="False">
+                    <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Disabled}"/>
+                    <Setter TargetName="Ring" Property="BorderThickness" Value="1"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Button.Template>
+          </Button>
           <StackPanel Name="Details" Grid.Row="1" Margin="0,12,0,0">
             <StackPanel Name="FullSettings">
               <Border Name="Times" Style="{StaticResource Panel}" Padding="17,14">

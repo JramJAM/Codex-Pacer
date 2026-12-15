@@ -3,7 +3,9 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Pacer
@@ -20,12 +22,52 @@ namespace Pacer
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
+        static bool HitsCard(Window window, FrameworkElement target, Point point)
+        {
+            var hit = window.InputHitTest(target.TranslatePoint(point, window)) as DependencyObject;
+            var card = (Button)window.FindName("SwitchPacing");
+            return hit != null && (hit == card || card.IsAncestorOf(hit));
+        }
+
+        static async Task CheckCard(Window window, string directory, RadioButton startingMode)
+        {
+            var card = (Button)window.FindName("SwitchPacing");
+            var weekly = (RadioButton)window.FindName("WeeklyMode");
+            var peer = new ButtonAutomationPeer(card);
+            var invoke = (IInvokeProvider)peer.GetPattern(PatternInterface.Invoke);
+            var size = window.RenderSize;
+            Check(card.IsVisible && card.Focus() && card.IsKeyboardFocused, "card keyboard focus");
+            Check(HitsCard(window, (Border)window.FindName("Overview"), new Point(4, 4)), "card padding");
+            foreach (var id in new[] { "Dial", "CompactSummary" })
+            {
+                var target = (FrameworkElement)window.FindName(id);
+                var center = new Point(target.ActualWidth / 2, target.ActualHeight / 2);
+                Check(HitsCard(window, target, center), "hit test " + id);
+                bool next = weekly.IsChecked != true;
+                Check(peer.GetName() == (next ? "Switch to Weekly Pace" : "Switch to Daily Allowance"),
+                    "accessible action");
+                invoke.Invoke();
+                await Task.Delay(100);
+                Check(weekly.IsChecked == next && new ModeChoice(directory).Weekly == next &&
+                    card.IsVisible && window.RenderSize == size, "switch and persist " + id);
+            }
+            foreach (var keyEvent in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
+                card.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(card),
+                    Environment.TickCount, Key.Space) { RoutedEvent = keyEvent });
+            Check(startingMode.IsChecked == false, "Space activates card");
+            Click(card);
+            Check(startingMode.IsChecked == true, "return to starting mode");
+        }
+
         internal static void CheckTheme(Window window)
         {
             var toggle = (Button)window.FindName("CompactMode");
             Click(toggle);
             window.UpdateLayout();
             var summary = (TextBlock)window.FindName("CompactSummary");
+            var card = (Button)window.FindName("SwitchPacing");
+            Check(card.IsVisible && card.IsEnabled && HitsCard(window, (Grid)window.FindName("Dial"),
+                new Point(66, 66)), "themed card");
             Check(summary.IsVisible && ((SolidColorBrush)summary.Foreground).Color ==
                 ((SolidColorBrush)window.FindResource("Ink")).Color && toggle.IsEnabled, "theme");
             Click(toggle);
@@ -56,11 +98,12 @@ namespace Pacer
                     !((TextBlock)w.FindName("Forecast")).IsVisible &&
                     new ButtonAutomationPeer(toggle).GetName().Contains("full dashboard"), "focused view");
                 Check(summary.Text.Contains(mode == daily ? "Next allowance" : "Pace target"), "metrics");
+                await CheckCard(w, directory, mode);
                 Click(refresh);
                 await ready(w);
                 await Task.Delay(130);
                 Check(scroll.ScrollableHeight < 1 && scroll.ScrollableWidth < 1 &&
-                    toggle.IsVisible && refresh.IsVisible && refresh.IsEnabled, "refresh fits");
+                    mode.IsChecked == true && toggle.IsVisible && refresh.IsVisible && refresh.IsEnabled, "refresh fits");
                 capture(w, "focused-" + mode.Name);
                 ((Button)w.FindName("Hide")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 bool max;
@@ -72,7 +115,8 @@ namespace Pacer
                 Click(toggle);
                 await Task.Delay(160);
                 Check(Math.Abs(w.ActualWidth - 490) < 1 && Math.Abs(w.ActualHeight - 710) < 1 &&
-                    daily.IsVisible && mode.IsChecked == true && !summary.IsVisible, "restore full view");
+                    daily.IsVisible && mode.IsChecked == true && !summary.IsVisible &&
+                    !((Button)w.FindName("SwitchPacing")).IsVisible, "restore full view");
             }
             w.WindowState = WindowState.Maximized;
             await Task.Delay(300);

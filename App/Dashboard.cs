@@ -16,6 +16,7 @@ namespace Pacer
         public readonly Window Window;
         internal string TrayLabel { get; private set; }
         internal readonly SleepEditor Sleep;
+        public Button SwitchPacing { get { return Get<Button>("SwitchPacing"); } }
         public Button CompactMode { get { return Get<Button>("CompactMode"); } }
         public Button Refresh { get { return Get<Button>("Refresh"); } }
         public CheckBox Startup { get { return Get<CheckBox>("Startup"); } }
@@ -32,6 +33,7 @@ namespace Pacer
             Get<StackPanel>("SleepPanel").Visibility = weekly && Sleep != null ? Visibility.Visible : Visibility.Collapsed;
             (weekly ? WeeklyMode : DailyMode).IsChecked = true;
             Text("Heading", weekly ? "This week" : "Today’s allowance");
+            Text("ModeAction", weekly ? "Switch to Daily Allowance" : "Switch to Weekly Pace");
             Text("NextLabel", weekly ? "Time to reset" : "Next allowance");
             Get<Border>("Marker").ToolTip = weekly ? "Balance for a pace of zero" : "Daily stop point";
         }
