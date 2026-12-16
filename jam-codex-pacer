@@ -2,7 +2,13 @@
 set -eu
 umask 077
 root=$(dirname "$(readlink -f "$0")")
-if [ ! -f "$root/App/Linux/Pacer.Engine.dll" ] && [ ! -f "$root/bin/linux/Pacer.Engine.dll" ]; then
+modules="$root/App/Linux"
+engine="$modules/Pacer.Engine.dll"
+if [ -f "$root/tools/build-linux.sh" ]; then
+    modules="$root/src/Linux"
+    engine="$root/dist/linux/JAM Codex Pacer/App/Linux/Pacer.Engine.dll"
+fi
+if [ ! -f "$engine" ]; then
     echo "Missing Pacer engine. Extract the complete download or build from source with sh tools/build-linux.sh." >&2
     exit 1
 fi
@@ -10,4 +16,4 @@ if ! command -v mono >/dev/null || ! python3 -B -c 'import cairo, gi; gi.require
     echo "Install Mono, GTK 3 and Python GTK/Cairo bindings as described in the README." >&2
     exit 1
 fi
-exec python3 -B "$root/App/Linux/pacer.py" "$@"
+exec python3 -B "$modules/pacer.py" "$@"

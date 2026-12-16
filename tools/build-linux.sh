@@ -3,17 +3,30 @@ set -eu
 cd "$(dirname "$0")/.."
 umask 077
 action=${1:-build}
-out=bin/linux
-mkdir -p "$out"
-tmp=$(mktemp -d "$out/build.XXXXXXXX")
+out="dist/linux/JAM Codex Pacer"
+runtime="$out/App/Linux"
+mkdir -p build
+tmp=$(mktemp -d "build/linux.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 set -- -warnaserror -define:LINUX -r:System.Web.Extensions -r:System.Drawing \
-    -resource:App/modern-color-schemes.json,modern-color-schemes.json \
-    App/AppearanceChoice.cs App/AwakeWindow.cs App/Budget.cs App/CodexReader.cs \
-    App/ModeChoice.cs App/PacingDisplay.cs App/Reading.cs App/RefreshPolicy.cs \
-    App/SleepChoice.cs App/ThemeCatalog.cs App/WeeklyPace.cs
-mcs "$@" -out:"$tmp/Pacer.Engine.dll" App/Linux/Engine.cs
-mv "$tmp/Pacer.Engine.dll" "$out/Pacer.Engine.dll"
+    -resource:src/modern-color-schemes.json,modern-color-schemes.json \
+    src/AppearanceChoice.cs src/AwakeWindow.cs src/Budget.cs src/CodexReader.cs \
+    src/ModeChoice.cs src/PacingDisplay.cs src/Reading.cs src/RefreshPolicy.cs \
+    src/SleepChoice.cs src/ThemeCatalog.cs src/WeeklyPace.cs
+mcs "$@" -out:"$tmp/Pacer.Engine.dll" src/Linux/Engine.cs
+mkdir -p "$runtime" "$out/App/docs/screenshots"
+for module in integration pacer placement style views; do
+    cp "src/Linux/$module.py" "$runtime/"
+done
+cp README.md "$out/App/"
+images=$(grep -oE 'docs/screenshots/[A-Za-z0-9_-]+\.png' README.md)
+for image in $images; do
+    cp "$image" "$out/App/docs/screenshots/"
+done
+cp jam-codex-pacer "$out/"
+chmod 755 "$out/jam-codex-pacer"
+mv "$tmp/Pacer.Engine.dll" "$runtime/Pacer.Engine.dll"
+printf '%s\n' "$out/jam-codex-pacer"
 if [ "$action" = test ]; then
     mcs "$@" -out:"$tmp/Checks.exe" tests/linux/Checks.cs tests/BudgetTests.cs \
         tests/WeeklyPaceTests.cs tests/ForecastTests.cs tests/AwakeWindowTests.cs tests/ReaderTests.cs

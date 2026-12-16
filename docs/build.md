@@ -7,16 +7,19 @@ Quit any running copy. In the project folder run the following commands from Pow
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\build.ps1 -Test
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\build.ps1
-& '.\JAM Codex Pacer.exe'
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\Portable.ps1
+& '.\dist\windows\JAM Codex Pacer\JAM Codex Pacer.exe'
 ```
 
-The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable at the project root with its icon and dashboard embedded.
+The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable in `dist/windows/JAM Codex Pacer/` with its icon and dashboard embedded. Keep the accompanying `App/` folder for the illustrated manual. To refresh a legacy root executable as well, add `-RootCopy` to the build command. This replaces that executable. Use the old location if your sign-in entry points there, or disable sign-in startup in the old copy before enabling it in the new one.
+
+The third command verifies embedded resources and manual images without launching a live reader. Pass `-Directory` with the path of a relocated copy to repeat that check. The final command starts the actual application.
 
 The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard, switch between light and dark, reopen the dashboard with a saved preference, and simulate changes to contrast, scaling and connectivity. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
 
 ## Theme resources
 
-The build embeds `App/modern-color-schemes.json` once, along with the WPF views and shared controls. Replace the complete file with a compatible schema 2 collection, then rebuild. No sidecar files or separate theme application are required. The catalog resolves role references against each theme’s five swatches and keeps JSON array order. Keep IDs stable for saved selections.
+The build embeds `src/modern-color-schemes.json` once, along with the WPF views and shared controls. Replace the complete file with a compatible schema 2 collection, then rebuild. No sidecar files or separate theme application are required. The catalog resolves role references against each theme’s five swatches and keeps JSON array order. Keep IDs stable for saved selections.
 
 `ThemeColors` translates the roles into shared brushes. Use the original graphic accent with a contrasting palette outline where needed. The system path uses Windows resources and handles manual light/dark choices separately. The tests compare every custom role and swatch with the embedded collection, exercise the picker and check invalid data, high contrast, persistence and system restoration.
 

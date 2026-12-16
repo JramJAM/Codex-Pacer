@@ -1,4 +1,4 @@
-﻿App/modern-color-schemes.json -text
+﻿src/modern-color-schemes.json -text
 *.sh text eol=lf
 jam-codex-pacer text eol=lf
 *.py text eol=lf

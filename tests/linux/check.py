@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2] / "dist/linux/JAM Codex Pacer"
 LAUNCHER = ROOT / "jam-codex-pacer"
 CLI = """#!/usr/bin/python3
 import json, os, sys, time
@@ -63,8 +63,13 @@ def check_signal_watcher():
 
 
 def run():
+    assert {path.name for path in ROOT.iterdir()} == {"App", LAUNCHER.name}
+    assert os.access(LAUNCHER, os.X_OK)
+    assert (ROOT / "App/Linux/Pacer.Engine.dll").is_file()
+    assert (ROOT / "App/README.md").is_file()
     sys.path.insert(0, str(ROOT / "App/Linux"))
-    from pacer import Pacer, Gdk, GLib, Gtk
+    from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
+    assert ENGINE == ROOT / "App/Linux/Pacer.Engine.dll"
     from placement import Placement, clamp
     from integration import startup_enabled
     from types import SimpleNamespace

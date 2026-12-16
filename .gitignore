@@ -19,3 +19,6 @@ mode.txt
 sleep.txt
 tray-icon.txt
 windows.json
+
+/build/
+/dist/

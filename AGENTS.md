@@ -1,12 +1,12 @@
 ﻿# JAM Codex Pacer
 
-This repository contains the Windows and Linux tray application. Shared C# logic and Windows UI are in `App/`. Linux integration is in `App/Linux/`. See the [Windows](docs/build.md) and [Linux](docs/linux.md) build and test instructions before changing it. Keep usage reads read-only and use fictional balances and isolated settings in tests and screenshots.
+This repository contains the Windows and Linux tray application. Shared C# logic and Windows UI are in `src/`. Linux integration is in `src/Linux/`. See the [Windows](docs/build.md) and [Linux](docs/linux.md) build and test instructions before changing it. Keep usage reads read-only and use fictional balances and isolated settings in tests and screenshots.
 
 ## Appearance
 
 - On Windows, use Pacer’s shared semantic brush resources and control styles for every new screen, menu, dialog and interactive state. Preserve keyboard focus, contrast overrides, text scaling and live System Default updates.
 - On Linux, respect GTK system appearance, contrast, text settings and desktop conventions. Use the shared catalog for custom colors.
-- Keep `App/modern-color-schemes.json` as the only source of custom theme definitions. Embed the complete collection once and use the shared catalog and token mapping. Never split it up, copy palettes into code, generate custom shades or hardcode the selector list. Keep Windows settings separate.
+- Keep `src/modern-color-schemes.json` as the only source of custom theme definitions. Embed the complete collection once and use the shared catalog and token mapping. Never split it up, copy palettes into code, generate custom shades or hardcode the selector list. Keep Windows settings separate.
 - Test new UI with System Default and every bundled scheme, including selection, hover, focus, disabled states and fallback. Verify previews and screenshots with isolated sample data.
 
 ## GitHub synchronization

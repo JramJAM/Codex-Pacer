@@ -19,7 +19,7 @@ From the repository root in Linux, run
 ./jam-codex-pacer
 ```
 
-The compiler writes only the managed engine to `bin/linux/Pacer.Engine.dll`. Keep it with the launcher and `App/Linux` source tree. Rebuild after pulling C# or theme changes. Run without elevated permissions. If a ZIP extraction lost the executable bits, run `chmod +x jam-codex-pacer tools/build-linux.sh` first.
+The build stages a standalone directory at `dist/linux/JAM Codex Pacer/`. The launcher runs the Python modules and managed engine in `App/Linux/`. Keep the whole directory together. The repository launcher loads the Python modules from `src/Linux/` and uses the same built engine. It retains its existing sign-in path. Disable sign-in startup before switching to the portable launcher. Rebuild after changing any source, resources or manual files. Run without elevated permissions. If a ZIP extraction lost the executable bits, run `chmod +x jam-codex-pacer tools/build-linux.sh` first.
 
 For live readings, sign in separately with the Linux Codex CLI. Its executable must be named `codex` and be in an absolute directory on the desktop session's PATH. WSL uses the Linux account environment. Pacer does not import Windows sign-in files. Missing or unavailable usage is reported in the dashboard. F5 requests a fresh check. Successful checks repeat about once per minute, with a two-minute retry after an error.
 
