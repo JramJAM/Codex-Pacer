@@ -75,10 +75,10 @@ namespace Pacer
         internal void Style(Color paper, Color ink, Color accent, bool contrast, double scale, bool switchMode = false)
         {
             bool windowsDark = Luminance(paper) < Luminance(ink);
-            if (switchMode && !contrast)
+            if (switchMode)
             {
                 bool requested = !dark;
-                choice.Set(requested == windowsDark ? (bool?)null : requested);
+                choice.Set(contrast || requested == windowsDark ? (bool?)null : requested);
             }
 
             var system = ThemeColors.Windows(paper, ink, accent, contrast, windowsDark);
@@ -87,11 +87,10 @@ namespace Pacer
             var colors = custom != null ? ThemeColors.Custom(custom) :
                 dark == windowsDark ? system : ThemeColors.Windows(ink, paper, accent, false, dark);
 
-            string action = contrast ? "Windows contrast theme is active" :
+            string action = contrast ? "Use system default" :
                 dark ? "Switch to light mode" : "Switch to dark mode";
-            if (custom != null) action += " using Windows colors";
-            toggle.IsEnabled = !contrast;
-            toggle.Content = dark ? "\uE706" : "\uE708";
+            ((UIElement)window.FindName("SunIcon")).Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
+            ((UIElement)window.FindName("MoonIcon")).Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
             toggle.ToolTip = action;
             AutomationProperties.SetName(toggle, action);
 

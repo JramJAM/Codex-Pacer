@@ -36,3 +36,5 @@ Only update themes on explicit request. From a sibling Modern Color Schemes chec
 ## Color themes
 
 The palette button beside the light/dark switch opens a modal list. Keep System Default first, then the catalog in order with descriptions and five swatches. Click or use arrows, Home or End to save a choice immediately. Done and Escape retain it.
+
+The sun offers light mode and the moon offers dark mode, including from a custom theme. Use System Default when the requested mode matches the desktop. Remember the opposite mode across restarts. In high contrast, the button clears overrides while keeping contrast active.

@@ -51,6 +51,8 @@ class Style:
         self.themes = {item["Id"]: item for item in themes}
         self.current = "system"
         self.contrast = False
+        self.desktop_mode = None
+        self.probe = Gtk.Label()
         self.redraw = redraw
         self.settings = Gtk.Settings.get_default()
         self.provider = Gtk.CssProvider()
@@ -62,10 +64,12 @@ class Style:
         self.current = name
         contrast = "highcontrast" in self.settings.props.gtk_theme_name.lower().replace("-", "")
         self.contrast = contrast
+        # Read the desktop before applying a saved manual mode, including after restart.
+        self.settings.reset_property("gtk-application-prefer-dark-theme")
+        found, background = self.probe.get_style_context().lookup_color("theme_bg_color")
+        self.desktop_mode = "dark" if found and background.green < .5 else "light"
         if not contrast and name in ("dark", "light"):
             self.settings.props.gtk_application_prefer_dark_theme = name == "dark"
-        else:
-            self.settings.reset_property("gtk-application-prefer-dark-theme")
         self.roles = None if contrast else self.themes.get(name, {}).get("Roles")
         self.provider.load_from_data((BASE + (CUSTOM % self.roles if self.roles else "") + WINDOW).encode())
         self.redraw()

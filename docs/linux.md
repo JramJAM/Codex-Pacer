@@ -48,3 +48,5 @@ For desktop verification, also check real pointer drags, panel menus, sign-in st
 ## Color themes
 
 The GTK appearance toolbar and modal picker live in `src/Linux/appearance.py`. The palette button opens System Default and the shared catalog. Clicking or using arrows, Home or End applies and saves immediately. Done and Escape keep the current choice. The sun/moon switch requests a GTK light or dark variant.
+
+The sun offers light mode and the moon offers dark mode, including from a custom theme. Use System Default when the requested mode matches the desktop. Remember the opposite mode across restarts. In high contrast, the button clears overrides while keeping contrast active.

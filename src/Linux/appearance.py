@@ -1,5 +1,6 @@
 """The GTK theme chooser shares the desktop catalog and saved appearance."""
 import math
+import cairo
 from gi.repository import Gdk, Gtk, Pango
 
 
@@ -74,23 +75,54 @@ class Appearance(Gtk.Box):
         self.palette.add(icon)
         self.add(self.palette)
         self.toggle = icon_button("Switch appearance", lambda: app.command("theme", self.next_mode))
+        self.mode_icon = Gtk.DrawingArea(width_request=19, height_request=19)
+        self.mode_icon.connect("draw", self.draw_mode)
+        self.toggle.add(self.mode_icon)
         self.add(self.toggle)
+
+    def draw_mode(self, widget, ctx):
+        ink = widget.get_style_context().get_color(widget.get_state_flags())
+        Gdk.cairo_set_source_rgba(ctx, ink)
+        ctx.translate(widget.get_allocated_width() / 2, widget.get_allocated_height() / 2)
+        ctx.scale(19 / 24, 19 / 24)
+        ctx.translate(-12, -12)
+        ctx.set_line_width(2)
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        if self.target == "light":
+            ctx.arc(12, 12, 4, 0, math.tau)
+            for _ in range(4):
+                ctx.move_to(12, 2)
+                ctx.line_to(12, 4)
+                ctx.move_to(6, 6)
+                ctx.line_to(4.93, 4.93)
+                ctx.translate(12, 12)
+                ctx.rotate(math.pi / 2)
+                ctx.translate(-12, -12)
+        else:
+            # Circular arcs between (21, 12.8) and (11.2, 3) in the 24-unit icon.
+            ctx.arc(12.0392, 11.9608, 9, .09338, -1.66418)
+            ctx.arc_negative(16.8, 7.2, 7, -2.49809, .92730)
+            ctx.close_path()
+        ctx.stroke()
 
     def update(self, name):
         theme = self.app.style.themes.get(name)
         if theme:
             dark = theme["Dark"]
         elif name == "system":
-            found, background = self.get_style_context().lookup_color("theme_bg_color")
-            dark = found and background.green < .5
+            dark = self.app.style.desktop_mode == "dark"
         else:
             dark = name == "dark"
-        self.next_mode = "light" if dark else "dark"
-        action = "Switch to " + self.next_mode + " mode"
-        self.toggle.set_label("☀" if dark else "☾")
+        self.target = "light" if dark else "dark"
+        self.next_mode = "system" if self.target == self.app.style.desktop_mode else self.target
+        action = "Switch to " + self.target + " mode"
+        if self.app.style.contrast:
+            self.next_mode = "system"
+            action = "Use system default"
+        self.mode_icon.queue_draw()
         self.toggle.set_tooltip_text(action)
         self.toggle.get_accessible().set_name(action)
-        self.toggle.set_sensitive(not self.app.style.contrast)
         if self.picker:
             current = None
             for card in self.choices.get_children():

@@ -139,17 +139,32 @@ def run():
         expected = [(theme["id"], theme["name"]) for theme in json.loads(raw)["themes"]]
         assert expected and [(key, item["Name"]) for key, item in app.style.themes.items()] == expected
         toolbar = app.full.theme
+        desktop = app.style.desktop_mode
+        assert desktop in ("light", "dark")
         toolbar.toggle.clicked()
         yield
         while "theme" in app.pending:
             yield
         first = app.style.current
-        assert first in ("dark", "light")
+        assert first in ("dark", "light") and first != desktop
+        # Simulate restoring a manual choice with no previous desktop snapshot.
+        app.style.desktop_mode = None
+        app.style.apply(first)
+        yield
+        assert app.style.desktop_mode == desktop and toolbar.next_mode == "system"
+        action = "Switch to light mode" if first == "dark" else "Switch to dark mode"
+        assert toolbar.toggle.get_accessible().get_name() == toolbar.toggle.get_tooltip_text() == action
+        assert toolbar.mode_icon.get_visible()
         toolbar.toggle.clicked()
         yield
         while "theme" in app.pending:
             yield
-        assert app.style.current == ("light" if first == "dark" else "dark")
+        assert app.style.current == "system"
+        toolbar.toggle.clicked()
+        yield
+        while "theme" in app.pending:
+            yield
+        assert app.style.current == first
         toolbar.palette.clicked()
         yield
         assert toolbar.picker.get_modal() and toolbar.picker.get_visible()
@@ -170,6 +185,9 @@ def run():
             while "theme" in app.pending:
                 yield
             assert app.style.current == name, (name, app.style.current)
+            if name in app.style.themes:
+                target = "light" if app.style.themes[name]["Dark"] else "dark"
+                assert toolbar.next_mode == ("system" if target == desktop else target)
             if name == next(iter(app.style.themes)):
                 yield
                 snapshot("scheme")
@@ -178,6 +196,8 @@ def run():
                 original = settings.props.gtk_theme_name
                 settings.props.gtk_theme_name = "HighContrast"
                 yield
+                assert toolbar.toggle.get_sensitive() and toolbar.toggle.get_tooltip_text() == "Use system default"
+                assert toolbar.next_mode == "system"
                 assert app.style.roles is None and not choices.get_selected_row().preview.get_visible()
                 settings.props.gtk_theme_name = original
                 yield

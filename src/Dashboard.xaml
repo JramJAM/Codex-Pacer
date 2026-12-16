@@ -127,8 +127,18 @@
           </Border>
           <Button Name="SwitchAppearance" DockPanel.Dock="Right" Margin="0,0,9,0"
                   Width="34" Height="34" Padding="0" VerticalAlignment="Center"
-                  FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17"
-                  TabIndex="1" ToolTipService.ShowOnDisabled="True"/>
+                  TabIndex="1" ToolTipService.ShowOnDisabled="True">
+          <Viewbox Width="19" Height="19" IsHitTestVisible="False">
+            <Canvas Width="24" Height="24">
+              <Path Name="SunIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                    Data="M8 12 A4 4 0 1 1 16 12 A4 4 0 1 1 8 12 Z M12 2 V4 M12 20 V22 M2 12 H4 M20 12 H22
+                          M6 6 L4.93 4.93 M18 6 L19.07 4.93 M6 18 L4.93 19.07 M18 18 L19.07 19.07"/>
+              <Path Name="MoonIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round"
+                    Data="M21 12.8 A9 9 0 1 1 11.2 3 A7 7 0 0 0 21 12.8 Z"/>
+            </Canvas>
+          </Viewbox>
+        </Button>
           <Button Name="OpenThemes" DockPanel.Dock="Right" Margin="0,0,6,0" Width="34" Height="34"
                   VerticalAlignment="Center" Padding="0" FontSize="18" TabIndex="0"
                   AutomationProperties.Name="Color themes" ToolTip="Color themes">

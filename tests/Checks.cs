@@ -175,7 +175,7 @@ namespace Pacer
             if (!text("Notice").Contains("Last known")) throw new Exception("Offline warning");
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
             var button = (Button)window.FindName("SwitchAppearance");
-            if (button.IsEnabled || ((SolidColorBrush)window.Resources["Ink"]).Color != Colors.White)
+            if (!button.IsEnabled || (string)button.ToolTip != "Use system default" || ((SolidColorBrush)window.Resources["Ink"]).Color != Colors.White)
                 throw new Exception("High contrast must take precedence.");
             await Task.Delay(150);
             Capture(window, "offline");
@@ -214,7 +214,9 @@ namespace Pacer
                 {
                     bool dark = isDark();
                     string action = dark ? "Switch to light mode" : "Switch to dark mode";
-                    if (AutomationProperties.GetName(button) != action || (string)button.ToolTip != action)
+                    if (((UIElement)window.FindName("SunIcon")).IsVisible != dark ||
+                        ((UIElement)window.FindName("MoonIcon")).IsVisible == dark ||
+                        AutomationProperties.GetName(button) != action || (string)button.ToolTip != action)
                         throw new Exception("Appearance action label");
                     var bounds = button.TransformToAncestor(window).TransformBounds(new Rect(button.RenderSize));
                     var label = badge.TransformToAncestor(window).TransformBounds(new Rect(badge.RenderSize));
@@ -232,7 +234,7 @@ namespace Pacer
                         var reopened = new Dashboard(saved);
                         reopened.Window.Show();
                         var restored = (Button)reopened.Window.FindName("SwitchAppearance");
-                        if (!Equals(restored.Content, button.Content)) throw new Exception("Restart appearance");
+                        if (!Equals(restored.ToolTip, button.ToolTip)) throw new Exception("Restart appearance");
                         reopened.Window.Close();
                     }
                 }
@@ -246,10 +248,12 @@ namespace Pacer
             if (((SolidColorBrush)window.Resources["Accent"]).Color == accent) throw new Exception("Live accent");
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.RoyalBlue, false, 1, true);
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
-            if (!isDark() || button.IsEnabled) throw new Exception("Override must yield to high contrast");
+            if (!isDark() || !button.IsEnabled) throw new Exception("Override must yield to high contrast");
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1);
             if (isDark() || !button.IsEnabled) throw new Exception("Restore override after contrast");
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1, true);
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1, true);
+            if (new AppearanceChoice(directory).Dark.HasValue) throw new Exception("Contrast reset");
             Console.WriteLine("Appearance switching and restore checks passed.");
         }
 
