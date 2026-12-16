@@ -3,17 +3,17 @@ set -eu
 umask 077
 root=$(dirname "$(readlink -f "$0")")
 modules="$root/App/Linux"
-engine="$modules/Pacer.Engine.dll"
-if [ -f "$root/tools/build-linux.sh" ]; then
-    modules="$root/src/Linux"
-    engine="$root/dist/linux/JAM Codex Pacer/App/Linux/Pacer.Engine.dll"
+if [ ! -d "$modules" ] && [ -f "$root/tools/build-linux.sh" ]; then
+    modules="$root/dist/linux/JAM Codex Pacer/App/Linux"
 fi
-if [ ! -f "$engine" ]; then
-    echo "Missing Pacer engine. Extract the complete download or build from source with sh tools/build-linux.sh." >&2
+if [ ! -f "$modules/Pacer.Engine.dll" ] || [ ! -f "$modules/pacer.py" ]; then
+    echo "Incomplete Pacer build. Extract the complete download or run sh tools/build-linux.sh." >&2
     exit 1
 fi
 if ! command -v mono >/dev/null || ! python3 -B -c 'import cairo, gi; gi.require_version("Gtk", "3.0"); gi.require_foreign("cairo")' 2>/dev/null; then
     echo "Install Mono, GTK 3 and Python GTK/Cairo bindings as described in the README." >&2
     exit 1
 fi
+# Preserve the launcher path used by existing desktop startup entries.
+export PACER_LAUNCHER="$root/jam-codex-pacer"
 exec python3 -B "$modules/pacer.py" "$@"

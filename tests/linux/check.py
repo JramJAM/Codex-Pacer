@@ -1,6 +1,7 @@
 """Run on an isolated D-Bus session with a fictional CLI and no user profile."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -28,7 +29,7 @@ for line in sys.stdin:
 
 
 def isolate():
-    with tempfile.TemporaryDirectory(prefix="Pacer Linux Ω ") as folder:
+    with tempfile.TemporaryDirectory(prefix="Pacer Linux Î© ") as folder:
         home = Path(folder)
         cli = home / "codex"
         cli.write_text(CLI)
@@ -66,7 +67,10 @@ def run():
     assert {path.name for path in ROOT.iterdir()} == {"App", LAUNCHER.name}
     assert os.access(LAUNCHER, os.X_OK)
     assert (ROOT / "App/Linux/Pacer.Engine.dll").is_file()
-    assert (ROOT / "App/README.md").is_file()
+    manual = ROOT / "App/README.md"
+    assert manual.is_file()
+    images = re.findall(r"docs/screenshots/[A-Za-z0-9_-]+\.png", manual.read_text())
+    assert images and all((manual.parent / name).is_file() for name in images)
     sys.path.insert(0, str(ROOT / "App/Linux"))
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
     assert ENGINE == ROOT / "App/Linux/Pacer.Engine.dll"
@@ -221,6 +225,10 @@ def run():
             time.sleep(.1)
         assert proc.poll() is None and (state / "budget.txt").stat().st_mtime_ns > before
         subprocess.run([str(LAUNCHER)], check=True, timeout=5)
+        # Older checkout sign-in entries still target the repository launcher.
+        checkout = Path(__file__).resolve().parents[2] / LAUNCHER.name
+        if checkout.is_file():
+            subprocess.run([str(checkout), "--tray"], check=True, timeout=5)
     finally:
         proc.terminate()
         assert proc.wait(timeout=6) == 0

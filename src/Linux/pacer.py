@@ -17,11 +17,7 @@ from placement import Placement, directory
 from style import Style
 from views import Dashboard, Widget
 
-# Keep the checkout launcher at its original path for existing sign-in entries.
-MODULES = Path(__file__).resolve().parent
-ENGINE = MODULES / "Pacer.Engine.dll"
-if MODULES.parent.name == "src":
-    ENGINE = MODULES.parents[1] / "dist/linux/JAM Codex Pacer/App/Linux/Pacer.Engine.dll"
+ENGINE = Path(__file__).resolve().with_name("Pacer.Engine.dll")
 
 
 def signal_watcher():

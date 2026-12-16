@@ -16,10 +16,10 @@ From the repository root in Linux, run
 
 ```sh
 ./tools/build-linux.sh
-./jam-codex-pacer
+"./dist/linux/JAM Codex Pacer/jam-codex-pacer"
 ```
 
-The build stages a standalone directory at `dist/linux/JAM Codex Pacer/`. The launcher runs the Python modules and managed engine in `App/Linux/`. Keep the whole directory together. The repository launcher loads the Python modules from `src/Linux/` and uses the same built engine. It retains its existing sign-in path. Disable sign-in startup before switching to the portable launcher. Rebuild after changing any source, resources or manual files. Run without elevated permissions. If a ZIP extraction lost the executable bits, run `chmod +x jam-codex-pacer tools/build-linux.sh` first.
+The build stages a standalone directory at `dist/linux/JAM Codex Pacer/`. The launcher runs the Python modules and managed engine in `App/Linux/`. Keep the whole directory together. The repository launcher `./jam-codex-pacer` runs the same built files and retains its existing sign-in path. To switch, disable **Start at sign-in** in the old copy, quit, start the portable launcher and enable the option again. Rebuild after changing any source, resources or manual files. Run without elevated permissions. If a ZIP extraction lost the executable bits, run `chmod +x jam-codex-pacer tools/build-linux.sh` first.
 
 For live readings, sign in separately with the Linux Codex CLI. Its executable must be named `codex` and be in an absolute directory on the desktop session's PATH. WSL uses the Linux account environment. Pacer does not import Windows sign-in files. Missing or unavailable usage is reported in the dashboard. F5 requests a fresh check. Successful checks repeat about once per minute, with a two-minute retry after an error.
 
@@ -27,7 +27,7 @@ For live readings, sign in separately with the Linux Codex CLI. Its executable m
 
 - Choose Daily Allowance or Weekly Pace. In Weekly Pace, set sleep hours and local bedtime, enable Sleep Modifier and use Apply after changes.
 - Compact Mode opens a borderless card. Click the card or press Space or Enter to switch modes. Drag to move it. Escape restores the dashboard. Ctrl+Q quits.
-- The last view, dashboard size and maximized state are saved. X11 also saves separate dashboard and widget positions and fits them to an available work area. Native Wayland gives placement to the compositor. It may choose a different position on every launch. To use X11 placement on a desktop with XWayland, run `GDK_BACKEND=x11 ./jam-codex-pacer`.
+- The last view, dashboard size and maximized state are saved. X11 also saves separate dashboard and widget positions and fits them to an available work area. Native Wayland gives placement to the compositor. It may choose a different position on every launch. To use X11 placement on a desktop with XWayland, run `GDK_BACKEND=x11 "./dist/linux/JAM Codex Pacer/jam-codex-pacer"`.
 - With a StatusNotifier host or an X11 notification area, closing the window hides it. Use the panel icon or launch again to reopen. Without a host, closing minimizes the window and `--tray` shows it after a short wait. Panel menus and notification delivery depend on the desktop.
 - System Default follows GTK. Light and Dark are GTK preferences, so the theme must support the requested variant. High Contrast takes precedence over bundled schemes.
 - Preferences live under `$XDG_CONFIG_HOME/jam-codex-pacer` (default `~/.config/jam-codex-pacer`). Budget and placement use `$XDG_STATE_HOME/jam-codex-pacer` (default `~/.local/state/jam-codex-pacer`). Start at sign-in creates an XDG autostart entry pointing to the current launcher. Disable it before moving the checkout.

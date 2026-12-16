@@ -11,7 +11,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 TITLE = "JAM Codex Pacer"
-LAUNCHER = Path(__file__).resolve().parents[2] / "jam-codex-pacer"
+LAUNCHER = Path(os.environ.pop("PACER_LAUNCHER", Path(__file__).resolve().parents[2] / "jam-codex-pacer"))
 WATCHER = "org.kde.StatusNotifierWatcher"
 ITEM = "org.kde.StatusNotifierItem"
 PATH = "/StatusNotifierItem"
