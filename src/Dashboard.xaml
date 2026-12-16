@@ -99,7 +99,7 @@
           </Border>
           <Button Name="SwitchAppearance" DockPanel.Dock="Right" Margin="0,0,9,0"
                   Width="34" Height="34" Padding="0" VerticalAlignment="Center"
-                  TabIndex="1" ToolTipService.ShowOnDisabled="True">
+                  TabIndex="2" ToolTipService.ShowOnDisabled="True">
           <Viewbox Width="19" Height="19" IsHitTestVisible="False">
             <Canvas Width="24" Height="24">
               <Path Name="SunIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2"
@@ -112,7 +112,7 @@
           </Viewbox>
         </Button>
           <Button Name="OpenThemes" DockPanel.Dock="Right" Margin="0,0,6,0" Width="34" Height="34"
-                  VerticalAlignment="Center" Padding="0" FontSize="18" TabIndex="0"
+                  VerticalAlignment="Center" Padding="0" FontSize="18" TabIndex="1"
                   AutomationProperties.Name="Color themes" ToolTip="Color themes">
           <Viewbox Width="19" Height="19">
             <Canvas Width="24" Height="24" IsHitTestVisible="False">
@@ -132,12 +132,18 @@
             </Canvas>
           </Viewbox>
           </Button>
+          <Button Name="AllowanceTime" DockPanel.Dock="Right" Margin="0,0,6,0" Width="34" Height="34"
+                  VerticalAlignment="Center" Padding="0" TabIndex="0"
+                  AutomationProperties.Name="Set daily allowance time" ToolTip="Set daily allowance time">
+            <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Text="&#xE713;"
+                       IsHitTestVisible="False" TextWrapping="NoWrap"/>
+          </Button>
           <TextBlock Name="Heading" Text="Today’s allowance" Foreground="{DynamicResource HeaderText}" FontWeight="SemiBold" FontSize="23"/>
         </DockPanel>
       </Border>
       <StackPanel Name="MainContent" Margin="22,8,22,18">
         <UniformGrid Name="Modes" Rows="1" Margin="0,0,0,12" KeyboardNavigation.TabNavigation="Once"
-                     KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabIndex="2">
+                     KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabIndex="3">
           <RadioButton Name="DailyMode" Style="{StaticResource PacingMode}" GroupName="Mode"
                        Margin="0,0,3,0" Content="Daily Allowance" ToolTip="Keep an equal share for each day"/>
           <RadioButton Name="WeeklyMode" Style="{StaticResource PacingMode}" GroupName="Mode"
@@ -260,20 +266,20 @@
               </StackPanel>
             </Border>
             <CheckBox Name="Startup" Template="{StaticResource SettingBox}" Margin="2,17,0,0"
-                      Foreground="{DynamicResource Ink}" TabIndex="3"
+                      Foreground="{DynamicResource Ink}" TabIndex="4"
                       Content="Start with _Windows"
                       ToolTip="Check usage in the background when you sign in to Windows."/>
             <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
                        AutomationProperties.LiveSetting="Polite" FontSize="13"/>
             <DockPanel Name="Footer" Margin="0,17,0,0">
               <StackPanel Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                <Button Name="CompactMode" Content="_Compact" Margin="0,0,8,0" TabIndex="4"
+                <Button Name="CompactMode" Content="_Compact" Margin="0,0,8,0" TabIndex="5"
                         ToolTip="Compact mode" AutomationProperties.Name="Compact mode"/>
                 <Button Name="Refresh" Content="_Refresh" Margin="0,0,8,0"
-                        ToolTip="Check Codex usage (F5)" TabIndex="5"/>
+                        ToolTip="Check Codex usage (F5)" TabIndex="6"/>
                 <Button Name="Hide" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
                         Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                        BorderBrush="{DynamicResource ControlBorder}" TabIndex="6"/>
+                        BorderBrush="{DynamicResource ControlBorder}" TabIndex="7"/>
               </StackPanel>
               <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
             </DockPanel>

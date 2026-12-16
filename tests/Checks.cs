@@ -153,6 +153,7 @@ namespace Pacer
             await CheckAppearance(pacer, directory);
             await PaceDashboardTests.Run(pacer, directory, Capture);
             await ThemeTests.Run(pacer, directory, Capture, Menu(pacer));
+            await AllowanceDialogTests.Run(pacer, directory);
             if (!startup.Enabled || text("Weekly") != "63%") throw new Exception("Switch affected app state");
             toggle.IsChecked = false;
             toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));

@@ -16,7 +16,7 @@ namespace Pacer
         public DateTimeOffset Checked { get; private set; }
         internal decimal Opening { get; private set; }
 
-        internal Plan(Reading reading, DateTimeOffset now, TimeZoneInfo zone, decimal opening)
+        internal Plan(Reading reading, DateTimeOffset now, TimeZoneInfo zone, decimal opening, AllowanceTimeChoice choice = null)
         {
             if (reading == null || !ValidBalance(reading.Remaining) || !ValidBalance(opening) ||
                 reading.Reset <= now || reading.Reset - now > TimeSpan.FromMinutes(10085))
@@ -26,24 +26,32 @@ namespace Pacer
             Reset = TimeZoneInfo.ConvertTime(reading.Reset, zone);
             Checked = TimeZoneInfo.ConvertTime(now, zone);
 
+            // Editing the clock must not turn an earlier cutoff into a new
+            // grant, even on restart before the next successful reading.
+            bool edited = choice != null && choice.Changed > now && choice.Changed < Reset;
+            var at = edited ? choice.Changed : now;
+
             // Walk back by local calendar days. A short or long DST day is still one share.
             NextDay = Reset;
             Days = 1;
             while (Days < 7)
             {
                 DateTime wallTime = Reset.DateTime.AddDays(-Days);
-                // A skipped time rolls forward. For a repeated hour use the later occurrence.
-                while (zone.IsInvalidTime(wallTime))
-                    wallTime = wallTime.AddMinutes(1);
-                DateTimeOffset boundary = TimeZoneInfo.ConvertTime(
-                    new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(wallTime, zone)), zone);
-                if (boundary <= now) break;
+                var boundary = AllowanceClock.Local(wallTime, zone);
+                if (boundary <= at) break;
                 NextDay = boundary;
                 Days++;
             }
 
             Opening = opening;
-            Allowance = Opening / Days;
+            if (choice != null && choice.Minutes.HasValue)
+            {
+                DateTimeOffset next;
+                Allowance = AllowanceClock.Allowance(Opening, at, Reset, zone, choice.Minutes.Value, out next);
+                NextDay = next;
+            }
+            else Allowance = Opening / Days;
+            if (edited && choice.AwaitReading) NextDay = at;
             Target = Opening - Allowance;
         }
 
@@ -57,14 +65,18 @@ namespace Pacer
     {
         private readonly string file;
         private readonly TimeZoneInfo zone;
+        readonly AllowanceTimeChoice time;
+        internal int? AllowanceTime { get { return time.Minutes; } }
+        internal string TimeWarning { get { return time.Warning; } }
         private bool damaged;
         private bool unreadable;
         public Plan Last { get; private set; }
         public string Warning { get; private set; }
 
-        public Budget(string directory, TimeZoneInfo zone = null)
+        public Budget(string directory, TimeZoneInfo zone = null, string config = null)
         {
             this.zone = zone;
+            time = new AllowanceTimeChoice(config ?? directory);
             file = Path.Combine(directory, "budget.txt");
             try
             {
@@ -75,7 +87,7 @@ namespace Pacer
                 var reading = new Reading(decimal.Parse(data[1], NumberStyles.AllowDecimalPoint, culture),
                     DateTimeOffset.ParseExact(data[2], "o", culture));
                 Last = new Plan(reading, DateTimeOffset.ParseExact(data[3], "o", culture),
-                    zone ?? TimeZoneInfo.Local, decimal.Parse(data[4], NumberStyles.AllowDecimalPoint, culture));
+                    zone ?? TimeZoneInfo.Local, decimal.Parse(data[4], NumberStyles.AllowDecimalPoint, culture), time);
             }
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }
@@ -95,13 +107,23 @@ namespace Pacer
             }
         }
 
+        internal bool SetAllowanceTime(int? minutes, DateTimeOffset now)
+        {
+            if (time.Minutes == minutes && time.Warning == null) return true;
+            if (!time.Save(minutes, now, Last != null && now >= Last.NextDay)) return false;
+            if (Last != null)
+                Last = new Plan(new Reading(Last.Remaining, Last.Reset), Last.Checked,
+                    zone ?? TimeZoneInfo.Local, Last.Opening, time);
+            return true;
+        }
+
         public Plan Update(Reading reading, DateTimeOffset now)
         {
             if (reading == null) throw new ArgumentNullException("reading");
             // Only a successful first reading after rollover establishes a new baseline.
             bool sameDay = Last != null && reading.Reset == Last.Reset && now < Last.NextDay;
             Last = new Plan(reading, now, zone ?? TimeZoneInfo.Local,
-                sameDay ? Last.Opening : reading.Remaining);
+                sameDay ? Last.Opening : reading.Remaining, time);
             if (!unreadable)
             {
                 try

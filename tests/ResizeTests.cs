@@ -28,7 +28,8 @@ namespace Pacer
         static void CheckMinimum(Window window, ScrollViewer scroll, Button hide)
         {
             Check(window.MinWidth == 340 && Math.Abs(window.ActualWidth - 340) < 1, "unchanged width");
-            Check(Math.Abs(window.ActualHeight - window.MinHeight) < 1, "minimum enforced");
+            Check(Math.Abs(window.ActualHeight - window.MinHeight) < 1, "minimum enforced " + window.ActualHeight + "/" + window.MinHeight +
+                " " + ((TextBlock)window.FindName("Heading")).Text);
             double available = System.Windows.Forms.Screen.FromHandle(
                 new WindowInteropHelper(window).Handle).WorkingArea.Height / VisualTreeHelper.GetDpi(window).DpiScaleY;
             if (window.MinHeight >= Math.Floor(available)) return;

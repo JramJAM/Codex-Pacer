@@ -77,6 +77,11 @@ namespace Pacer
                 else return;
                 e.Handled = true;
             };
+            view.AllowanceTime.Click += delegate {
+                AllowanceDialog.Show(Window, Appearance, budget.AllowanceTime,
+                    budget.Last == null ? (DateTimeOffset?)null : budget.Last.Reset, SaveAllowanceTime);
+                view.AllowanceTime.Focus();
+            };
             view.Hide.Click += delegate { Hide(); };
             view.SwitchPacing.Click += delegate {
                 if (view.Layout.IsCompact) ChangeMode(!mode.Weekly);
@@ -107,7 +112,15 @@ namespace Pacer
             timer.Tick += delegate {
                 if (DateTimeOffset.Now >= due && task == null) Refresh();
                 else if (mode.Weekly || task != null) Draw();
+                ScheduleTick();
             };
+        }
+
+        // Keep the usual display cadence, but wake at a nearer allowance or reset.
+        void ScheduleTick()
+        {
+            double ms = task == null ? Math.Ceiling((due - DateTimeOffset.Now).TotalMilliseconds) : 5000;
+            timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Math.Min(5000, ms)));
         }
 
         void UpdateIcon()
@@ -134,6 +147,19 @@ namespace Pacer
             view.SetMode(mode);
             Draw();
             view.Layout.FitAfterModeChange();
+        }
+
+        bool SaveAllowanceTime(int? minutes)
+        {
+            var now = DateTimeOffset.Now;
+            if (!budget.SetAllowanceTime(minutes, now)) return false;
+            // Bring the next refresh forward for an earlier cutoff without
+            // postponing any pending check or treating a cached value as fresh.
+            var next = RefreshPolicy.Next(budget.Last, now, error != null);
+            if (next < due) due = next;
+            ScheduleTick();
+            DrawAt(now);
+            return true;
         }
 
         void SyncStartup(bool? requested)
@@ -229,7 +255,8 @@ namespace Pacer
             if (closing) return;
             refreshItem.Enabled = task == null;
             string warning = (budget.Warning + " " + placement.Warning + " " + trayChoice.Warning).Trim();
-            string hint = view.Draw(budget.Last, now, task != null, error, warning);
+            if (!mode.Weekly && budget.TimeWarning != null) warning = (warning + " " + budget.TimeWarning).Trim();
+            string hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
             UpdateIcon();
             string tooltip = Program.Title + "\n" + hint;
             tooltip = tooltip.Substring(0, Math.Min(tooltip.Length, 63));
@@ -267,6 +294,7 @@ namespace Pacer
                 if (!closing)
                 {
                     due = RefreshPolicy.Next(budget.Last, DateTimeOffset.Now, error != null);
+                    ScheduleTick();
                     Draw();
                 }
             }

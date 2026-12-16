@@ -4,14 +4,14 @@ import cairo
 from gi.repository import Gdk, Gtk, Pango
 
 
-def icon_button(name, callback):
-    button = Gtk.Button()
-    button.set_size_request(34, 34)
-    button.get_style_context().add_class("appearance-button")
-    button.get_accessible().set_name(name)
-    button.set_tooltip_text(name)
-    button.connect("clicked", lambda _: callback())
-    return button
+class IconButton(Gtk.Button):
+    def __init__(self, name, callback):
+        super().__init__()
+        self.set_size_request(34, 34)
+        self.get_style_context().add_class("appearance-button")
+        self.get_accessible().set_name(name)
+        self.set_tooltip_text(name)
+        self.connect("clicked", lambda _: callback())
 
 
 def draw_palette(widget, ctx):
@@ -69,12 +69,12 @@ class Appearance(Gtk.Box):
         self.picker = None
         self.themes = [dict(Id="system", Name="System Default", Description="Follow desktop colors and appearance.",
                             Swatches=None)] + themes
-        self.palette = icon_button("Color themes", self.open)
+        self.palette = IconButton("Color themes", self.open)
         icon = Gtk.DrawingArea(width_request=19, height_request=19)
         icon.connect("draw", draw_palette)
         self.palette.add(icon)
         self.add(self.palette)
-        self.toggle = icon_button("Switch appearance", lambda: app.command("theme", self.next_mode))
+        self.toggle = IconButton("Switch appearance", lambda: app.command("theme", self.next_mode))
         self.mode_icon = Gtk.DrawingArea(width_request=19, height_request=19)
         self.mode_icon.connect("draw", self.draw_mode)
         self.toggle.add(self.mode_icon)

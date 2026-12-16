@@ -14,12 +14,12 @@ tmp=$(mktemp -d "build/linux.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 set -- -warnaserror -define:LINUX -r:System.Web.Extensions -r:System.Drawing \
     -resource:src/modern-color-schemes.json,modern-color-schemes.json \
-    src/AppearanceChoice.cs src/Budget.cs src/CodexReader.cs \
+    src/AllowanceTime.cs src/AppearanceChoice.cs src/Budget.cs src/CodexReader.cs \
     src/ModeChoice.cs src/PacingDisplay.cs src/Reading.cs src/RefreshPolicy.cs \
     src/ThemeCatalog.cs src/WeeklyPace.cs
 mcs "$@" -out:"$tmp/Pacer.Engine.dll" src/Linux/Engine.cs
 mkdir -p "$runtime" "$out/app/docs/screenshots"
-for module in appearance integration pacer placement style views; do
+for module in allowance appearance integration pacer placement style views; do
     cp "src/Linux/$module.py" "$runtime/"
 done
 sed 's/\*\*App\>/**app/g' README.md > "$out/app/README.md"

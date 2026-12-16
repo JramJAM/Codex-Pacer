@@ -5,6 +5,7 @@
 *.tmp
 *.damaged
 budget.txt
+allowance-time.txt
 appearance.txt
 window.txt
 widget.txt

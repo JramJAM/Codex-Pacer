@@ -155,7 +155,8 @@ namespace Pacer
             double gap = tight ? 8 : 12;
             double inset = compact || tight ? 12 : 22;
             ((Border)window.FindName("DashboardHeader")).Padding = new Thickness(inset, tight ? 8 : 16, inset, 8);
-            ((TextBlock)window.FindName("Heading")).FontSize = compact ? 19 : 23;
+            // Leave room for all three header buttons and the days badge.
+            ((TextBlock)window.FindName("Heading")).FontSize = width < 400 ? 15 : width < 445 ? 19 : 23;
             ((StackPanel)window.FindName("MainContent")).Margin = IsCompact ?
                 new Thickness(0) : new Thickness(inset, tight ? 2 : 8, inset, tight ? 8 : 18);
             var modes = (UniformGrid)window.FindName("Modes");

@@ -25,6 +25,12 @@ The build embeds `src/modern-color-schemes.json` once, along with the WPF views 
 
 `ThemeColors` translates the roles into shared brushes. Use the original graphic accent with a contrasting palette outline where needed. The system path uses Windows resources and handles manual light/dark choices separately. The tests compare every custom role and swatch with the embedded collection, exercise the picker and check invalid data, high contrast, persistence and system restoration.
 
+## Daily allowance time
+
+Use the gear immediately left of the color palette in either dashboard mode. **Automatic** uses the local time of the Codex weekly reset. **Custom** saves a local hour and minute on a 24-hour clock in `allowance-time.txt` alongside the other preferences. **Cancel** leaves the setting unchanged.
+
+Verify that **Save** updates **Next allowance** immediately in Daily Allowance and survives a restart. The clock only affects daily budgeting. Each complete local day gets equal weight. Partial periods at the beginning and end of the Codex week get proportional shares. Changing the time retains spending since the last cutoff. A new period starts with the first successful reading after the cutoff. A skipped local minute moves to the next valid minute and a repeated minute uses the later occurrence. The exact weekly reset always takes priority.
+
 ## Live checks
 
 Use **Hide to tray** or Escape on the dashboard to keep Pacer running. Restore it from the tray, then close the dashboard with **X** and verify that the process exits and the tray icon disappears. Closing the color picker should leave the dashboard open.

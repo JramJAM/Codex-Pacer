@@ -30,6 +30,7 @@ For live readings, sign in separately with the Linux Codex CLI. Its executable m
 ## Desktop behavior
 
 - Choose Daily Allowance or Weekly Pace. Weekly Pace uses the time remaining in the full seven-day window.
+- Use the gear button just left of the color palette in either mode to set the daily allowance time. **Automatic** follows the local hour and minute of the weekly reset. For a different daily start, choose **Custom**, select the local hour (00–23) and minute (00–59), then choose **Save**. The choice stays in effect across restarts. **Cancel** keeps the previous setting. If Codex resets the week sooner, that reset comes first.
 - Compact Mode opens a borderless card. Click the card or press Space or Enter to switch modes. Drag to move it. Escape restores the dashboard. Ctrl+Q quits.
 - The last view, dashboard size and maximized state are saved. X11 also saves separate dashboard and widget positions and fits them to an available work area. Native Wayland gives placement to the compositor. It may choose a different position on every launch. To use X11 placement on a desktop with XWayland, run `GDK_BACKEND=x11 "./dist/linux/JAM Codex Pacer/jam-codex-pacer"`.
 - Closing the dashboard quits Pacer. With a StatusNotifier host or an X11 notification area, use **Hide** to keep running and the panel icon or a second launch to reopen. Without a host, the button reads **Minimize** and `--tray` shows it after a short wait. Panel menus and notification delivery depend on the desktop.

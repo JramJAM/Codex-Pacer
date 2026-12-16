@@ -17,7 +17,7 @@ namespace Pacer
         readonly bool compact;
 
         internal PacingDisplay(Plan last, DateTimeOffset now, bool checking, string error,
-            string warning, ModeChoice mode, bool compact)
+            string warning, ModeChoice mode, bool compact, int? allowanceTime = null)
         {
             this.compact = compact;
             bool weekly = mode != null && mode.Weekly;
@@ -43,6 +43,18 @@ namespace Pacer
             Text("Days", days == 0 ? "Weekly plan" : days == 1 ? "Final day" : days + " days left");
             Text("Weekly", p == null ? "—" : Points(p.Remaining) + "%");
             Text("Reset", p == null ? "—" : When(p.Reset));
+            if (!weekly)
+            {
+                // A weekly reset always takes precedence over a later custom time.
+                if (allowanceTime.HasValue && (p == null || p.NextDay == p.Reset))
+                {
+                    var chosen = DateTime.Today.AddMinutes(allowanceTime.Value).ToShortTimeString();
+                    if (p == null) Text("Next", "Daily at " + chosen);
+                    else if (p.Reset.LocalDateTime.ToShortTimeString() == chosen) Text("Next", When(p.Reset));
+                    else Text("Next", chosen + " (reset first)");
+                }
+                else Text("Next", p == null ? "\u2014" : When(p.NextDay));
+            }
             Hint = weekly ? DrawPace(p, now, checking) : DrawDaily(p, checking, stale);
         }
 
@@ -196,7 +208,6 @@ namespace Pacer
                 p.Remaining < p.Target ? Points(p.Target - p.Remaining) + " points over" :
                 Points(p.Allowance - p.Left) +
                 " of " + Points(p.Allowance) + " points used");
-            Text("Next", p == null ? "—" : When(p.NextDay));
             Text("CompactSummary", p == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :
                 stop ? "Next allowance " + When(p.NextDay) : Points(p.Remaining) + "% left this week");
             if (p == null || stale) return checking ? "Daily Allowance · Checking…" : "Daily Allowance · No current reading";

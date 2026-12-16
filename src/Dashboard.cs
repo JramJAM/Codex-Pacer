@@ -44,6 +44,7 @@ namespace Pacer
             Get<TextBlock>("StartupNotice").Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
+        public Button AllowanceTime { get { return Get<Button>("AllowanceTime"); } }
         public Button Hide { get { return Get<Button>("Hide"); } }
 
         public readonly Appearance Appearance;
@@ -96,9 +97,11 @@ namespace Pacer
                 Canvas.SetLeft(marker, Math.Max(0, Math.Min(width - 4, width * shown.Target / 100 - 2)));
         }
 
-        public string Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning)
+        public string Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning, int? allowanceTime = null)
         {
-            shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact);
+            shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact, allowanceTime);
+            AllowanceTime.ToolTip = "Set daily allowance time (" + (allowanceTime.HasValue ?
+                DateTime.Today.AddMinutes(allowanceTime.Value).ToShortTimeString() : "Automatic") + ")";
             var texts = shown.Texts;
             foreach (var item in texts)
             {

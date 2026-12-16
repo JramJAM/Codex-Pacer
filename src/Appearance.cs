@@ -103,14 +103,20 @@ namespace Pacer
             notice.Visibility = string.IsNullOrEmpty(warning) ? Visibility.Collapsed : Visibility.Visible;
 
             colors.Apply(window);
-            if (Changed != null) Changed();
             TitleBar(window, custom, dark && !contrast);
             layout.SetTextScale(scale);
+            if (Changed != null) Changed();
             if (Picker != null)
             {
                 TitleBar(Picker.Window, custom, dark && !contrast);
                 Picker.Update(Active, choice.Dark, contrast, scale, warning ?? catalog.Warning);
             }
+        }
+
+        internal double StyleDialog(Window dialog)
+        {
+            TitleBar(dialog, SystemParameters.HighContrast ? null : Active, dark && !SystemParameters.HighContrast);
+            return layout.TextScale;
         }
 
         // Windows 11 DWM accepts COLORREF values. -1 returns ownership to Windows.

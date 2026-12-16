@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -20,7 +21,7 @@ namespace Pacer
 
         Engine(string config, string state)
         {
-            budget = new Budget(state);
+            budget = new Budget(state, null, config);
             mode = new ModeChoice(config);
             tray = new TrayIconChoice(config);
             appearance = new AppearanceChoice(config);
@@ -34,6 +35,24 @@ namespace Pacer
             {
                 case "weekly": case "daily": mode.Set(command[1] == "weekly"); break;
                 case "points": case "clock": tray.Set(command[1] == "points"); break;
+                case "allowance":
+                    if (command.Length != 3) break;
+                    int? minutes = null;
+                    if (command[2] != "automatic")
+                    {
+                        int value;
+                        if (!int.TryParse(command[2], NumberStyles.None, CultureInfo.InvariantCulture, out value)
+                            || value >= 1440) break;
+                        minutes = value;
+                    }
+                    TimeZoneInfo.ClearCachedData();
+                    var now = DateTimeOffset.Now;
+                    if (budget.SetAllowanceTime(minutes, now))
+                    {
+                        var next = RefreshPolicy.Next(budget.Last, now, error != null);
+                        if (next < due) due = next;
+                    }
+                    break;
                 case "theme":
                     var key = command[2];
                     appearance.Set(key == "system" ? (bool?)null : key == "dark", catalog.Find(key));
@@ -60,14 +79,18 @@ namespace Pacer
                 reading = Task.Run(() => CodexReader.Read(stop.Token));
             }
             var theme = catalog.Find(appearance.ThemeId);
-            string notices = string.Join(" ", budget.Warning, tray.Warning,
-                appearance.Warning, catalog.Warning, appearance.ThemeId != null && theme == null ?
+            string notices = string.Join(" ", budget.Warning, mode.Weekly ? null : budget.TimeWarning,
+                tray.Warning, appearance.Warning, catalog.Warning, appearance.ThemeId != null && theme == null ?
                 "Saved theme unavailable. Using System Default." : null).Trim();
             var view = new PacingDisplay(budget.Last, DateTimeOffset.Now, reading != null, error,
-                notices, mode, compact);
+                notices, mode, compact, budget.AllowanceTime);
             return new {
                 view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, view.Hint,
-                mode.Weekly, tray.ShowPoints,
+                mode.Weekly, tray.ShowPoints, budget.AllowanceTime, budget.TimeWarning,
+                ResetMinute = budget.Last == null ? (int?)null : (int)budget.Last.Reset.LocalDateTime.TimeOfDay.TotalMinutes,
+                // Keep normal display ticks, waking sooner at an upcoming cutoff.
+                TickDelay = reading != null ? 200 : Math.Max(1, Math.Min(5000, (int)Math.Ceiling(
+                    (due - DateTimeOffset.Now).TotalMilliseconds))),
                 Checking = reading != null, Alert = alert,
                 Theme = theme != null ? theme.Id : appearance.Dark == null ? "system" : appearance.Dark.Value ? "dark" : "light"
             };

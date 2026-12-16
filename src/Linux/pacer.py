@@ -212,7 +212,8 @@ class Pacer(Gtk.Application):
     def render(self, data):
         if self.closing:
             return
-        self.pending.pop(0)
+        if self.pending.pop(0) == "allowance":
+            self.full.allowance.saved(data["TimeWarning"])
         self.data = data
         if not self.ready or self.style.current != data["Theme"]:
             self.style.apply(data["Theme"])
@@ -228,7 +229,7 @@ class Pacer(Gtk.Application):
             self.send_notification("pace", notification)
         if self.timer:
             GLib.source_remove(self.timer)
-        self.timer = GLib.timeout_add(200 if data["Checking"] else 5000, self.tick)
+        self.timer = GLib.timeout_add(data["TickDelay"], self.tick)
 
     def redraw(self):
         if not self.data:

@@ -3,6 +3,7 @@ import math
 import cairo
 from gi.repository import Gtk, Gdk, GLib, Pango
 from integration import TITLE
+from allowance import AllowanceButton
 from appearance import Appearance
 from placement import clamp
 
@@ -234,8 +235,12 @@ class Dashboard(Gtk.ApplicationWindow):
         main.add(row(self.labels["NextLabel"], self.labels["Next"]))
         main.add(row(label("Weekly reset"), self.labels["Reset"]))
         main.add(Gtk.Separator())
+        settings = Gtk.Box(spacing=6)
+        self.allowance = AllowanceButton(self, app)
         self.theme = Appearance(self, app, themes)
-        main.add(row(label("Appearance"), self.theme))
+        settings.add(self.allowance)
+        settings.add(self.theme)
+        main.add(row(label("Settings"), settings))
         self.points = Gtk.CheckButton(label="Show points on tray icon")
         self.points.connect("toggled", lambda w: app.command("points" if w.get_active() else "clock"))
         main.add(self.points)
@@ -328,6 +333,7 @@ class Dashboard(Gtk.ApplicationWindow):
         for name, item in self.labels.items():
             item.set_text(t[name])
             item.set_visible(bool(t[name]))
+        self.allowance.update(data)
         self.heading.set_text(t["Heading"])
         self.refresh.set_sensitive(not data["Checking"])
         (self.weekly if data["Weekly"] else self.daily).set_active(True)

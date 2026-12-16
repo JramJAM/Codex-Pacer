@@ -18,7 +18,7 @@ try {
     $refs += @("/r:$meta\Windows.UI.winmd", "/r:$meta\Windows.Foundation.winmd")
     $options = @("/win32icon:$icon",'/nologo','/optimize+','/warnaserror+','/win32manifest:src\Windows.manifest',
         '/resource:src\Dashboard.xaml,Dashboard.xaml', '/resource:src\Themes.xaml,Themes.xaml',
-        '/resource:src\Controls.xaml,Controls.xaml',
+        '/resource:src\Controls.xaml,Controls.xaml', '/resource:src\AllowanceDialog.xaml,AllowanceDialog.xaml',
         '/resource:src\modern-color-schemes.json,modern-color-schemes.json')
     if ($Test) {
         $file = Join-Path ([IO.Path]::GetTempPath()) ("PacerChecks-" + [guid]::NewGuid() + ".exe")

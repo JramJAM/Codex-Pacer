@@ -9,7 +9,7 @@ if ((Get-ChildItem -LiteralPath $Directory -Force -Name) -cnotcontains 'app') { 
 if (!(Get-Content -Raw -LiteralPath $manual).Contains('app/README.md')) { throw 'Incorrect manual path.' }
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $exe).Path))
 $resources = $assembly.GetManifestResourceNames()
-foreach ($resource in 'Dashboard.xaml','Controls.xaml','Themes.xaml','modern-color-schemes.json') {
+foreach ($resource in 'Dashboard.xaml','Controls.xaml','Themes.xaml','AllowanceDialog.xaml','modern-color-schemes.json') {
     if ($resources -cnotcontains $resource) { throw "Missing embedded resource: $resource" }
 }
 $stream = $assembly.GetManifestResourceStream('modern-color-schemes.json')

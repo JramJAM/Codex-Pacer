@@ -19,6 +19,7 @@ namespace Pacer
                 TestPacing(directory);
                 TestStorage(directory);
                 TestClock();
+                TestCustomTime(Path.Combine(directory, "time"));
             }
             finally
             {
@@ -100,6 +101,64 @@ namespace Pacer
             Check(Directory.GetFiles(directory).Length == 2, "temporary files cleaned up");
         }
 
+        static void TestCustomTime(string directory)
+        {
+            var utc = TimeZoneInfo.Utc;
+            var start = new DateTimeOffset(2026, 12, 12, 4, 0, 0, TimeSpan.Zero);
+            var reset = start.AddDays(7);
+            var boundary = start.AddHours(12);
+            var budget = new Budget(directory, utc);
+            Check(!budget.SetAllowanceTime(-1, start) && !budget.SetAllowanceTime(1440, start) &&
+                budget.SetAllowanceTime(960, start), "validate time before first reading");
+            budget = new Budget(directory, utc);
+            Check(budget.AllowanceTime == 960 && budget.Last == null, "remember time without a plan");
+            var p = budget.Update(new Reading(70, reset), start);
+            Check(p.Allowance == 5 && p.NextDay == boundary && p.Reset == reset, "first half day");
+            Check(RefreshPolicy.Next(p, boundary.AddSeconds(-15), true) == boundary, "check at cutoff");
+            var before = boundary.AddSeconds(-1);
+            p = budget.Update(new Reading(66, reset), before);
+            Check(p.Left == 1 && p.Opening == 70, "before cutoff");
+            var display = new PacingDisplay(p, boundary, true, null, null, null, false, 960);
+            Check(display.TrayLabel == "?", "no automatic grant on stale data");
+            budget = new Budget(directory, utc);
+            p = budget.Update(new Reading(65, reset), boundary);
+            Check(p.Allowance == 10 && p.NextDay == boundary.AddDays(1), "first full day");
+            p = budget.Update(new Reading(62, reset), boundary.AddMinutes(1));
+            Check(p.Left == 7 && p.Opening == 65, "no repeat grant");
+            var edited = boundary.AddMinutes(3);
+            Check(budget.SetAllowanceTime(962, edited), "move to just before now");
+            budget = new Budget(directory, utc);
+            p = budget.Last;
+            Check(p.NextDay == boundary.AddDays(1).AddMinutes(2) && p.Opening == 65 &&
+                p.Checked == boundary.AddMinutes(1) && p.Allowance - p.Left == 3, "retain spending on edit and restart");
+            p = budget.Update(new Reading(61, reset), edited.AddSeconds(1));
+            Check(p.Opening == 65 && p.Allowance - p.Left == 4, "edit cannot reset usage");
+            Check(budget.SetAllowanceTime(null, edited.AddMinutes(1)), "restore automatic");
+            budget = new Budget(directory, utc);
+            Check(budget.AllowanceTime == null && budget.Last.NextDay == start.AddDays(1) &&
+                budget.Last.Allowance == 65m / 7 && budget.Last.Remaining == 61, "original schedule after restart");
+            Check(budget.SetAllowanceTime(960, start.AddDays(1).AddMinutes(1)), "edit after missed cutoff");
+            budget = new Budget(directory, utc);
+            p = budget.Update(new Reading(55, reset), start.AddDays(1).AddMinutes(2));
+            Check(p.Opening == 55 && p.NextDay == boundary.AddDays(1), "missed cutoff uses fresh balance");
+            p = budget.Update(new Reading(15, reset), boundary.AddDays(5));
+            Check(p.Allowance == 10 && p.NextDay == boundary.AddDays(6), "reserve final half day");
+            p = budget.Update(new Reading(5, reset), boundary.AddDays(6));
+            Check(p.Allowance == 5 && p.NextDay == reset && p.Target == 0, "last half ends at reset");
+            Check(RefreshPolicy.Next(p, reset.AddSeconds(-5), false) == reset, "refresh at reset");
+            p = budget.Update(new Reading(98, reset.AddDays(7)), reset);
+            Check(p.Allowance == 7 && p.NextDay == reset.AddHours(12), "new week still uses custom time");
+
+            var file = Path.Combine(directory, "allowance-time.txt");
+            File.WriteAllText(file, "1|1440|invalid|keep");
+            budget = new Budget(directory, utc);
+            Check(budget.AllowanceTime == null && budget.TimeWarning != null && budget.Last.Opening == 98,
+                "invalid clock falls back without losing plan");
+            Check(budget.SetAllowanceTime(0, reset.AddSeconds(1)) && budget.TimeWarning == null &&
+                Directory.GetFiles(directory, "*.damaged").Length == 1 && new Budget(directory, utc).AllowanceTime == 0,
+                "repair time preserves damaged file");
+        }
+
         private static void TestClock()
         {
             var east = TimeZoneInfo.FindSystemTimeZoneById(Environment.OSVersion.Platform == PlatformID.Unix ?
@@ -113,6 +172,13 @@ namespace Pacer
             Check(plan.Days == 2 && plan.NextDay == fall.AddDays(-1), "repeated 01:30 occurs once");
             plan = new Plan(new Reading(70m, spring), spring.AddDays(-7), east, 70m);
             Check(plan.Days == 7, "no eighth share across DST");
+            DateTimeOffset next;
+            AllowanceClock.Allowance(70, spring.AddHours(-25), spring.AddHours(6), east, 150, out next);
+            Check(next == spring.AddDays(-1).AddMinutes(30), "custom time skips to 03:00");
+            AllowanceClock.Allowance(70, fall.AddHours(-25), fall.AddHours(6), east, 90, out next);
+            Check(next == fall.AddDays(-1), "custom time uses later 01:30");
+            AllowanceClock.Allowance(70, next, fall.AddHours(6), east, 90, out next);
+            Check(next == fall, "no second rollover on fall-back day");
         }
     }
 }

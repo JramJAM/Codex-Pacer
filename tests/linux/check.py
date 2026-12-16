@@ -147,6 +147,70 @@ def run():
             win.draw(cairo.Context(surface))
             surface.write_to_png(str(Path(path) / (name + ".png")))
 
+    def check_allowance():
+        button = app.full.allowance
+        assert app.data["AllowanceTime"] is None and button.get_visible()
+        assert button.get_accessible().get_name() == button.get_tooltip_text()
+        assert "Automatic" in button.get_tooltip_text()
+        palette = app.full.theme.palette
+        assert button.get_allocated_width() == palette.get_allocated_width()
+        assert button.get_allocated_height() == palette.get_allocated_height()
+        assert button.translate_coordinates(palette, button.get_allocated_width(), 0) == (-6, 0)
+        button.clicked()
+        yield
+        assert button.picker.get_modal() and button.automatic.get_active()
+        assert not button.hour.is_sensitive()
+        assert button.hour.get_active() * 60 + button.minute.get_active() == app.data["ResetMinute"]
+        button.custom.set_active(True)
+        assert button.hour.is_sensitive() and button.minute.is_sensitive()
+        button.hour.set_active(23)
+        button.minute.set_active(59)
+        button.picker.response(Gtk.ResponseType.CANCEL)
+        assert button.picker is None and app.full.get_focus() == button
+        assert "allowance" not in app.pending and app.data["AllowanceTime"] is None
+
+        # Hold the next CLI reading so the UI must update from the saved choice alone.
+        before = app.full.labels["Next"].get_text()
+        minute = 37 if app.data["ResetMinute"] % 60 != 37 else 38
+        hold = Path.home() / "hold"
+        hold.touch()
+        app.refresh()
+        button.clicked()
+        button.custom.set_active(True)
+        button.hour.set_active(7)
+        button.minute.set_active(minute)
+        button.automatic.set_active(True)
+        assert button.hour.get_active() * 60 + button.minute.get_active() == app.data["ResetMinute"]
+        button.custom.set_active(True)
+        assert (button.hour.get_active(), button.minute.get_active()) == (7, minute)
+        for _ in range(3):
+            yield
+        snapshot("allowance", button.picker)
+        button.picker.response(Gtk.ResponseType.OK)
+        while "allowance" in app.pending:
+            yield
+        value = 7 * 60 + minute
+        assert button.picker is None and app.data["AllowanceTime"] == value
+        assert app.data["Checking"] and app.full.labels["Next"].get_text() != before
+        assert str(minute) in app.full.labels["Next"].get_text()
+        hold.unlink()
+        while app.data["Checking"]:
+            yield
+        # A new process with the same configuration but no usage history sees the same time.
+        result = subprocess.run(["mono", str(ENGINE), str(legacy.parent), str(Path.home() / "empty-state")],
+                                input='["full","tick"]\n', text=True, capture_output=True, check=True, timeout=5)
+        restored = json.loads(result.stdout.splitlines()[1])
+        assert restored["AllowanceTime"] == value and str(minute) in restored["Texts"]["Next"]
+        button.clicked()
+        assert button.custom.get_active() and button.hour.get_active() == 7
+        assert button.minute.get_active() == minute
+        button.automatic.set_active(True)
+        button.picker.response(Gtk.ResponseType.OK)
+        while "allowance" in app.pending or app.data["Checking"]:
+            yield
+        assert app.data["AllowanceTime"] is None and "Automatic" in button.get_tooltip_text()
+        assert app.full.labels["Next"].get_text() != restored["Texts"]["Next"]
+
     def workflow():
         while not app.ready or app.data["Checking"]:
             yield
@@ -154,6 +218,7 @@ def run():
         assert app.full.get_mapped() and not app.place.compact
         yield
         snapshot("daily")
+        yield from check_allowance()
         original = app.full.get_size()
         width = app.full.get_preferred_width()[0]
         app.place.size = [width, 100]
@@ -181,6 +246,7 @@ def run():
         assert not startup_enabled()
         app.full.weekly.set_active(True)
         yield
+        assert app.full.allowance.get_visible()
         assert app.data["Weekly"] and "3h 15m" in app.data["Texts"]["Goal"]
         # The old enabled schedule must not change the target for 4,731 minutes left.
         assert abs(app.data["Target"] - 100 * 4731 / 10080) < .01
