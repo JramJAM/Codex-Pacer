@@ -102,6 +102,26 @@ def run():
         assert app.full.get_mapped() and not app.place.compact
         yield
         snapshot("daily")
+        original = app.full.get_size()
+        width = app.full.get_preferred_width()[0]
+        app.place.size = [width, 100]
+        app.place.restore(app.full, False)
+
+        def check_height():
+            scroll = app.full.get_child()
+            adjustment = scroll.get_vadjustment()
+            area = app.full.get_display().get_monitor_at_window(app.full.get_window()).get_workarea()
+            assert app.full.get_preferred_width()[0] == width
+            if adjustment.get_upper() > adjustment.get_page_size():
+                assert app.full.get_window().get_frame_extents().height >= area.height
+            else:
+                main = scroll.get_child().get_child()
+                required = main.get_preferred_height_for_width(main.get_allocated_width())[0]
+                assert scroll.get_min_content_height() == required <= adjustment.get_page_size()
+
+        for _ in range(3):
+            yield
+        check_height()
         app.full.startup.set_active(True)
         assert startup_enabled()
         app.full.startup.set_active(False)
@@ -109,6 +129,10 @@ def run():
         app.full.weekly.set_active(True)
         yield
         assert app.data["Weekly"] and "3h 15m" in app.data["Texts"]["Goal"]
+        yield
+        check_height()
+        app.full.resize(*original)
+        yield
         offline = Path.home() / "offline"
         offline.touch()
         app.refresh()

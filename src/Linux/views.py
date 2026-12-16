@@ -1,9 +1,10 @@
 """Native GTK dashboard and compact card."""
 import math
 import cairo
-from gi.repository import Gtk, Gdk, Pango
+from gi.repository import Gtk, Gdk, GLib, Pango
 from integration import TITLE
 from appearance import Appearance
+from placement import clamp
 
 
 def column(spacing=8):
@@ -259,7 +260,38 @@ class Dashboard(Gtk.ApplicationWindow):
         main.add(self.labels["Notice"])
         self.hide_button = button("_Hide", app.dismiss)
         main.add(row(self.card.status, self.hide_button, button("_Quit", app.quit)))
+        self.height_pending = False
+        scroll.connect("size-allocate", self.schedule_height, main)
+        main.connect("size-allocate", self.schedule_height, main)
         scroll.show_all()
+
+    def schedule_height(self, widget, allocation, main):
+        # GTK must finish allocating the viewport before requesting a resize.
+        if not self.height_pending:
+            self.height_pending = True
+            GLib.idle_add(self.fit_height, main)
+
+    def fit_height(self, main):
+        self.height_pending = False
+        if not self.get_realized():
+            return
+        scroll = self.get_child()
+        height = main.get_preferred_height_for_width(main.get_allocated_width())[0]
+        monitor = self.get_display().get_monitor_at_window(self.get_window())
+        frame = self.get_window().get_frame_extents().height - self.get_size().height
+        extra = scroll.get_allocated_height() - scroll.get_child().get_allocated_height()
+        area = monitor.get_workarea()
+        overhead = max(0, frame) + extra
+        available = area.height - overhead
+        minimum = min(height, max(1, available))
+        if minimum != scroll.get_min_content_height():
+            scroll.set_min_content_height(minimum)
+            # An old, short window may have been saved near the bottom edge.
+            if minimum > scroll.get_child().get_allocated_height() and "X11" in type(self.get_display()).__name__:
+                x, y = self.get_position()
+                _, top = clamp(x, y, self.get_size().width, minimum + overhead, area)
+                if top != y:
+                    self.move(x, top)
 
     def bar(self, widget, ctx):
         width, height = widget.get_allocated_width(), widget.get_allocated_height()

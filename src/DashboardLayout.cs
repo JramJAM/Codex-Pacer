@@ -24,7 +24,10 @@ namespace Pacer
             body = (StackPanel)window.FindName("Body");
             scroll.SizeChanged += delegate { Reflow(); };
             scroll.ScrollChanged += (sender, e) => {
-                if (e.OriginalSource == scroll && e.ViewportWidthChange != 0) Reflow();
+                if (e.OriginalSource != scroll) return;
+                if (e.ViewportWidthChange != 0) Reflow();
+                if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0 || e.ViewportWidthChange != 0)
+                    window.Dispatcher.BeginInvoke(new Action(UpdateMinimum));
             };
             window.PreviewKeyDown += (sender, e) => {
                 if (Keyboard.Modifiers != ModifierKeys.None) return;
@@ -59,15 +62,51 @@ namespace Pacer
             Reflow(true);
         }
 
+        const double MinimumDensity = .86;
+
+        double tightHeight;
+
+        void UpdateMinimum()
+        {
+            if (!window.IsVisible || IsCompact || window.WindowState != WindowState.Normal || scroll.ViewportHeight <= 0) return;
+            // Measure the tight layout at the full client width. A temporary vertical
+            // scrollbar must not make the text wrap and inflate the minimum.
+            ApplyLayout(MinimumDensity, scroll.ActualWidth, false);
+            body.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            tightHeight = body.DesiredSize.Height;
+            if (body.DesiredSize.Width > scroll.ActualWidth)
+                tightHeight += SystemParameters.HorizontalScrollBarHeight;
+            double height = tightHeight + window.ActualHeight - scroll.ActualHeight;
+            Reflow();
+            var screen = System.Windows.Forms.Screen.FromHandle(
+                new System.Windows.Interop.WindowInteropHelper(window).Handle);
+            double dpi = VisualTreeHelper.GetDpi(window).DpiScaleY;
+            double minimum = Math.Min(Math.Floor(screen.WorkingArea.Height / dpi), Math.Ceiling(height));
+            if (minimum > window.ActualHeight)
+            {
+                // A saved short window may already be at the bottom of the desktop.
+                double lastTop = screen.WorkingArea.Bottom / dpi - minimum;
+                if (window.Top > lastTop) window.Top = lastTop;
+            }
+            window.MinHeight = minimum;
+        }
+
         void Reflow(bool force = false)
         {
             // Use the client size in DIPs, independent of scrollbar visibility.
             // At the default window size keep the original proportions. Stop
             // shrinking at roughly 12 DIP body text, then reflow or scroll.
-            double fit = Math.Min(scroll.ActualWidth / 460, scroll.ActualHeight / 730);
-            double density = Math.Max(.86, Math.Min(1, fit));
+            double referenceHeight = IsCompact ? 730 : Math.Max(730, (tightHeight + 1) / MinimumDensity);
+            double fit = Math.Min(scroll.ActualWidth / 460, scroll.ActualHeight / referenceHeight);
+            double density = Math.Max(MinimumDensity, Math.Min(1, fit));
+            double viewport = scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ?
+                scroll.ViewportWidth : scroll.ActualWidth;
+            ApplyLayout(density, viewport > 0 ? viewport : window.Width, force);
+        }
+
+        void ApplyLayout(double density, double viewport, bool force)
+        {
             double scale = density * TextScale;
-            double viewport = scroll.ViewportWidth > 0 ? scroll.ViewportWidth : window.Width;
             // Constrain compact text to the client width so long guidance wraps before
             // the scroll viewer measures it. Keep scrolling for oversized text.
             double width = Math.Max(296, Math.Min(1080, Math.Floor((viewport - 1) / scale)));

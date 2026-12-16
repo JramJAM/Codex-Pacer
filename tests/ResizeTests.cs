@@ -25,6 +25,19 @@ namespace Pacer
             if (!ok) throw new Exception("Resize test failed at " + step);
         }
 
+        static void CheckMinimum(Window window, ScrollViewer scroll, Button hide)
+        {
+            Check(window.MinWidth == 340 && Math.Abs(window.ActualWidth - 340) < 1, "unchanged width");
+            Check(Math.Abs(window.ActualHeight - window.MinHeight) < 1, "minimum enforced");
+            double available = System.Windows.Forms.Screen.FromHandle(
+                new WindowInteropHelper(window).Handle).WorkingArea.Height / VisualTreeHelper.GetDpi(window).DpiScaleY;
+            if (window.MinHeight >= Math.Floor(available)) return;
+            double bottom = hide.TranslatePoint(new Point(0, hide.ActualHeight), scroll).Y;
+            Check(scroll.ScrollableHeight == 0 && bottom <= scroll.ViewportHeight &&
+                scroll.ViewportHeight - bottom < 14, "footer fits at " + window.MinHeight +
+                " gap " + (scroll.ViewportHeight - bottom) + " overflow " + scroll.ScrollableHeight);
+        }
+
         static void CheckFrame(Window window)
         {
             var handle = new WindowInteropHelper(window).Handle;
@@ -80,23 +93,20 @@ namespace Pacer
             window.Width = 340;
             window.Height = 395;
             await Task.Delay(160);
-            scroll.ScrollToTop();
-            await Task.Delay(60);
             capture(window, "narrow");
-            Check(scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 1 && Grid.GetRow(panel) == 1, "narrow daily");
+            Check(Grid.GetRow(panel) == 1, "narrow daily layout");
+            CheckMinimum(window, scroll, hide);
             mode.IsChecked = true;
             pacer.Refresh();
             await ready(window);
             await Task.Delay(150);
-            Check(Math.Abs(window.ActualWidth - 340) < 1 && Math.Abs(window.ActualHeight - 395) < 1, "mode and refresh");
-            scroll.ScrollToBottom();
-            await Task.Delay(100);
+            CheckMinimum(window, scroll, hide);
             capture(window, "narrow-bottom");
             SleepPaceTests.CheckFields(window);
-            double top = hide.TranslatePoint(new Point(), scroll).Y;
-            Check(top >= 0 && top + height(hide) <= scroll.ViewportHeight + 1 &&
-                scroll.ScrollableWidth < 1, "narrow weekly actions");
-            scroll.ScrollToTop();
+            pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1.25);
+            await Task.Delay(250);
+            CheckMinimum(window, scroll, hide);
+            pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             window.Width = 420;
             window.Height = 600;
             await Task.Delay(160);
@@ -134,7 +144,7 @@ namespace Pacer
             Check(!window.IsVisible, "minimize hides");
             bool maximized;
             var saved = WindowPlacement.Decode(File.ReadAllText(file), out maximized);
-            Check(maximized && Math.Abs(saved.Width - 525) < 2 && Math.Abs(saved.Height - 490) < 2,
+            Check(maximized && Math.Abs(saved.Width - 525) < 2 && Math.Abs(saved.Height - size.Height) < 2,
                 "save normal bounds when minimized from maximized");
             pacer.Show();
             await Task.Delay(280);
@@ -168,6 +178,20 @@ namespace Pacer
                     "full balance and marker fit after resize");
             }
             next.Window.Close();
+
+            var work = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle).WorkingArea;
+            File.WriteAllText(file, WindowPlacement.Encode(
+                new System.Drawing.Rectangle(work.Left, work.Bottom - 305, 340, 305), false));
+            var restored = new Dashboard(new AppearanceChoice(directory), sleep: new SleepChoice(directory));
+            new WindowPlacement(restored.Window, directory);
+            restored.SetMode(new ModeChoice(directory));
+            restored.Window.Show();
+            await Task.Delay(250);
+            CheckMinimum(restored.Window, (ScrollViewer)restored.Window.Content, restored.Hide);
+            Bounds bounds;
+            Check(GetWindowRect(new WindowInteropHelper(restored.Window).Handle, out bounds) &&
+                bounds.Bottom <= work.Bottom + 1, "short saved dashboard stays on screen");
+            restored.Window.Close();
             ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
             Console.WriteLine("All native edges and corners, resize, scaling, tray and maximize/restore passed.");
         }
