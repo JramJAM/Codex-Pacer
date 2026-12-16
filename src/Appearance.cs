@@ -42,6 +42,7 @@ namespace Pacer
             Picker.Window.Closed += delegate { Picker = null; };
             Picker.Window.SourceInitialized += delegate { Apply(); };
             Picker.Window.ShowDialog();
+            if (window.IsVisible) ((Button)window.FindName("OpenThemes")).Focus();
         }
 
         internal void Select(Theme theme)

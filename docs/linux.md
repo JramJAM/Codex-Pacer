@@ -4,6 +4,8 @@ JAM Codex Pacer has one repository. The Windows build still uses [WPF and the Wi
 
 ## Build and run
 
+Use a clean checkout or the [byte-preserving archive procedure](build.md) when preparing sources on Windows. Run `./tools/build-linux.sh test` to check the catalog embedded in the final Linux engine against `tests/catalog.sha256`. Running the Python UI checks alone does not perform that binary check.
+
 Use a graphical Linux session with a session D-Bus, or WSL 2 with WSLg. The development target tested here is Ubuntu 26.04 on x86-64 with Mono 6.14, Python 3.14, GTK 3.24, PyGObject and Pycairo. Use the distribution's Python so it can import the GTK bindings. On Ubuntu, the build and test dependencies can be installed with
 
 ```sh

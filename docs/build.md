@@ -13,7 +13,9 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\Portable.p
 
 The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable in `dist/windows/JAM Codex Pacer/` with its icon and dashboard embedded. Keep the accompanying `App/` folder for the illustrated manual. To refresh a legacy root executable as well, add `-RootCopy` to the build command. This replaces that executable. If the root executable starts at sign-in, keep it until you switch. Clear **Start with Windows** in the old copy, quit with **Ctrl+Q**, launch the new executable under `dist/windows/` and turn **Start with Windows** back on. A normal build leaves the old executable and startup entry untouched.
 
-The third command verifies embedded resources and manual images without launching a live reader. Pass `-Directory` with the path of a relocated copy to repeat that check. The final command starts the actual application.
+When staging a reviewed commit from Git, run `git -c core.autocrlf=false archive -o pacer-source.zip HEAD -- .gitattributes tools src README.md docs/screenshots tests` with an unused output path. Extract into a fresh folder before building. Automatic line ending conversion during export can alter the JSON even with the repository attributes present.
+
+The third command verifies the final executable's embedded catalog against `tests/catalog.sha256`, other resources and manual images without launching a live reader. Pass `-Directory` with the path of a relocated copy to repeat that check. The final command starts the actual application.
 
 The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard, switch between light and dark, reopen the dashboard with a saved preference, and simulate changes to contrast, scaling and connectivity. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
 

@@ -21,6 +21,16 @@ namespace Pacer
             return ((SolidColorBrush)window.FindResource(key)).Color;
         }
 
+        static void CheckAppearanceButton(Window window, bool dark)
+        {
+            var button = (Button)window.FindName("SwitchAppearance");
+            string action = dark ? "Switch to light mode" : "Switch to dark mode";
+            Check(button.IsEnabled && (string)button.ToolTip == action &&
+                System.Windows.Automation.AutomationProperties.GetName(button) == action &&
+                ((UIElement)window.FindName("MoonIcon")).IsVisible == dark &&
+                ((UIElement)window.FindName("SunIcon")).IsVisible != dark, "current mode and next action");
+        }
+
         static void Click(RadioButton card)
         {
             card.Focus();
@@ -83,8 +93,7 @@ namespace Pacer
                     Check(new AppearanceChoice(directory).ThemeId == theme.Id, "persisted ID");
                     Check(Token(window, "Surface") == theme.Roles["appBackground"] &&
                         Token(picker.Window, "Card") == theme.Roles["surface"], "live resources");
-                    Check(((UIElement)window.FindName(theme.Dark ? "MoonIcon" : "SunIcon")).IsVisible,
-                          "current appearance icon");
+                    CheckAppearanceButton(window, theme.Dark);
                     CheckBadge(window, theme.Name);
                     CompactTests.CheckTheme(window);
                     TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
@@ -108,8 +117,7 @@ namespace Pacer
                     TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
                     Check(Token(window, "Ink") == Colors.White && appearance.Active == theme, "contrast override");
                     appearance.Apply();
-                    Check(((UIElement)window.FindName(theme.Dark ? "MoonIcon" : "SunIcon")).IsVisible,
-                          "current appearance icon");
+                    CheckAppearanceButton(window, theme.Dark);
                     CheckBadge(window, theme.Name);
                     Check(Token(window, "Ink") == theme.Roles["primaryText"], "contrast recovery");
                     int index = Array.IndexOf(cards, card);
@@ -161,6 +169,33 @@ namespace Pacer
             ((Button)picker.Window.FindName("Done")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(appearance.Picker == null, "picker close");
             await showing;
+            Check(palette.IsFocused, "Done returns focus");
+            if (!SystemParameters.HighContrast)
+            {
+                appearance.Select(null);
+                bool desktopDark = ((UIElement)window.FindName("MoonIcon")).IsVisible;
+                foreach (var theme in catalog.Themes.GroupBy(t => t.Dark).Select(group => group.First()))
+                {
+                    var escape = window.Dispatcher.InvokeAsync(() =>
+                    {
+                        var modal = appearance.Picker;
+                        Click(modal.Choices.Children.Cast<RadioButton>().Single(c => c.Tag != null && ((Theme)c.Tag).Id == theme.Id));
+                        var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(modal.Window), 0, Key.Escape)
+                            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                        modal.Window.RaiseEvent(key);
+                    });
+                    appearance.OpenThemes();
+                    await escape;
+                    Check(palette.IsFocused && appearance.Active.Id == theme.Id, "Escape preserves theme and returns focus");
+                    CheckAppearanceButton(window, theme.Dark);
+                    ((Button)window.FindName("SwitchAppearance")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    CheckAppearanceButton(window, !theme.Dark);
+                    var saved = new AppearanceChoice(directory);
+                    Check(saved.ThemeId == null && saved.Dark == (desktopDark != theme.Dark ? (bool?)null : !theme.Dark),
+                        "toggle exits custom theme and follows desktop when possible");
+                }
+                appearance.Select(null);
+            }
             var hiding = window.Dispatcher.InvokeAsync(window.Hide);
             appearance.OpenThemes();
             await hiding;

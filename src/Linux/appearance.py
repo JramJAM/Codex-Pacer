@@ -6,7 +6,7 @@ from gi.repository import Gdk, Gtk, Pango
 
 def icon_button(name, callback):
     button = Gtk.Button()
-    button.set_size_request(36, 36)
+    button.set_size_request(34, 34)
     button.get_style_context().add_class("appearance-button")
     button.get_accessible().set_name(name)
     button.set_tooltip_text(name)
@@ -18,7 +18,7 @@ def draw_palette(widget, ctx):
     ink = widget.get_style_context().get_color(widget.get_state_flags())
     Gdk.cairo_set_source_rgba(ctx, ink)
     ctx.translate(widget.get_allocated_width() / 2, widget.get_allocated_height() / 2)
-    ctx.scale(.8, .8)
+    ctx.scale(19 / 24, 19 / 24)
     ctx.translate(-12, -12)
     ctx.set_line_width(1.8)
     ctx.move_to(12, 2)
@@ -70,7 +70,7 @@ class Appearance(Gtk.Box):
         self.themes = [dict(Id="system", Name="System Default", Description="Follow desktop colors and appearance.",
                             Swatches=None)] + themes
         self.palette = icon_button("Color themes", self.open)
-        icon = Gtk.DrawingArea(width_request=20, height_request=20)
+        icon = Gtk.DrawingArea(width_request=19, height_request=19)
         icon.connect("draw", draw_palette)
         self.palette.add(icon)
         self.add(self.palette)
@@ -134,6 +134,11 @@ class Appearance(Gtk.Box):
             if "theme" not in self.app.pending:
                 self.choices.select_row(current)
 
+    def closed(self, dialog):
+        self.picker = None
+        if self.owner.get_visible():
+            self.palette.grab_focus()
+
     def open(self):
         if self.picker:
             self.picker.present()
@@ -145,7 +150,7 @@ class Appearance(Gtk.Box):
         dialog.set_default_size(min(680, int(monitor.width * .95)), min(620, int(monitor.height * .9)))
         dialog.add_button("_Done", Gtk.ResponseType.CLOSE)
         dialog.connect("response", lambda *_: dialog.destroy())
-        dialog.connect("destroy", lambda *_: setattr(self, "picker", None))
+        dialog.connect("destroy", self.closed)
         dialog.connect("key-press-event", self.key)
         box = dialog.get_content_area()
         box.set_border_width(16)

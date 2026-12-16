@@ -30,6 +30,6 @@ printf '%s\n' "$out/jam-codex-pacer"
 if [ "$action" = test ]; then
     mcs "$@" -out:"$tmp/Checks.exe" tests/linux/Checks.cs tests/BudgetTests.cs \
         tests/WeeklyPaceTests.cs tests/ForecastTests.cs tests/AwakeWindowTests.cs tests/ReaderTests.cs
-    mono "$tmp/Checks.exe"
+    mono "$tmp/Checks.exe" "$runtime/Pacer.Engine.dll"
     python3 -B tests/linux/check.py
 fi

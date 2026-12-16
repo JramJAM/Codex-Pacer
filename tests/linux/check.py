@@ -211,7 +211,37 @@ def run():
             app.full.compact.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.refresh.set_sensitive(True)
         toolbar.picker.response(Gtk.ResponseType.CLOSE)
-        assert toolbar.picker is None
+        assert toolbar.picker is None and app.full.get_focus() == toolbar.palette
+        for dark in (False, True):
+            theme_id = next((k for k, t in app.style.themes.items() if t["Dark"] == dark), None)
+            if not theme_id:
+                continue
+            toolbar.palette.clicked()
+            yield
+            row = next(r for r in toolbar.choices.get_children() if r.key == theme_id)
+            toolbar.choices.select_row(row)
+            yield
+            while "theme" in app.pending:
+                yield
+            toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
+            assert toolbar.picker is None and app.full.get_focus() == toolbar.palette
+            assert app.style.current == theme_id
+            for before in (True, False):
+                expected = dark if before else not dark
+                action = "Switch to light mode" if expected else "Switch to dark mode"
+                assert toolbar.current_dark == expected and toolbar.toggle.get_sensitive()
+                assert toolbar.toggle.get_accessible().get_name() == toolbar.toggle.get_tooltip_text() == action
+                if before:
+                    toolbar.toggle.clicked()
+                    yield
+                    while "theme" in app.pending:
+                        yield
+            target = "light" if dark else "dark"
+            assert app.style.current == ("system" if target == desktop else target)
+        app.command("theme", "system")
+        yield
+        while "theme" in app.pending:
+            yield
         toolbar.palette.clicked()
         yield
         toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))

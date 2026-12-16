@@ -2,6 +2,9 @@
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 try {
+    if ((Get-Content -Raw -LiteralPath 'src/modern-color-schemes.json').Contains("`r`n")) {
+        throw 'Catalog line endings changed. Restore the reviewed export or prepare the archive with git -c core.autocrlf=false archive.'
+    }
     . "$PSScriptRoot\icon.ps1"
     $icon = Join-Path ([IO.Path]::GetTempPath()) ("Pacer-" + [guid]::NewGuid() + ".ico")
     New-PacerIcon $icon
