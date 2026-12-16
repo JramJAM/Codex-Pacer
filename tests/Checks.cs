@@ -122,7 +122,7 @@ namespace Pacer
             return (System.Windows.Forms.ContextMenuStrip)field.GetValue(pacer);
         }
 
-        static async Task Ready(Window window)
+        internal static async Task Ready(Window window)
         {
             for (int i = 0; i < 100; i++)
             {
@@ -175,7 +175,8 @@ namespace Pacer
             allowRead.Set();
             await Ready(window);
             TrayIconTests.CheckTray(pacer, "?", "No current reading");
-            if (!text("Notice").Contains("Last known")) throw new Exception("Offline warning");
+            if (text("Notice") != "Check your connection and refresh." || !text("Status").StartsWith("Last read "))
+                throw new Exception("Offline warning and last successful reading");
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
             var button = (Button)window.FindName("SwitchAppearance");
             if (!button.IsEnabled || (string)button.ToolTip != "Use system default" || ((SolidColorBrush)window.Resources["Ink"]).Color != Colors.White)

@@ -244,6 +244,9 @@ class Dashboard(Gtk.ApplicationWindow):
         main.add(self.startup)
         main.add(self.labels["Notice"])
         self.hide_button = button("_Hide", app.dismiss)
+        # Keep the checking and updated states on one line at large text scales.
+        self.card.status.set_line_wrap(False)
+        self.card.status.set_ellipsize(Pango.EllipsizeMode.END)
         main.add(row(self.card.status, self.hide_button, button("_Quit", app.quit)))
         self.height_pending = False
         scroll.connect("size-allocate", self.schedule_height, main)
@@ -295,6 +298,7 @@ class Dashboard(Gtk.ApplicationWindow):
 
     def update(self, data, roles, notice):
         self.card.update(data, roles)
+        self.card.status.set_tooltip_text(data["Texts"]["Status"])
         self.remaining, self.target = data["Remaining"], data["Target"]
         self.track.queue_draw()
         self.track.get_accessible().set_name(data["Texts"]["Weekly"] + " remaining")

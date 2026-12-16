@@ -20,6 +20,8 @@ for line in sys.stdin:
     if method == 'initialized':
         continue
     assert method in ('initialize', 'account/rateLimits/read')
+    while method != 'initialize' and os.path.exists(os.path.join(os.environ['HOME'], 'hold')):
+        time.sleep(.05)
     window = dict(usedPercent=55, windowDurationMins=10080, resetsAt=int(time.time())+4731*60)
     if method != 'initialize' and os.path.exists(os.path.join(os.environ['HOME'], 'offline')):
         print(json.dumps(dict(id=request['id'], error=dict(message='private diagnostic'))), flush=True)
@@ -67,10 +69,30 @@ def check_signal_watcher():
 def check_close():
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, GLib
+    from datetime import datetime, timedelta, timezone
+    from placement import Placement
+    state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"
+    placement = Placement(state)
+    placement.size = [100, 100]
+    placement.save()
+    now = datetime.now(timezone.utc)
+    reset = (now + timedelta(minutes=4731)).strftime("%Y-%m-%dT%H:%M:%S.0000000+00:00")
+    checked = (now - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S.0000000+00:00")
+    (state / "budget.txt").write_text(f"1|46|{reset}|{checked}|46")
+    hold = Path.home() / "hold"
+    hold.touch()
     app = Pacer()
+    samples = []
 
     def close_dashboard():
         if not app.ready or not app.full.get_mapped():
+            return True
+        samples.append((app.data["Checking"], app.data["Remaining"], app.full.card.status.get_text(),
+                        app.full.labels["Notice"].get_visible(), app.full.get_size().height,
+                        app.full.get_preferred_size()[0].height))
+        if len(samples) == 4:
+            hold.unlink()
+        if len(samples) < 4 or any(sample[0] for sample in samples[-3:]):
             return True
         app.tray.available = True
         app.full.close()
@@ -80,6 +102,12 @@ def check_close():
     assert app.run([str(LAUNCHER)]) == 0
     assert app.closing and app.engine.returncode == 0
     assert app.place.path.is_file()
+    checking, fresh = samples[3], samples[-1]
+    assert checking[0] and checking[1] == 46 and checking[2].startswith("Checking Codex")
+    assert not fresh[0] and fresh[1] == 45 and fresh[2].startswith("Updated ")
+    assert not any(sample[3] for sample in samples)
+    assert checking[4] == fresh[4] == Placement(state).size[1], samples
+    assert checking[5] == fresh[5], samples
 
 
 def run():

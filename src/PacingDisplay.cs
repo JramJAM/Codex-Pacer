@@ -29,9 +29,11 @@ namespace Pacer
             var p = expired || (weekly && stale) ? null : last;
             Remaining = p == null ? 0 : (double)p.Remaining;
             if (!weekly || p == null) SetForecast("", "");
-            string notice = weekly && (expired || (stale && last != null)) ? "Waiting for a fresh weekly reading. " :
-                expired ? "Waiting for a new daily reading. " :
-                stale && p != null ? "Last known values only. " : "";
+            // The existing status line covers an in-flight check. A temporary
+            // notice would increase the minimum height of a restored dashboard.
+            string notice = "";
+            if (!checking && p == null && last != null)
+                notice = weekly ? "Waiting for a fresh weekly reading. " : "Waiting for a new daily reading. ";
             notice = (notice + error + " " + warning + " " + modeWarning).Trim();
             Text("Notice", notice);
             Text("Status", checking ? "Checking Codex…" : p == null ? "No current reading" :
