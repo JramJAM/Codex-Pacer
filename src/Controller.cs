@@ -86,6 +86,7 @@ namespace Pacer
             view.SwitchPacing.Click += delegate {
                 if (view.Layout.IsCompact) ChangeMode(!mode.Weekly);
             };
+            view.ReturnDashboard.Click += delegate { SetCompact(false); };
             view.CompactMode.Click += delegate { SetCompact(true); };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);

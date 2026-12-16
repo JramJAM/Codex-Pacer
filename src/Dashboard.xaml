@@ -180,7 +180,7 @@
                   </StackPanel>
                 </Grid>
                 <DockPanel>
-                  <TextBlock Name="CompactStatus" DockPanel.Dock="Top" TextAlignment="Right"
+                  <TextBlock Name="CompactStatus" DockPanel.Dock="Top" Margin="0,0,30,0" TextAlignment="Right"
                              Text="{Binding Text, ElementName=Status}" FontSize="13"
                              Visibility="{Binding Visibility, ElementName=CompactSummary}"
                              Foreground="{DynamicResource Secondary}"/>
@@ -213,7 +213,7 @@
               </TextBlock>
             </StackPanel>
           </Border>
-          <!-- A single hit target covers the card, leaving its text accessible to screen readers. -->
+          <!-- The card handles switching and dragging underneath the separate return button. -->
           <Button Name="SwitchPacing" TabIndex="0" Cursor="Hand"
                   AutomationProperties.HelpText="Drag to move. Press Escape for the full dashboard or F5 to refresh."
                   ToolTipService.Placement="Mouse" ToolTipService.ShowsToolTipOnKeyboardFocus="False"
@@ -248,6 +248,17 @@
                 </ControlTemplate.Triggers>
               </ControlTemplate>
             </Button.Template>
+          </Button>
+          <Button Name="ReturnDashboard" TabIndex="1" Cursor="Hand"
+                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,7,0"
+                  Width="26" Height="26" Padding="0"
+                  AutomationProperties.Name="Return to dashboard" ToolTip="Return to dashboard (Esc)"
+                  Visibility="{Binding Visibility, ElementName=CompactSummary}">
+            <Canvas Width="16" Height="16" IsHitTestVisible="False">
+              <Path Stroke="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Canvas}}"
+                    StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Data="M6,1.5 L1.5,6 L6,10.5 M2,6 H9 A5,5 0 0 1 14,11 V14"/>
+            </Canvas>
           </Button>
           <StackPanel Name="Details" Grid.Row="1" Margin="0,12,0,0">
             <Border Name="Times" Style="{StaticResource Panel}" Padding="17,14">

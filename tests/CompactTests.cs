@@ -110,6 +110,20 @@ namespace Pacer
             Check(startingMode.IsChecked == true, "return to starting mode");
         }
 
+        static Button CheckReturn(Window window)
+        {
+            var back = (Button)window.FindName("ReturnDashboard");
+            var status = (TextBlock)window.FindName("CompactStatus");
+            var edge = status.TranslatePoint(new Point(status.ActualWidth, status.ActualHeight / 2), back);
+            var center = new Point(back.ActualWidth / 2, back.ActualHeight / 2);
+            var hit = window.InputHitTest(back.TranslatePoint(center, window)) as DependencyObject;
+            Check(back.IsVisible && back.IsEnabled && new ButtonAutomationPeer(back).GetName() == "Return to dashboard"
+                && Equals(back.ToolTip, "Return to dashboard (Esc)") && edge.X < 0 && edge.X > -10
+                && Math.Abs(edge.Y - center.Y) < 3 && hit != null && (hit == back || back.IsAncestorOf(hit)),
+                "return button placement and hit target " + edge);
+            return back;
+        }
+
         internal static void CheckTheme(Window window)
         {
             var toggle = (Button)window.FindName("CompactMode");
@@ -121,6 +135,7 @@ namespace Pacer
                 new Point(66, 66)), "themed card");
             Check(summary.IsVisible && ((SolidColorBrush)summary.Foreground).Color ==
                 ((SolidColorBrush)window.FindResource("Ink")).Color && toggle.IsEnabled, "theme");
+            CheckReturn(window);
             Press(card, Key.Escape);
         }
 
@@ -182,13 +197,17 @@ namespace Pacer
                 w.Left += 20;
                 w.Top += 10;
                 var moved = w.RestoreBounds;
-                Press(mode == daily ? (UIElement)card : w, Key.Escape);
+                var back = CheckReturn(w);
+                Click(back);
                 await Task.Delay(160);
                 CheckCorners(w, false);
                 Check(w.MinWidth == 340 && w.WindowStyle == WindowStyle.SingleBorderWindow && w.ResizeMode == ResizeMode.CanResize &&
                     w.IsVisible && toggle.IsVisible && refresh.IsVisible && footerStatus.IsVisible &&
                     !status.IsVisible && Math.Abs(w.Left - full.Left) < 1 && Math.Abs(w.Top - full.Top) < 1,
-                    "Escape restores controls and position");
+                    "arrow restores controls and position");
+                Check(!back.IsVisible && toggle.IsKeyboardFocused && mode.IsChecked == true &&
+                    Math.Abs(w.ActualWidth - full.Width) < 1 && Math.Abs(w.ActualHeight - full.Height) < 1,
+                    "arrow restores size, mode and focus");
                 Press(toggle, Key.Escape);
                 Check(!w.IsVisible, "full Escape hides");
                 pacer.Show();
@@ -221,7 +240,7 @@ namespace Pacer
             Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 483) < 1 && !toggle.IsVisible && status.IsVisible &&
                 scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "large text from maximized");
             capture(w, "focused-contrast");
-            Press(w, Key.Escape);
+            Click(CheckReturn(w));
             await Task.Delay(240);
             Check(w.WindowState == WindowState.Maximized, "restore maximized");
             w.WindowState = WindowState.Normal;

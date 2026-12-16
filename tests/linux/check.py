@@ -447,6 +447,28 @@ def run():
         assert w.switch.get_tooltip_text() == "Switch to Daily Allowance"
         print("Dashboard", app.full.get_size(), "Widget", w.get_size(), flush=True)
         snapshot("widget")
+        assert w.back.get_accessible().get_name() == "Return to dashboard"
+        assert w.back.get_tooltip_text() == "Return to dashboard (Esc)"
+        assert w.get_focus() == w.switch and w.back.get_can_focus()
+        assert not w.back.is_ancestor(w.switch)
+        assert w.get_size() == (w.switch.get_allocated_width(), w.switch.get_allocated_height())
+
+        def check_return_position():
+            status = w.card.status
+            x, y = w.back.translate_coordinates(status, 0, 0)
+            assert x == status.get_allocated_width() + 6
+            assert abs(2 * y + w.back.get_allocated_height() - status.get_allocated_height()) <= 1
+            right, top = w.back.translate_coordinates(w, w.back.get_allocated_width(), 0)
+            assert right < w.get_size().width and top >= 0
+
+        check_return_position()
+        w.back.clicked()
+        yield
+        assert app.full.get_mapped() and not app.place.compact and app.data["Weekly"]
+        assert not w.get_visible() and not Placement(state).compact
+        app.full.compact.clicked()
+        yield
+        assert w.get_mapped() and w.get_focus() == w.switch
         event = SimpleNamespace(button=1, type=Gdk.EventType.BUTTON_PRESS, x_root=20, y_root=30,
                                 state=Gdk.ModifierType.BUTTON1_MASK, time=1)
         w.press(w.switch, event)
@@ -461,6 +483,14 @@ def run():
         w.release(w.switch, event)
         yield
         assert moves and not app.data["Weekly"]
+        check_return_position()
+        w.back.grab_focus()
+        app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
+        yield
+        assert app.full.get_mapped() and not app.place.compact and not app.data["Weekly"]
+        app.full.compact.clicked()
+        yield
+        assert w.get_mapped() and w.get_focus() == w.switch
         app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
         yield
         assert app.data["Weekly"]

@@ -15,6 +15,7 @@ namespace Pacer
         public readonly Window Window;
         internal string TrayLabel { get; private set; }
         public Button SwitchPacing { get { return Get<Button>("SwitchPacing"); } }
+        public Button ReturnDashboard { get { return Get<Button>("ReturnDashboard"); } }
         public Button CompactMode { get { return Get<Button>("CompactMode"); } }
         public Button Refresh { get { return Get<Button>("Refresh"); } }
         public CheckBox Startup { get { return Get<CheckBox>("Startup"); } }

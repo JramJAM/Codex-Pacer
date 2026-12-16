@@ -121,6 +121,22 @@ class Card:
             item.set_visible(bool(t[key]))
 
 
+def draw_return(widget, ctx):
+    ink = widget.get_style_context().get_color(widget.get_state_flags())
+    Gdk.cairo_set_source_rgba(ctx, ink)
+    ctx.translate(widget.get_allocated_width() / 2 - 8, widget.get_allocated_height() / 2 - 8)
+    ctx.set_line_width(1.8)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.move_to(6, 1.5)
+    ctx.line_to(1.5, 6)
+    ctx.line_to(6, 10.5)
+    ctx.move_to(2, 6)
+    ctx.arc(9, 11, 5, -math.pi / 2, 0)
+    ctx.line_to(14, 14)
+    ctx.stroke()
+
+
 class Widget(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=TITLE)
@@ -141,7 +157,21 @@ class Widget(Gtk.ApplicationWindow):
         self.switch.get_style_context().add_class("card")
         self.switch.get_accessible().set_description(
             "Drag to move. Press Escape for the full dashboard or F5 to refresh.")
-        self.add(self.switch)
+        # Give the return button its own input window outside the drag/switch target.
+        overlay = Gtk.Overlay()
+        overlay.add(self.switch)
+        self.add(overlay)
+        self.card.status.set_margin_end(28)
+        self.back = Gtk.Button()
+        self.back.get_style_context().add_class("return-button")
+        self.back.get_accessible().set_name("Return to dashboard")
+        self.back.set_tooltip_text("Return to dashboard (Esc)")
+        self.back.connect("clicked", lambda _: app.select(False))
+        arrow = Gtk.DrawingArea(width_request=16, height_request=16)
+        arrow.connect("draw", draw_return)
+        self.back.add(arrow)
+        overlay.add_overlay(self.back)
+        overlay.connect("get-child-position", self.position_return)
         self.start = None
         self.switch.connect("clicked", lambda _: app.change_mode(not app.data["Weekly"]))
         self.switch.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
@@ -150,7 +180,15 @@ class Widget(Gtk.ApplicationWindow):
         self.switch.connect("button-release-event", self.release)
         self.connect("size-allocate", self.shape)
         self.connect("map", lambda w: self.shape(w, w.get_allocation()))
-        self.switch.show_all()
+        overlay.show_all()
+
+    def position_return(self, overlay, button, area):
+        status = self.card.status.get_allocation()
+        size = button.get_preferred_size()[1]
+        area.x = status.x + status.width + 6
+        area.y = status.y + (status.height - size.height) // 2
+        area.width, area.height = size.width, size.height
+        return True
 
     def shape(self, window, size):
         if not self.get_realized():

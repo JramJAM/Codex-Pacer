@@ -35,6 +35,8 @@ Verify that **Save** updates **Next allowance** immediately in Daily Allowance a
 
 Use **Hide to tray** or Escape on the dashboard to keep Pacer running. Restore it from the tray, then close the dashboard with **X** and verify that the process exits and the tray icon disappears. Closing the color picker should leave the dashboard open.
 
+In Compact Mode, use the curved arrow beside the update time or press Escape to restore the dashboard. Check that the saved size and position return and the rest of the card still switches modes and supports dragging.
+
 Launch the executable with `--tray` to test the hidden sign-in path. A second `--tray` launch should exit quietly, while a normal launch should open the existing dashboard.
 
 For a live check sign in separately through Codex, launch Pacer, verify a successful refresh and test reopening from the notification area. Pacer uses the [Codex app-server rate limits request](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt) over standard input and output. It starts a local server for each check and closes it after reading the weekly window. Keep live screenshots and saved balances private.

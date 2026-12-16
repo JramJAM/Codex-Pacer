@@ -180,7 +180,10 @@ class Pacer(Gtk.Application):
             else:
                 self.dismiss()
         elif self.place.compact and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            self.widget.switch.clicked()
+            if self.widget.get_focus() == self.widget.back:
+                self.widget.back.clicked()
+            else:
+                self.widget.switch.clicked()
         elif event.keyval == Gdk.KEY_F5:
             self.refresh()
         elif event.keyval in (Gdk.KEY_q, Gdk.KEY_Q) and event.state & Gdk.ModifierType.CONTROL_MASK:
