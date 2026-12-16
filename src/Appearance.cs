@@ -89,8 +89,8 @@ namespace Pacer
 
             string action = contrast ? "Use system default" :
                 dark ? "Switch to light mode" : "Switch to dark mode";
-            ((UIElement)window.FindName("SunIcon")).Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
-            ((UIElement)window.FindName("MoonIcon")).Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
+            ((UIElement)window.FindName("MoonIcon")).Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
+            ((UIElement)window.FindName("SunIcon")).Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
             toggle.ToolTip = action;
             AutomationProperties.SetName(toggle, action);
 

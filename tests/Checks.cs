@@ -214,8 +214,8 @@ namespace Pacer
                 {
                     bool dark = isDark();
                     string action = dark ? "Switch to light mode" : "Switch to dark mode";
-                    if (((UIElement)window.FindName("SunIcon")).IsVisible != dark ||
-                        ((UIElement)window.FindName("MoonIcon")).IsVisible == dark ||
+                    if (((UIElement)window.FindName("MoonIcon")).IsVisible != dark ||
+                        ((UIElement)window.FindName("SunIcon")).IsVisible == dark ||
                         AutomationProperties.GetName(button) != action || (string)button.ToolTip != action)
                         throw new Exception("Appearance action label");
                     var bounds = button.TransformToAncestor(window).TransformBounds(new Rect(button.RenderSize));

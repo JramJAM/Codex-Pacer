@@ -89,7 +89,7 @@ class Appearance(Gtk.Box):
         ctx.set_line_width(2)
         ctx.set_line_cap(cairo.LINE_CAP_ROUND)
         ctx.set_line_join(cairo.LINE_JOIN_ROUND)
-        if self.target == "light":
+        if not self.current_dark:
             ctx.arc(12, 12, 4, 0, math.tau)
             for _ in range(4):
                 ctx.move_to(12, 2)
@@ -108,15 +108,16 @@ class Appearance(Gtk.Box):
 
     def update(self, name):
         theme = self.app.style.themes.get(name)
-        if theme:
+        if theme and not self.app.style.contrast:
             dark = theme["Dark"]
-        elif name == "system":
+        elif name == "system" or self.app.style.contrast:
             dark = self.app.style.desktop_mode == "dark"
         else:
             dark = name == "dark"
-        self.target = "light" if dark else "dark"
-        self.next_mode = "system" if self.target == self.app.style.desktop_mode else self.target
-        action = "Switch to " + self.target + " mode"
+        self.current_dark = dark
+        target = "light" if dark else "dark"
+        self.next_mode = "system" if target == self.app.style.desktop_mode else target
+        action = "Switch to " + target + " mode"
         if self.app.style.contrast:
             self.next_mode = "system"
             action = "Use system default"

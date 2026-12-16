@@ -146,6 +146,7 @@ def run():
         while "theme" in app.pending:
             yield
         first = app.style.current
+        assert toolbar.current_dark == (first == "dark")
         assert first in ("dark", "light") and first != desktop
         # Simulate restoring a manual choice with no previous desktop snapshot.
         app.style.desktop_mode = None
@@ -186,6 +187,7 @@ def run():
                 yield
             assert app.style.current == name, (name, app.style.current)
             if name in app.style.themes:
+                assert toolbar.current_dark == app.style.themes[name]["Dark"]
                 target = "light" if app.style.themes[name]["Dark"] else "dark"
                 assert toolbar.next_mode == ("system" if target == desktop else target)
             if name == next(iter(app.style.themes)):

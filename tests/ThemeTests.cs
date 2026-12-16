@@ -83,6 +83,8 @@ namespace Pacer
                     Check(new AppearanceChoice(directory).ThemeId == theme.Id, "persisted ID");
                     Check(Token(window, "Surface") == theme.Roles["appBackground"] &&
                         Token(picker.Window, "Card") == theme.Roles["surface"], "live resources");
+                    Check(((UIElement)window.FindName(theme.Dark ? "MoonIcon" : "SunIcon")).IsVisible,
+                          "current appearance icon");
                     CheckBadge(window, theme.Name);
                     CompactTests.CheckTheme(window);
                     TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
@@ -106,6 +108,8 @@ namespace Pacer
                     TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
                     Check(Token(window, "Ink") == Colors.White && appearance.Active == theme, "contrast override");
                     appearance.Apply();
+                    Check(((UIElement)window.FindName(theme.Dark ? "MoonIcon" : "SunIcon")).IsVisible,
+                          "current appearance icon");
                     CheckBadge(window, theme.Name);
                     Check(Token(window, "Ink") == theme.Roles["primaryText"], "contrast recovery");
                     int index = Array.IndexOf(cards, card);
