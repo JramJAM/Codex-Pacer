@@ -3,6 +3,7 @@ import math
 import cairo
 from gi.repository import Gtk, Gdk, Pango
 from integration import TITLE
+from appearance import Appearance
 
 
 def column(spacing=8):
@@ -247,13 +248,7 @@ class Dashboard(Gtk.ApplicationWindow):
         self.enabled.connect("toggled", lambda _: app.schedule())
         main.add(self.sleep)
         main.add(Gtk.Separator())
-        self.theme = Gtk.ComboBoxText()
-        self.theme.get_accessible().set_name("Appearance")
-        for name, title in [("system", "System Default"), ("light", "Light"), ("dark", "Dark")]:
-            self.theme.append(name, title)
-        for theme in themes:
-            self.theme.append(theme["Id"], theme["Name"])
-        self.theme.connect("changed", lambda item: app.command("theme", item.get_active_id()))
+        self.theme = Appearance(self, app, themes)
         main.add(row(label("Appearance"), self.theme))
         self.points = Gtk.CheckButton(label="Show points on tray icon")
         self.points.connect("toggled", lambda w: app.command("points" if w.get_active() else "clock"))
@@ -295,6 +290,6 @@ class Dashboard(Gtk.ApplicationWindow):
         self.refresh.set_sensitive(not data["Checking"])
         (self.weekly if data["Weekly"] else self.daily).set_active(True)
         self.points.set_active(data["ShowPoints"])
-        self.theme.set_active_id(data["Theme"])
+        self.theme.update(data["Theme"])
         self.sleep.set_visible(data["Weekly"])
         self.enabled.set_active(data["Enabled"])

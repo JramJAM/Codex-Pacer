@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Input;
 
 namespace Pacer
 {
@@ -53,11 +54,23 @@ namespace Pacer
             var appearance = pacer.Appearance;
             var catalog = ThemeCatalog.Load();
             var palette = (Button)window.FindName("OpenThemes");
-            palette.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var picker = appearance.Picker;
+            var showing = window.Dispatcher.InvokeAsync(() => palette.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             await Task.Delay(180);
+            var picker = appearance.Picker;
             var cards = picker.Choices.Children.Cast<RadioButton>().ToArray();
             Check(cards.Length == catalog.Themes.Count + 1 && cards[0].IsChecked == true, "System Default");
+            Check(((ItemsControl)cards[0].Template.FindName("Colors", cards[0])).Visibility == Visibility.Collapsed,
+                "no custom swatches for system");
+            Check(System.Windows.Automation.AutomationProperties.GetName(palette) == "Color themes", "palette button");
+            foreach (Key key in new[] { Key.End, Key.Home, Key.Down, Key.Up })
+            {
+                var press = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(picker.Window), 0, key)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                cards.Single(c => c.IsChecked == true).RaiseEvent(press);
+                var target = key == Key.End ? cards.Last() : key == Key.Down ? cards[1] : cards[0];
+                Check(press.Handled && target.IsChecked == true && appearance.Active == target.Tag, "keyboard " + key);
+            }
+            await Task.Delay(100);
             capture(picker.Window, "themes");
             if (!SystemParameters.HighContrast)
             {
@@ -78,8 +91,10 @@ namespace Pacer
                     PaceDashboardTests.CheckModeColors(window);
                     SleepPaceTests.CheckFields(window);
                     ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
-                    Check(((SolidColorBrush)card.Resources["DemoBadge"]).Color == Token(window, "Badge") &&
-                        ((SolidColorBrush)card.Resources["DemoHeader"]).Color == Token(window, "Header"), "preview");
+                    card.ApplyTemplate();
+                    var preview = (ItemsControl)card.Template.FindName("Colors", card);
+                    Check(preview.Items.Cast<SolidColorBrush>().Select(b => b.Color).SequenceEqual(theme.Swatches) &&
+                        ((TextBlock)card.Template.FindName("Description", card)).Text == theme.Description, "preview");
                     foreach (var value in ThemeColors.Custom(theme))
                         Check(theme.Swatches.Contains(Token(window, value.Key)), "palette-only colors");
                     Check(Appearance.Contrast(Token(window, "MeterColor"), Token(window, "Track")) >= 3,
@@ -141,8 +156,10 @@ namespace Pacer
             Check(light != Token(window, "Surface"), "Windows updates after restoration");
             ((Button)picker.Window.FindName("Done")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(appearance.Picker == null, "picker close");
+            await showing;
+            var hiding = window.Dispatcher.InvokeAsync(window.Hide);
             appearance.OpenThemes();
-            window.Hide();
+            await hiding;
             Check(appearance.Picker == null, "hide with picker open");
             pacer.Show();
             Console.WriteLine("Checked " + cards.Length + " choices, persistence, fallback and live updates.");

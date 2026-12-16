@@ -44,3 +44,7 @@ GDK_BACKEND=x11 GDK_DPI_SCALE=1.5 python3 -B tests/linux/check.py
 The first command builds and runs shared C# checks and the GTK workflow. The second repeats the desktop checks with enlarged text on X11. Tests create a temporary home, private D-Bus session, fictional Codex process and separate XDG directories. They exercise both modes, errors and recovery, the theme catalog, settings, simulated gesture handlers and process restart. To inspect rendered samples, set `PACER_LINUX_IMAGES` to a new empty local directory. Remove the images after review.
 
 For desktop verification, also check real pointer drags, panel menus, sign-in startup and notifications on the intended compositor. A simulated tray host cannot establish what a particular shell displays.
+
+## Color themes
+
+The GTK appearance toolbar and modal picker live in `src/Linux/appearance.py`. The palette button opens System Default and the shared catalog. Clicking or using arrows, Home or End applies and saves immediately. Done and Escape keep the current choice. The sun/moon switch requests a GTK light or dark variant.

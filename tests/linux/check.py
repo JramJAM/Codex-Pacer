@@ -85,11 +85,12 @@ def run():
     app = Pacer()
     errors = []
 
-    def snapshot(name):
+    def snapshot(name, window=None):
         path = os.environ.get("PACER_LINUX_IMAGES")
         if path:
             import cairo
-            win = app.window
+            win = window or app.window
+            win.check_resize()
             surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, win.get_allocated_width(), win.get_allocated_height())
             win.draw(cairo.Context(surface))
             surface.write_to_png(str(Path(path) / (name + ".png")))
@@ -137,18 +138,47 @@ def run():
         assert (tests / "catalog.sha256").read_bytes() == (hashlib.sha256(raw).hexdigest() + "\n").encode()
         expected = [(theme["id"], theme["name"]) for theme in json.loads(raw)["themes"]]
         assert expected and [(key, item["Name"]) for key, item in app.style.themes.items()] == expected
-        for name in ["dark", "light", *app.style.themes, "system"]:
-            app.full.theme.set_active_id(name)
+        toolbar = app.full.theme
+        toolbar.toggle.clicked()
+        yield
+        while "theme" in app.pending:
             yield
-            assert app.style.current == name
+        first = app.style.current
+        assert first in ("dark", "light")
+        toolbar.toggle.clicked()
+        yield
+        while "theme" in app.pending:
+            yield
+        assert app.style.current == ("light" if first == "dark" else "dark")
+        toolbar.palette.clicked()
+        yield
+        assert toolbar.picker.get_modal() and toolbar.picker.get_visible()
+        choices = toolbar.choices
+        assert app.style.current in ("light", "dark"), "Opening the picker changed the manual preference"
+        assert not choices.get_row_at_index(0).preview.get_visible()
+        for key, target in ((Gdk.KEY_End, expected[-1][0]), (Gdk.KEY_Home, "system"),
+                            (Gdk.KEY_Down, expected[0][0]), (Gdk.KEY_Up, "system")):
+            assert toolbar.key(toolbar.picker, SimpleNamespace(keyval=key, state=0))
+            yield
+            while "theme" in app.pending:
+                yield
+            assert app.style.current == target, (key, target, app.style.current)
+        assert [card.key for card in choices] == ["system", *app.style.themes]
+        for i, name in enumerate([*app.style.themes, "system"]):
+            choices.select_row(choices.get_row_at_index((i+1) % len(choices)))
+            yield
+            while "theme" in app.pending:
+                yield
+            assert app.style.current == name, (name, app.style.current)
             if name == next(iter(app.style.themes)):
                 yield
                 snapshot("scheme")
+                snapshot("picker", toolbar.picker)
                 settings = app.style.settings
                 original = settings.props.gtk_theme_name
                 settings.props.gtk_theme_name = "HighContrast"
                 yield
-                assert app.style.roles is None
+                assert app.style.roles is None and not choices.get_selected_row().preview.get_visible()
                 settings.props.gtk_theme_name = original
                 yield
                 assert app.style.roles
@@ -158,6 +188,12 @@ def run():
             yield
             app.full.compact.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.refresh.set_sensitive(True)
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        assert toolbar.picker is None
+        toolbar.palette.clicked()
+        yield
+        toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
+        assert toolbar.picker is None and app.style.current == "system"
         app.full.compact.clicked()
         yield
         w = app.widget

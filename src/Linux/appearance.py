@@ -1,0 +1,188 @@
+"""The GTK theme chooser shares the desktop catalog and saved appearance."""
+import math
+from gi.repository import Gdk, Gtk, Pango
+
+
+def icon_button(name, callback):
+    button = Gtk.Button()
+    button.set_size_request(36, 36)
+    button.get_style_context().add_class("appearance-button")
+    button.get_accessible().set_name(name)
+    button.set_tooltip_text(name)
+    button.connect("clicked", lambda _: callback())
+    return button
+
+
+def draw_palette(widget, ctx):
+    ink = widget.get_style_context().get_color(widget.get_state_flags())
+    Gdk.cairo_set_source_rgba(ctx, ink)
+    ctx.translate(widget.get_allocated_width() / 2, widget.get_allocated_height() / 2)
+    ctx.scale(.8, .8)
+    ctx.translate(-12, -12)
+    ctx.set_line_width(1.8)
+    ctx.move_to(12, 2)
+    ctx.curve_to(6, 2, 2, 6, 2, 12)
+    ctx.curve_to(2, 18, 7, 22, 12, 22)
+    ctx.curve_to(15, 22, 15, 20, 14, 18)
+    ctx.curve_to(13, 16, 14, 15, 16, 15)
+    ctx.line_to(18, 15)
+    ctx.curve_to(21, 15, 22, 13, 22, 11)
+    ctx.curve_to(22, 6, 17, 2, 12, 2)
+    ctx.stroke()
+    for x, y in ((6.5, 12), (9, 7.5), (14, 6.8), (18, 10)):
+        ctx.arc(x, y, 1.6, 0, math.tau)
+        ctx.fill()
+
+
+def text(value, style=None):
+    item = Gtk.Label(label=value, xalign=0)
+    item.set_line_wrap(True)
+    item.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    item.set_max_width_chars(40)
+    if style:
+        item.get_style_context().add_class(style)
+    return item
+
+
+def swatches(widget, ctx, colors):
+    style = widget.get_style_context()
+    ink = style.get_color(widget.get_state_flags())
+    ctx.set_line_width(1)
+    for i, value in enumerate(colors):
+        color = Gdk.RGBA()
+        color.parse(value)
+        Gdk.cairo_set_source_rgba(ctx, color)
+        x = 1 + i * 22
+        for j, (cx, cy) in enumerate(((x+15, 5), (x+15, 25), (x+5, 25), (x+5, 5))):
+            ctx.arc(cx, cy, 5, (j-1) * math.pi/2, j * math.pi/2)
+        ctx.close_path()
+        ctx.fill_preserve()
+        ctx.set_source_rgba(ink.red, ink.green, ink.blue, .35)
+        ctx.stroke()
+
+
+class Appearance(Gtk.Box):
+    def __init__(self, owner, app, themes):
+        super().__init__(spacing=6)
+        self.owner, self.app = owner, app
+        self.picker = None
+        self.themes = [dict(Id="system", Name="System Default", Description="Follow desktop colors and appearance.",
+                            Swatches=None)] + themes
+        self.palette = icon_button("Color themes", self.open)
+        icon = Gtk.DrawingArea(width_request=20, height_request=20)
+        icon.connect("draw", draw_palette)
+        self.palette.add(icon)
+        self.add(self.palette)
+        self.toggle = icon_button("Switch appearance", lambda: app.command("theme", self.next_mode))
+        self.add(self.toggle)
+
+    def update(self, name):
+        theme = self.app.style.themes.get(name)
+        if theme:
+            dark = theme["Dark"]
+        elif name == "system":
+            found, background = self.get_style_context().lookup_color("theme_bg_color")
+            dark = found and background.green < .5
+        else:
+            dark = name == "dark"
+        self.next_mode = "light" if dark else "dark"
+        action = "Switch to " + self.next_mode + " mode"
+        self.toggle.set_label("☀" if dark else "☾")
+        self.toggle.set_tooltip_text(action)
+        self.toggle.get_accessible().set_name(action)
+        self.toggle.set_sensitive(not self.app.style.contrast)
+        if self.picker:
+            current = None
+            for card in self.choices.get_children():
+                card.check.set_opacity(1 if card.key == name else 0)
+                card.preview.set_visible(card.key != "system" and not self.app.style.contrast)
+                if card.key == name:
+                    current = card
+            if "theme" not in self.app.pending:
+                self.choices.select_row(current)
+
+    def open(self):
+        if self.picker:
+            self.picker.present()
+            return
+        dialog = Gtk.Dialog(title="Color themes", transient_for=self.owner, modal=True, destroy_with_parent=True)
+        self.picker = dialog
+        dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        monitor = self.owner.get_display().get_monitor_at_window(self.owner.get_window()).get_workarea()
+        dialog.set_default_size(min(680, int(monitor.width * .95)), min(620, int(monitor.height * .9)))
+        dialog.add_button("_Done", Gtk.ResponseType.CLOSE)
+        dialog.connect("response", lambda *_: dialog.destroy())
+        dialog.connect("destroy", lambda *_: setattr(self, "picker", None))
+        dialog.connect("key-press-event", self.key)
+        box = dialog.get_content_area()
+        box.set_border_width(16)
+        box.set_spacing(6)
+        box.add(text("Color themes", "title-value"))
+        box.add(text("Choose a theme to apply it immediately."))
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        box.pack_start(scroll, True, True, 6)
+        self.choices = Gtk.ListBox()
+        self.choices.get_accessible().set_name("Color themes")
+        self.choices.get_style_context().add_class("themes")
+        scroll.add(self.choices)
+        for theme in self.themes:
+            self.choices.add(self.card(theme))
+        box.show_all()
+        self.update(self.app.style.current)
+        # Initial keyboard focus can select the first row when GTK maps the dialog.
+        # Bind after focusing so opening from a manual mode never saves System Default.
+        dialog.show()
+        (self.choices.get_selected_row() or self.choices.get_row_at_index(0)).grab_focus()
+        self.update(self.app.style.current)
+        self.choices.connect("row-selected", self.changed)
+
+    def card(self, theme):
+        card = Gtk.ListBoxRow()
+        card.key = theme["Id"]
+        mode = "Automatic" if card.key == "system" else "Dark" if theme["Dark"] else "Light"
+        card.get_accessible().set_name(theme["Name"] + ", " + mode)
+        card.get_accessible().set_description(theme["Description"])
+        line = Gtk.Box(spacing=10)
+        card.add(line)
+        content = Gtk.Box(spacing=8)
+        line.pack_start(content, True, True, 0)
+        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        details.set_valign(Gtk.Align.CENTER)
+        title = Gtk.Box(spacing=10)
+        title.add(text(theme["Name"], "theme-name"))
+        title.add(text(mode, "caption"))
+        details.add(title)
+        details.add(text(theme["Description"], "caption"))
+        content.pack_start(details, True, True, 0)
+        card.preview = Gtk.DrawingArea(width_request=110, height_request=30,
+                                       valign=Gtk.Align.CENTER, halign=Gtk.Align.START)
+        if theme["Swatches"]:
+            card.preview.connect("draw", swatches, theme["Swatches"])
+        content.add(card.preview)
+        content.connect("size-allocate", lambda box, rect: box.set_orientation(
+            Gtk.Orientation.VERTICAL if rect.width < 440 else Gtk.Orientation.HORIZONTAL))
+        card.check = text("✓", "title-value")
+        line.add(card.check)
+        return card
+
+    def changed(self, choices, card):
+        if card and (card.key != self.app.style.current or "theme" in self.app.pending):
+            self.app.command("theme", card.key)
+
+    def key(self, dialog, event):
+        if event.keyval == Gdk.KEY_Escape:
+            dialog.destroy()
+            return True
+        card = self.choices.get_focus_child() or self.choices.get_selected_row() or self.choices.get_row_at_index(0)
+        if card:
+            i = card.get_index()
+            last = len(self.themes) - 1
+            target = {Gdk.KEY_Home: 0, Gdk.KEY_End: last, Gdk.KEY_Up: i-1, Gdk.KEY_Down: i+1,
+                      Gdk.KEY_Left: i-1, Gdk.KEY_Right: i+1}.get(event.keyval)
+            if target is not None:
+                item = self.choices.get_row_at_index(max(0, min(last, target)))
+                item.grab_focus()
+                self.choices.select_row(item)
+                return True
+        return self.app.key(dialog, event)

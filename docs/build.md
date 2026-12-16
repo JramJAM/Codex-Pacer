@@ -32,3 +32,7 @@ For a live check sign in separately through Codex, launch Pacer, verify a succes
 ## Updating the theme catalog
 
 Only update themes on explicit request. From a sibling Modern Color Schemes checkout, run `npm run catalog -- --only JAM-Codex-Pacer` to compare the export with this project. For another location, add `--checkout <path>`. Review the proposed changes, including theme order and saved IDs. Append `--apply <reviewed-sha256>` using the reviewed export digest to import it. Review both the catalog and `tests/catalog.sha256`, then run the platform checks. The checksum is for tests only. Regular builds work without the exporter.
+
+## Color themes
+
+The palette button beside the light/dark switch opens a modal list. Keep System Default first, then the catalog in order with descriptions and five swatches. Click or use arrows, Home or End to save a choice immediately. Done and Escape retain it.

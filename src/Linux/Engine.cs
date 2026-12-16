@@ -94,7 +94,8 @@ namespace Pacer
                 var roles = new System.Collections.Generic.Dictionary<string, string>();
                 foreach (var pair in theme.Roles)
                     roles.Add(pair.Key, "#" + (pair.Value.ToArgb() & 0xffffff).ToString("X6"));
-                themes.Add(new { theme.Id, theme.Name, Roles = roles });
+                var swatches = Array.ConvertAll(theme.Swatches, c => "#" + (c.ToArgb() & 0xffffff).ToString("X6"));
+                themes.Add(new { theme.Id, theme.Name, theme.Dark, theme.Description, Swatches = swatches, Roles = roles });
             }
             try
             {

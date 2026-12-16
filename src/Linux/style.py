@@ -7,11 +7,23 @@ BASE = """
 .caption { font-size: 92%; }
 .card { border-radius: 12px; padding: 10px; }
 .card:focus { outline-offset: -4px; }
+.appearance-button { min-width: 24px; padding: 4px; font-size: 125%; }
+.theme-name { font-weight: bold; font-size: 108%; }
+.themes { background: transparent; }
+.themes row {
+ margin: 3px 5px; padding: 10px 12px; border-radius: 9px;
+ border: 1px solid alpha(currentColor, .35);
+}
+.themes row:selected { padding: 9px 11px; border: 2px solid currentColor; }
+.themes row:focus { outline-offset: -4px; }
 """
 
 CUSTOM = """
 window, menu, popover, .background { background-color: %(appBackground)s; color: %(primaryText)s; }
 label { color: inherit; }
+.themes row { background: %(surface)s; color: %(primaryText)s; border-color: %(controlBorder)s; }
+.themes row:hover { border-color: %(focusIndicator)s; }
+.themes row:selected { border-color: %(selectedBorder)s; }
 button, checkbutton, radiobutton, modelbutton, menuitem {
  background-image: none; background-color: %(secondaryAction)s; color: %(onSecondaryAction)s;
  border-color: %(controlBorder)s; box-shadow: none; text-shadow: none;
@@ -38,6 +50,7 @@ class Style:
     def __init__(self, themes, redraw):
         self.themes = {item["Id"]: item for item in themes}
         self.current = "system"
+        self.contrast = False
         self.redraw = redraw
         self.settings = Gtk.Settings.get_default()
         self.provider = Gtk.CssProvider()
@@ -48,6 +61,7 @@ class Style:
     def apply(self, name):
         self.current = name
         contrast = "highcontrast" in self.settings.props.gtk_theme_name.lower().replace("-", "")
+        self.contrast = contrast
         if not contrast and name in ("dark", "light"):
             self.settings.props.gtk_application_prefer_dark_theme = name == "dark"
         else:

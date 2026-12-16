@@ -2,9 +2,7 @@
 using System.Linq;
 using System.Reflection;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -14,7 +12,7 @@ namespace Pacer
     internal sealed class ThemePicker
     {
         internal readonly Window Window;
-        internal readonly UniformGrid Choices;
+        internal readonly StackPanel Choices;
         readonly ScrollViewer viewport;
         readonly Action<Theme> select;
 
@@ -25,7 +23,7 @@ namespace Pacer
                 Window = (Window)XamlReader.Load(stream);
             Window.Resources.MergedDictionaries.Add(owner.Resources);
             Window.Owner = owner;
-            Choices = (UniformGrid)Window.FindName("Choices");
+            Choices = (StackPanel)Window.FindName("Choices");
             viewport = (ScrollViewer)Window.FindName("Viewport");
             viewport.SizeChanged += delegate { Reflow(); };
             ((Button)Window.FindName("Done")).Click += delegate { Window.Close(); };
@@ -45,42 +43,37 @@ namespace Pacer
 
         void Add(Theme theme)
         {
-            string name = theme == null ? "System Default" : theme.Name;
             var option = new RadioButton
             {
                 Style = (Style)Window.FindResource("Choice"),
-                GroupName = "Themes", Content = name, Tag = theme,
-                ToolTip = theme == null ? "Follow Windows appearance and accent" : theme.Description,
-                TabIndex = 0
+                GroupName = "Themes", Tag = theme, TabIndex = 0
             };
-            AutomationProperties.SetName(option, name);
-            if (theme != null) Preview(option, ThemeColors.Custom(theme), theme.Swatches);
+            Preview(option, theme);
             option.Click += delegate { select(theme); };
             Choices.Children.Add(option);
         }
 
-        static void Preview(RadioButton option, ThemeColors colors, Color[] swatches)
+        static void Preview(RadioButton option, Theme theme)
         {
-            foreach (string key in new[] { "Surface", "Card", "Ink", "Secondary", "Track", "Graphic", "Edge",
-                                           "Header", "HeaderText", "Badge", "BadgeEdge" })
-                option.Resources["Demo" + key] = ThemeColors.Brush(colors[key]);
-            option.Resources["DemoBorder"] = ThemeColors.Brush(colors["ControlBorder"]);
-            option.Resources["DemoMeter"] = ThemeColors.Brush(colors["MeterColor"]);
-            option.DataContext = swatches.Select(ThemeColors.Brush).ToArray();
+            option.DataContext = new
+            {
+                Name = theme == null ? "System Default" : theme.Name,
+                Description = theme == null ? "Follow Windows colors and appearance." : theme.Description,
+                Mode = theme == null ? "Automatic" : theme.Dark ? "Dark" : "Light",
+                Swatches = theme == null ? null : theme.Swatches.Select(ThemeColors.Brush).ToArray()
+            };
         }
 
-        internal void Update(Theme selected, bool? manual, ThemeColors system, bool contrast, double scale, string message)
+        internal void Update(Theme selected, bool? manual, bool contrast, double scale, string message)
         {
-            var systemOption = (RadioButton)Choices.Children[0];
-            Preview(systemOption, system, new[] { system["Ink"], system["Secondary"], system["Track"],
-                system["Card"], system["Accent"] });
+            Window.Tag = contrast;
             foreach (RadioButton option in Choices.Children) option.IsChecked = !manual.HasValue && option.Tag == selected;
             string current = selected != null ? selected.Name : manual.HasValue ?
                 (manual.Value ? "Windows dark" : "Windows light") : "System Default";
             ((TextBlock)Window.FindName("Summary")).Text = contrast ?
                 "Windows contrast is active. Your selection will apply when it ends." :
                 manual.HasValue ? current + "  ·  Choose System Default to follow Windows." :
-                current + "  ·  Changes apply immediately.";
+                "Choose a theme to apply it immediately.";
             var notice = (TextBlock)Window.FindName("Message");
             notice.Text = message;
             notice.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
@@ -93,7 +86,7 @@ namespace Pacer
 
         void Reflow()
         {
-            Choices.Columns = Math.Max(1, Math.Min(4, (int)((viewport.ActualWidth - 18) / 225)));
+            Choices.Tag = viewport.ActualWidth < 480 ? "Compact" : "Wide";
         }
 
         void KeyDown(object sender, KeyEventArgs e)
@@ -105,14 +98,14 @@ namespace Pacer
                 else Application.Current.Shutdown();
                 return;
             }
-            var option = Keyboard.FocusedElement as RadioButton;
+            var option = e.OriginalSource as RadioButton;
             if (option == null) return;
             int index = Choices.Children.IndexOf(option);
             switch (e.Key)
             {
-                case Key.Up: index -= Choices.Columns; break;
-                case Key.Down: index += Choices.Columns; break;
+                case Key.Up:
                 case Key.Left: --index; break;
+                case Key.Down:
                 case Key.Right: ++index; break;
                 case Key.Home: index = 0; break;
                 case Key.End: index = Choices.Children.Count - 1; break;
@@ -124,6 +117,7 @@ namespace Pacer
             var target = (RadioButton)Choices.Children[index];
             target.Focus();
             target.BringIntoView();
+            select((Theme)target.Tag);
         }
     }
 }

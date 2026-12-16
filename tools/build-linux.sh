@@ -15,7 +15,7 @@ set -- -warnaserror -define:LINUX -r:System.Web.Extensions -r:System.Drawing \
     src/SleepChoice.cs src/ThemeCatalog.cs src/WeeklyPace.cs
 mcs "$@" -out:"$tmp/Pacer.Engine.dll" src/Linux/Engine.cs
 mkdir -p "$runtime" "$out/App/docs/screenshots"
-for module in integration pacer placement style views; do
+for module in appearance integration pacer placement style views; do
     cp "src/Linux/$module.py" "$runtime/"
 done
 cp README.md "$out/App/"

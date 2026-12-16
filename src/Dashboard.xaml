@@ -131,8 +131,25 @@
                   TabIndex="1" ToolTipService.ShowOnDisabled="True"/>
           <Button Name="OpenThemes" DockPanel.Dock="Right" Margin="0,0,6,0" Width="34" Height="34"
                   VerticalAlignment="Center" Padding="0" FontSize="18" TabIndex="0"
-                  FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="&#xE790;"
-                  AutomationProperties.Name="Themes" ToolTip="Themes"/>
+                  AutomationProperties.Name="Color themes" ToolTip="Color themes">
+          <Viewbox Width="19" Height="19">
+            <Canvas Width="24" Height="24" IsHitTestVisible="False">
+              <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.8" StrokeLineJoin="Round"
+                    Data="M12,2 C6,2 2,6 2,12 C2,18 7,22 12,22 C15,22 15,20 14,18 C13,16 14,15 16,15 L18,15 C21,15 22,13 22,11 C22,6 17,2 12,2 Z"/>
+              <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                <Path.Data>
+                  <GeometryGroup>
+                    <EllipseGeometry Center="6.5,12" RadiusX="1.6" RadiusY="1.6"/>
+                    <EllipseGeometry Center="9,7.5" RadiusX="1.6" RadiusY="1.6"/>
+                    <EllipseGeometry Center="14,6.8" RadiusX="1.6" RadiusY="1.6"/>
+                    <EllipseGeometry Center="18,10" RadiusX="1.6" RadiusY="1.6"/>
+                  </GeometryGroup>
+                </Path.Data>
+              </Path>
+            </Canvas>
+          </Viewbox>
+          </Button>
           <TextBlock Name="Heading" Text="Today’s allowance" Foreground="{DynamicResource HeaderText}" FontWeight="SemiBold" FontSize="23"/>
         </DockPanel>
       </Border>

@@ -41,7 +41,7 @@ namespace Pacer
             Picker = new ThemePicker(window, catalog, Select);
             Picker.Window.Closed += delegate { Picker = null; };
             Picker.Window.SourceInitialized += delegate { Apply(); };
-            Picker.Window.Show();
+            Picker.Window.ShowDialog();
         }
 
         internal void Select(Theme theme)
@@ -109,7 +109,7 @@ namespace Pacer
             if (Picker != null)
             {
                 TitleBar(Picker.Window, custom, dark && !contrast);
-                Picker.Update(Active, choice.Dark, system, contrast, scale, warning ?? catalog.Warning);
+                Picker.Update(Active, choice.Dark, contrast, scale, warning ?? catalog.Warning);
             }
         }
 
