@@ -160,10 +160,6 @@ namespace Pacer
             DockPanel.SetDock(dial, stacked ? Dock.Top : Dock.Left);
             dial.Margin = stacked ? new Thickness(0, 0, 0, 14) : new Thickness(0, 0, IsCompact ? 14 : 21, 0);
 
-            DockPanel.SetDock((CheckBox)window.FindName("SleepToggle"), compact ? Dock.Top : Dock.Left);
-            var fields = (StackPanel)window.FindName("SleepFields");
-            fields.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            fields.Margin = new Thickness(0, compact ? 8 : 0, 0, 0);
             var actions = (StackPanel)window.FindName("Actions");
             bool separateRow = width < 415;
             DockPanel.SetDock(actions, separateRow ? Dock.Bottom : Dock.Right);

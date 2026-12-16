@@ -14,7 +14,6 @@ namespace Pacer
         internal static readonly TimeSpan MaxAge = PacingDisplay.MaxAge;
         public readonly Window Window;
         internal string TrayLabel { get; private set; }
-        internal readonly SleepEditor Sleep;
         public Button SwitchPacing { get { return Get<Button>("SwitchPacing"); } }
         public Button CompactMode { get { return Get<Button>("CompactMode"); } }
         public Button Refresh { get { return Get<Button>("Refresh"); } }
@@ -28,7 +27,6 @@ namespace Pacer
         {
             this.mode = mode;
             bool weekly = mode.Weekly;
-            Get<StackPanel>("SleepPanel").Visibility = weekly && Sleep != null ? Visibility.Visible : Visibility.Collapsed;
             (weekly ? WeeklyMode : DailyMode).IsChecked = true;
             Text("Heading", PacingDisplay.Heading(weekly));
             string action = weekly ? "Switch to Daily Allowance" : "Switch to Weekly Pace";
@@ -51,7 +49,7 @@ namespace Pacer
         public readonly Appearance Appearance;
         internal readonly DashboardLayout Layout;
 
-        public Dashboard(AppearanceChoice choice, ThemeCatalog catalog = null, SleepChoice sleep = null)
+        public Dashboard(AppearanceChoice choice, ThemeCatalog catalog = null)
         {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Dashboard.xaml"))
                 Window = (Window)XamlReader.Load(stream);
@@ -59,7 +57,6 @@ namespace Pacer
                 Window.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
             Layout = new DashboardLayout(Window);
             Appearance = new Appearance(Window, Layout, choice, catalog);
-            if (sleep != null) Sleep = new SleepEditor(Window, sleep);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
             Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
             Get<Canvas>("BalanceTrack").SizeChanged += delegate { ResizeBar(); };
@@ -101,8 +98,7 @@ namespace Pacer
 
         public string Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning)
         {
-            shown = new PacingDisplay(last, now, checking, error, warning, mode,
-                Sleep == null ? null : Sleep.Choice, Layout.IsCompact);
+            shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact);
             var texts = shown.Texts;
             foreach (var item in texts)
             {

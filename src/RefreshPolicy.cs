@@ -6,7 +6,7 @@ namespace Pacer
     {
         // Only a new reading can move pace down through zero. Never alert on a
         // redraw, a mode switch, a new week or repeated readings below zero.
-        internal static string Alert(Plan previous, Plan plan, bool weekly, SleepChoice sleep = null)
+        internal static string Alert(Plan previous, Plan plan, bool weekly)
         {
             if (previous == null || plan.Reset != previous.Reset || plan.Checked < previous.Checked)
                 return null;
@@ -15,10 +15,8 @@ namespace Pacer
                 // Count recovery between fresh reads, but don't assume unused
                 // time during an outage. Both observations share the same reset.
                 bool fresh = plan.Checked - previous.Checked < PacingDisplay.MaxAge;
-                // Evaluate both balances on the same schedule, even after an edit.
-                var schedule = WeeklyPace.Schedule(plan, sleep);
-                var before = new WeeklyPace(previous, fresh ? plan.Checked : previous.Checked, schedule);
-                if (!before.Warning && new WeeklyPace(plan, plan.Checked, schedule).Warning)
+                var before = new WeeklyPace(previous, fresh ? plan.Checked : previous.Checked);
+                if (!before.Warning && new WeeklyPace(plan, plan.Checked).Warning)
                     return plan.Remaining == 0 ? "Weekly limit reached. Wait for the weekly reset." :
                         "Weekly Pace is at or below zero. Pause to get back above zero.";
             }

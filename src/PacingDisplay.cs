@@ -17,7 +17,7 @@ namespace Pacer
         readonly bool compact;
 
         internal PacingDisplay(Plan last, DateTimeOffset now, bool checking, string error,
-            string warning, ModeChoice mode, SleepChoice sleep, bool compact)
+            string warning, ModeChoice mode, bool compact)
         {
             this.compact = compact;
             bool weekly = mode != null && mode.Weekly;
@@ -41,7 +41,7 @@ namespace Pacer
             Text("Days", days == 0 ? "Weekly plan" : days == 1 ? "Final day" : days + " days left");
             Text("Weekly", p == null ? "—" : Points(p.Remaining) + "%");
             Text("Reset", p == null ? "—" : When(p.Reset));
-            Hint = weekly ? DrawPace(p, now, checking, sleep) : DrawDaily(p, checking, stale);
+            Hint = weekly ? DrawPace(p, now, checking) : DrawDaily(p, checking, stale);
         }
 
         internal static string Heading(bool weekly)
@@ -117,14 +117,9 @@ namespace Pacer
                 lead = "No usage reported this week. ";
                 result = "Your full allowance remains.";
             }
-            else if (pace.NoAwakeTimeLeft)
-            {
-                lead = "Your schedule has ";
-                result = "no awake time left before reset.";
-            }
             else if (pace.JustStarted)
             {
-                lead = pace.Adjusted ? "Less than a minute of awake time has passed. " : "The week is just starting. ";
+                lead = "The week is just starting. ";
                 result = "It’s too early to forecast usage.";
             }
             else if (pace.RunOut.HasValue)
@@ -136,31 +131,27 @@ namespace Pacer
                 var nearest = estimate.AddTicks((remainder >= TimeSpan.TicksPerMinute / 2 ?
                     TimeSpan.TicksPerMinute : 0) - remainder);
                 var local = (nearest < plan.Reset ? nearest : estimate).LocalDateTime;
-                lead = (pace.Adjusted ? "At this week’s average while awake, " : "At this week’s average, ") +
-                    "you’d run out around " +
+                lead = "At this week’s average, you’d run out around " +
                     local.ToString("dddd", CultureInfo.CurrentCulture) + " at " + local.ToShortTimeString() + ", ";
                 result = EarlyBy(plan.Reset - estimate) + " before reset.";
             }
             else
             {
-                lead = pace.Adjusted ? "At this week’s average while awake, your allowance should " :
-                    "At this week’s average, your allowance should ";
+                lead = "At this week’s average, your allowance should ";
                 result = "last until reset.";
             }
             SetForecast(lead, result);
         }
 
-        string DrawPace(Plan p, DateTimeOffset now, bool checking, SleepChoice sleep)
+        string DrawPace(Plan p, DateTimeOffset now, bool checking)
         {
-            var schedule = p == null ? null : WeeklyPace.Schedule(p, sleep);
-            var pace = p == null ? null : new WeeklyPace(p, now, schedule);
+            var pace = p == null ? null : new WeeklyPace(p, now);
             Target = pace == null ? 0 : (double)pace.Target;
             Text("Unit", "pace points");
             ShowPoints(pace == null ? "—" : pace.Signed, pace != null);
             Fraction = pace == null ? 0 : (double)pace.Points / 100;
             Text("Next", p == null ? "—" : Duration(p.Reset - now));
             Text("CompactSummary", pace == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :
-                pace.NoAwakeTimeLeft ? Points(p.Remaining) + "% left" :
                 "Pace target " + Points(pace.Target) + "% \u00b7 " + Points(p.Remaining) + "% left");
             if (pace == null)
             {
@@ -181,12 +172,11 @@ namespace Pacer
         string Guidance(Plan plan, WeeklyPace pace)
         {
             if (plan.Remaining == 0) return "Weekly limit reached. Wait for reset.";
-            if (pace.NoAwakeTimeLeft) return "No awake time left before reset.";
-            if (!pace.Warning) return pace.Sleeping ? "Sleep hours · Target paused." : "Keep this above zero.";
-            if (pace.Points == 0) return pace.Sleeping ? "Pace rises after sleep if you pause." : "Pause to get above zero.";
+            if (!pace.Warning) return "Keep this above zero.";
+            if (pace.Points == 0) return "Pause to get above zero.";
             if (!pace.CanRecover) return "Too little time to recover before reset.";
             string ending = compact ? " to reach\u00a0zero." : " to reach zero.";
-            return "Pause for about " + Duration(pace.AwakeBreak) + ending;
+            return "Pause for about " + Duration(pace.UntilEven) + ending;
         }
 
         string DrawDaily(Plan p, bool checking, bool stale)

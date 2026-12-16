@@ -62,7 +62,7 @@ namespace Pacer
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var startup = new WindowsStartup(@"Software\PacerRestart-" + id, Assembly.GetExecutingAssembly().Location);
             using (var pacer = new Controller(new Budget(dir), token => new Reading(55, DateTimeOffset.Now.AddDays(4)),
-                startup, new AppearanceChoice(dir), new ModeChoice(dir), new SleepChoice(dir), dir))
+                startup, new AppearanceChoice(dir), new ModeChoice(dir), dir))
             {
                 app.Startup += async delegate {
                     try

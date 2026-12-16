@@ -1,6 +1,6 @@
 # Linux development and local testing
 
-JAM Codex Pacer has one repository. The Windows build still uses [WPF and the Windows launcher](build.md). The Linux build runs a GTK 3 desktop application and one private Mono child process. The Linux build compiles the same C# budget, weekly pace, sleep, forecast, display, alerts, theme catalog, saved choices and read-only Codex protocol that Windows uses. The processes exchange commands and display values through pipes. No service or listening port is required.
+JAM Codex Pacer has one repository. The Windows build still uses [WPF and the Windows launcher](build.md). The Linux build runs a GTK 3 desktop application and one private Mono child process. The Linux build compiles the same C# budget, weekly pace, forecast, display, alerts, theme catalog, saved choices and read-only Codex protocol that Windows uses. The processes exchange commands and display values through pipes. No service or listening port is required.
 
 ## Build and run
 
@@ -29,7 +29,7 @@ For live readings, sign in separately with the Linux Codex CLI. Its executable m
 
 ## Desktop behavior
 
-- Choose Daily Allowance or Weekly Pace. In Weekly Pace, set sleep hours and local bedtime, enable Sleep Modifier and use Apply after changes.
+- Choose Daily Allowance or Weekly Pace. Weekly Pace uses the time remaining in the full seven-day window.
 - Compact Mode opens a borderless card. Click the card or press Space or Enter to switch modes. Drag to move it. Escape restores the dashboard. Ctrl+Q quits.
 - The last view, dashboard size and maximized state are saved. X11 also saves separate dashboard and widget positions and fits them to an available work area. Native Wayland gives placement to the compositor. It may choose a different position on every launch. To use X11 placement on a desktop with XWayland, run `GDK_BACKEND=x11 "./dist/linux/JAM Codex Pacer/jam-codex-pacer"`.
 - With a StatusNotifier host or an X11 notification area, closing the window hides it. Use the panel icon or launch again to reopen. Without a host, closing minimizes the window and `--tray` shows it after a short wait. Panel menus and notification delivery depend on the desktop.

@@ -29,9 +29,6 @@ namespace Pacer
                 ModeChoiceTests.Run();
                 WeeklyPaceTests.Run();
                 ForecastTests.Run();
-                AwakeWindowTests.Run();
-                SleepChoiceTests.Run();
-                SleepPaceTests.Run();
                 WindowPlacementTests.Run();
                 RestartTests.Run();
                 ThemeCatalogTests.Run();
@@ -41,6 +38,11 @@ namespace Pacer
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var now = DateTimeOffset.Now;
                 var reset = DateTime.Today.AddDays(now.Hour < 4 ? 4 : 5).AddHours(4);
+                // An enabled schedule from an older version must be ignored and preserved.
+                string legacy = Path.Combine(directory, "sleep.txt");
+                const string oldSetting = "1|on|480|1380";
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(legacy, oldSetting);
                 var budget = new Budget(directory);
                 budget.Update(new Reading(66, reset), now);
                 int calls = 0;
@@ -50,7 +52,7 @@ namespace Pacer
                     ++calls;
                     if (calls == 2) throw new ReadFailure("Check your connection and refresh.");
                     return new Reading(calls == 1 ? 63 : 52, reset);
-                }, startup, new AppearanceChoice(directory), new ModeChoice(directory), new SleepChoice(directory), directory))
+                }, startup, new AppearanceChoice(directory), new ModeChoice(directory), directory))
                 {
                     app.Startup += async delegate {
                         try
@@ -73,7 +75,9 @@ namespace Pacer
                         }
                         catch (Exception ex) { Console.WriteLine(ex); app.Shutdown(1); }
                     };
-                    return app.Run();
+                    int result = app.Run();
+                    if (File.ReadAllText(legacy) != oldSetting) throw new Exception("Legacy setting changed");
+                    return result;
                 }
             }
             catch (Exception ex) { Console.WriteLine(ex); return 1; }
@@ -148,7 +152,6 @@ namespace Pacer
             await Task.Delay(120);
             await CheckAppearance(pacer, directory);
             await PaceDashboardTests.Run(pacer, directory, Capture);
-            await SleepPaceTests.Inspect(pacer, directory, Capture);
             await ThemeTests.Run(pacer, directory, Capture, Menu(pacer));
             if (!startup.Enabled || text("Weekly") != "63%") throw new Exception("Switch affected app state");
             toggle.IsChecked = false;

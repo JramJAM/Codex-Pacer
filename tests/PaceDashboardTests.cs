@@ -64,8 +64,11 @@ namespace Pacer
             Check(new ModeChoice(directory).Weekly && ((TextBlock)window.FindName("Unit")).Text == "pace points",
                 "accessible switch to weekly");
             CheckModeColors(window);
+            Check(window.FindName("SleepPanel") == null && window.FindName("SleepToggle") == null &&
+                window.FindName("SleepHours") == null && window.FindName("Bedtime") == null,
+                "retired controls absent");
             var mode = new ModeChoice(directory);
-            var view = new Dashboard(new AppearanceChoice(directory), sleep: new SleepChoice(directory));
+            var view = new Dashboard(new AppearanceChoice(directory));
             view.SetMode(mode);
             var placement = new WindowPlacement(view.Window, directory);
             view.Window.Show();

@@ -24,7 +24,6 @@ namespace Pacer
         readonly Forms.ToolStripItem refreshItem;
         readonly Dashboard view;
         readonly ModeChoice mode;
-        readonly SleepChoice sleep;
         readonly WindowPlacement placement;
         WindowState restoreState = WindowState.Normal;
         internal Appearance Appearance { get { return view.Appearance; } }
@@ -35,11 +34,9 @@ namespace Pacer
         string error = "";
 
         internal Controller(Budget budget, Func<CancellationToken, Reading> read, WindowsStartup startup,
-            AppearanceChoice choice, ModeChoice mode, SleepChoice sleep, string directory)
+            AppearanceChoice choice, ModeChoice mode, string directory)
         {
-            this.sleep = sleep;
-            view = new Dashboard(choice, sleep: sleep);
-            view.Sleep.Changed += Draw;
+            view = new Dashboard(choice);
             this.mode = mode;
             view.SetMode(mode);
             if (!mode.Weekly) Window.Height = 645;
@@ -230,9 +227,9 @@ namespace Pacer
             if (tray.Text != tooltip) tray.Text = tooltip;
         }
 
-        internal static string Alert(Plan previous, Plan plan, bool weekly, SleepChoice sleep = null)
+        internal static string Alert(Plan previous, Plan plan, bool weekly)
         {
-            return RefreshPolicy.Alert(previous, plan, weekly, sleep);
+            return RefreshPolicy.Alert(previous, plan, weekly);
         }
 
         internal async void Refresh()
@@ -248,7 +245,7 @@ namespace Pacer
                 var previous = budget.Last;
                 var plan = budget.Update(reading, DateTimeOffset.Now);
                 error = null;
-                string alert = Alert(previous, plan, mode.Weekly, sleep);
+                string alert = Alert(previous, plan, mode.Weekly);
                 if (alert != null && !Window.IsVisible)
                     tray.ShowBalloonTip(6000, Program.Title, alert, Forms.ToolTipIcon.Info);
             }
@@ -270,7 +267,6 @@ namespace Pacer
         {
             closing = true;
             placement.Save();
-            view.Sleep.Commit();
             Application.Current.Shutdown();
         }
 

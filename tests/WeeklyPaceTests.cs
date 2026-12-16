@@ -49,6 +49,13 @@ namespace Pacer
                 !after.Warning && after.Signed == "+<" + .1m.ToString("0.0"), "one tick either side of zero");
             Check(new WeeklyPace(paused, half.AddHours(6)).Signed == "+" + .6m.ToString("0.0"),
                 "six hours of recovery from minus three");
+            var night = reset.AddHours(-102);
+            var overnight = new Plan(new Reading(55m, reset), night, TimeZoneInfo.Utc, 66m);
+            var pace = new WeeklyPace(overnight, night);
+            Check(pace.Target == 10200m / 168 && pace.UntilEven == TimeSpan.FromMinutes(576) &&
+                pace.RunOut == night.AddHours(80).AddMinutes(40) &&
+                new WeeklyPace(overnight, night.AddHours(8)).Target == 9400m / 168,
+                "overnight hours count toward recovery and forecast");
             var nextDay = new Plan(new Reading(47m, reset), paused.NextDay, TimeZoneInfo.Utc, 47m);
             Check(new WeeklyPace(paused, paused.NextDay).Points == new WeeklyPace(nextDay, paused.NextDay).Points,
                 "new daily opening has no effect");

@@ -14,7 +14,6 @@ namespace Pacer
             }
             BudgetTests.Run();
             WeeklyPaceTests.Run();
-            AwakeWindowTests.Run();
             ForecastTests.Run();
             ReaderTests.Run();
             System.Console.WriteLine("Shared budget and reader checks passed.");

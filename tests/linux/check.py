@@ -82,6 +82,9 @@ def run():
     assert clamp(-8000, 5000, 320, 140, SimpleNamespace(
         x=0, y=0, width=800, height=600)) == (0, 460)
     state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"
+    legacy = Path(os.environ["XDG_CONFIG_HOME"]) / "jam-codex-pacer" / "sleep.txt"
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    legacy.write_text("1|on|480|1380")
     app = Pacer()
     errors = []
 
@@ -129,6 +132,9 @@ def run():
         app.full.weekly.set_active(True)
         yield
         assert app.data["Weekly"] and "3h 15m" in app.data["Texts"]["Goal"]
+        # The old enabled schedule must not change the target for 4,731 minutes left.
+        assert abs(app.data["Target"] - 100 * 4731 / 10080) < .01
+        assert not {"Enabled", "HoursText", "BedtimeText", "Invalid"}.intersection(app.data)
         yield
         check_height()
         app.full.resize(*original)
@@ -146,16 +152,6 @@ def run():
         while app.data["Checking"]:
             yield
         assert app.data["Remaining"] == 45
-        app.full.hours.set_text("bad")
-        app.full.apply.clicked()
-        yield
-        assert app.data["Invalid"]
-        app.full.hours.set_text("7.5")
-        app.full.enabled.set_active(True)
-        yield
-        assert app.data["Enabled"] and app.data["HoursText"].replace(",", ".") == "7.5"
-        app.full.enabled.set_active(False)
-        yield
         snapshot("weekly")
         tests = Path(__file__).resolve().parents[1]
         raw = (tests.parent / "src/modern-color-schemes.json").read_bytes()
@@ -349,6 +345,7 @@ def run():
     finally:
         proc.terminate()
         assert proc.wait(timeout=6) == 0
+    assert legacy.read_text() == "1|on|480|1380"
     assert json.loads(saved.read_text())["compact"]
     saved.write_text("broken")
     restored = Placement(state)

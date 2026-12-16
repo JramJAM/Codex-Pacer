@@ -100,7 +100,6 @@ namespace Pacer
                     PaceDashboardTests.CheckModeColors(window);
                     ((RadioButton)window.FindName("WeeklyMode")).IsChecked = true;
                     PaceDashboardTests.CheckModeColors(window);
-                    SleepPaceTests.CheckFields(window);
                     ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
                     card.ApplyTemplate();
                     var preview = (ItemsControl)card.Template.FindName("Colors", card);

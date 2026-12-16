@@ -102,7 +102,6 @@ namespace Pacer
             await Task.Delay(150);
             CheckMinimum(window, scroll, hide);
             capture(window, "narrow-bottom");
-            SleepPaceTests.CheckFields(window);
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1.25);
             await Task.Delay(250);
             CheckMinimum(window, scroll, hide);
@@ -111,7 +110,6 @@ namespace Pacer
             window.Height = 600;
             await Task.Delay(160);
             capture(window, "compact-weekly");
-            SleepPaceTests.CheckFields(window);
             Check(scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "compact weekly fits");
             window.Width = 950;
             window.Height = 535;
@@ -182,7 +180,7 @@ namespace Pacer
             var work = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle).WorkingArea;
             File.WriteAllText(file, WindowPlacement.Encode(
                 new System.Drawing.Rectangle(work.Left, work.Bottom - 305, 340, 305), false));
-            var restored = new Dashboard(new AppearanceChoice(directory), sleep: new SleepChoice(directory));
+            var restored = new Dashboard(new AppearanceChoice(directory));
             new WindowPlacement(restored.Window, directory);
             var offline = Path.Combine(directory, "offline-daily");
             restored.SetMode(new ModeChoice(offline));

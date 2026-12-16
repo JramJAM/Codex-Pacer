@@ -74,7 +74,7 @@ namespace Pacer
             using (var next = new Controller(new Budget(directory), delegate {
                 if (++reads == 2) throw new ReadFailure("Offline");
                 return new Reading(reads == 1 ? 60 : 65, reset);
-            }, startup, new AppearanceChoice(directory), new ModeChoice(directory), new SleepChoice(directory), directory))
+            }, startup, new AppearanceChoice(directory), new ModeChoice(directory), directory))
             {
                 bool opened = false;
                 next.Window.IsVisibleChanged += delegate { if (next.Window.IsVisible) opened = true; };

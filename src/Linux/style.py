@@ -36,7 +36,6 @@ button:active { background-color: %(primaryPressed)s; color: %(onPrimaryPressed)
 button:checked, check:checked, radio:checked, selection {
  background-image: none; background-color: %(selectedBackground)s; color: %(selectedForeground)s;
 }
-entry { background-color: %(inputBackground)s; color: %(inputText)s; border-color: %(inputBorder)s; }
 *:focus { outline: 2px solid %(focusIndicator)s; outline-offset: -2px; }
 *:disabled { color: %(disabledText)s; }
 """

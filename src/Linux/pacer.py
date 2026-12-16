@@ -201,10 +201,6 @@ class Pacer(Gtk.Application):
     def change_mode(self, weekly):
         self.command("weekly" if weekly else "daily")
 
-    def schedule(self):
-        self.command("sleep", "on" if self.full.enabled.get_active() else "off",
-                     self.full.hours.get_text(), self.full.bedtime.get_text())
-
     def refresh(self):
         self.command("refresh")
 
@@ -215,11 +211,8 @@ class Pacer(Gtk.Application):
     def render(self, data):
         if self.closing:
             return
-        action = self.pending.pop(0)
+        self.pending.pop(0)
         self.data = data
-        if not self.ready or (action == "sleep" and not data["Invalid"]):
-            self.full.hours.set_text(data["HoursText"])
-            self.full.bedtime.set_text(data["BedtimeText"])
         if not self.ready or self.style.current != data["Theme"]:
             self.style.apply(data["Theme"])
         else:
