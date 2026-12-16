@@ -99,7 +99,10 @@ namespace Pacer
             double referenceHeight = IsCompact ? 730 : Math.Max(730, (tightHeight + 1) / MinimumDensity);
             double fit = Math.Min(scroll.ActualWidth / 460, scroll.ActualHeight / referenceHeight);
             double density = Math.Max(MinimumDensity, Math.Min(1, fit));
-            double viewport = scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ?
+            // At the minimum, a scrollbar left over from a smaller saved size
+            // can cause an extra wrapped line that keeps the scrollbar visible.
+            bool fits = !IsCompact && density == MinimumDensity && scroll.ActualHeight >= tightHeight;
+            double viewport = !fits && scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ?
                 scroll.ViewportWidth : scroll.ActualWidth;
             ApplyLayout(density, viewport > 0 ? viewport : window.Width, force);
         }

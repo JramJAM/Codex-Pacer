@@ -184,13 +184,18 @@ namespace Pacer
                 new System.Drawing.Rectangle(work.Left, work.Bottom - 305, 340, 305), false));
             var restored = new Dashboard(new AppearanceChoice(directory), sleep: new SleepChoice(directory));
             new WindowPlacement(restored.Window, directory);
-            restored.SetMode(new ModeChoice(directory));
+            var offline = Path.Combine(directory, "offline-daily");
+            restored.SetMode(new ModeChoice(offline));
+            restored.Draw(null, DateTimeOffset.Now, false, "Offline", null);
             restored.Window.Show();
             await Task.Delay(250);
             CheckMinimum(restored.Window, (ScrollViewer)restored.Window.Content, restored.Hide);
             Bounds bounds;
             Check(GetWindowRect(new WindowInteropHelper(restored.Window).Handle, out bounds) &&
                 bounds.Bottom <= work.Bottom + 1, "short saved dashboard stays on screen");
+            restored.SetMode(new ModeChoice(directory));
+            await Task.Delay(250);
+            CheckMinimum(restored.Window, (ScrollViewer)restored.Window.Content, restored.Hide);
             restored.Window.Close();
             ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
             Console.WriteLine("All native edges and corners, resize, scaling, tray and maximize/restore passed.");
