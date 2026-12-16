@@ -3,8 +3,10 @@ param([string]$Directory)
 $ErrorActionPreference = 'Stop'
 if (!$Directory) { $Directory = Join-Path (Split-Path $PSScriptRoot) 'dist\windows\JAM Codex Pacer' }
 $exe = Join-Path $Directory 'JAM Codex Pacer.exe'
-$manual = Join-Path $Directory 'App\README.md'
+$manual = Join-Path $Directory 'app\README.md'
 if (@(Get-ChildItem -LiteralPath $Directory -Force).Count -ne 2) { throw 'Unexpected portable root layout.' }
+if ((Get-ChildItem -LiteralPath $Directory -Force -Name) -cnotcontains 'app') { throw 'Expected lowercase app folder.' }
+if (!(Get-Content -Raw -LiteralPath $manual).Contains('app/README.md')) { throw 'Incorrect manual path.' }
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $exe).Path))
 $resources = $assembly.GetManifestResourceNames()
 foreach ($resource in 'Dashboard.xaml','Controls.xaml','Themes.xaml','modern-color-schemes.json') {

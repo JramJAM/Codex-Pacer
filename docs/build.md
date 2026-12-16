@@ -2,7 +2,7 @@
 
 Use 64-bit Windows 11 with Windows PowerShell 5.1 and .NET Framework 4.8 or later. The build uses the Windows Framework C# 5 compiler, WPF, Windows Forms and Windows metadata. It downloads no packages.
 
-Quit any running copy. In the project folder run the following commands from PowerShell.
+Quit any running copy. Move any old `App/` build aside before rebuilding. Extract upgrades to a fresh folder and keep the existing user profile. In the project folder run the following commands from PowerShell.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\build.ps1 -Test
@@ -11,7 +11,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\Portable.p
 & '.\dist\windows\JAM Codex Pacer\JAM Codex Pacer.exe'
 ```
 
-The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable in `dist/windows/JAM Codex Pacer/` with its icon and dashboard embedded. Keep the accompanying `App/` folder for the illustrated manual. To refresh a legacy root executable as well, add `-RootCopy` to the build command. This replaces that executable. If the root executable starts at sign-in, keep it until you switch. Clear **Start with Windows** in the old copy, quit with **Ctrl+Q**, launch the new executable under `dist/windows/` and turn **Start with Windows** back on. A normal build leaves the old executable and startup entry untouched.
+The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable in `dist/windows/JAM Codex Pacer/` with its icon and dashboard embedded. Keep the accompanying `app/` folder for the illustrated manual. To refresh a legacy root executable as well, add `-RootCopy` to the build command. This replaces that executable. If the root executable starts at sign-in, keep it until you switch. Clear **Start with Windows** in the old copy, quit with **Ctrl+Q**, launch the new executable under `dist/windows/` and turn **Start with Windows** back on. A normal build leaves the old executable and startup entry untouched.
 
 When staging a reviewed commit from Git, run `git -c core.autocrlf=false archive -o pacer-source.zip HEAD -- .gitattributes tools src README.md docs/screenshots tests` with an unused output path. Extract into a fresh folder before building. Automatic line ending conversion during export can alter the JSON even with the repository attributes present.
 

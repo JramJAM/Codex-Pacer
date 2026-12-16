@@ -65,16 +65,16 @@ def check_signal_watcher():
 
 
 def run():
-    assert {path.name for path in ROOT.iterdir()} == {"App", LAUNCHER.name}
+    assert {path.name for path in ROOT.iterdir()} == {"app", LAUNCHER.name}
     assert os.access(LAUNCHER, os.X_OK)
-    assert (ROOT / "App/Linux/Pacer.Engine.dll").is_file()
-    manual = ROOT / "App/README.md"
-    assert manual.is_file()
+    assert (ROOT / "app/Linux/Pacer.Engine.dll").is_file()
+    manual = ROOT / "app/README.md"
+    assert manual.is_file() and "app/README.md" in manual.read_text()
     images = re.findall(r"docs/screenshots/[A-Za-z0-9_-]+\.png", manual.read_text())
     assert images and all((manual.parent / name).is_file() for name in images)
-    sys.path.insert(0, str(ROOT / "App/Linux"))
+    sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
-    assert ENGINE == ROOT / "App/Linux/Pacer.Engine.dll"
+    assert ENGINE == ROOT / "app/Linux/Pacer.Engine.dll"
     from placement import Placement, clamp
     from integration import startup_enabled
     from types import SimpleNamespace

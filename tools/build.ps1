@@ -32,13 +32,19 @@ try {
         }
     } else {
         $output = Join-Path (Get-Location) 'dist\windows\JAM Codex Pacer'
-        $manual = Join-Path $output 'App'
+        if ((Test-Path -LiteralPath $output) -and
+            (Get-ChildItem -LiteralPath $output -Force -Name | Where-Object { $_ -eq 'app' -and $_ -cne 'app' })) {
+            throw 'Move the legacy output aside before rebuilding into a fresh directory.'
+        }
+        $manual = Join-Path $output 'app'
         $images = Join-Path $manual 'docs\screenshots'
         [IO.Directory]::CreateDirectory($images) | Out-Null
         $exe = Join-Path $output 'JAM Codex Pacer.exe'
         & "$fx\csc.exe" @refs @options /target:winexe "/out:$exe" 'src\*.cs'
         if ($LASTEXITCODE) { throw "Build failed." }
-        Copy-Item -LiteralPath 'README.md' -Destination $manual -Force
+        # Adapt the published manual for the new portable layout.
+        $guide = [IO.File]::ReadAllText((Resolve-Path 'README.md').Path).Replace('**App**', '**app**').Replace('**App/', '**app/')
+        [IO.File]::WriteAllText((Join-Path $manual 'README.md'), $guide)
         $paths = [regex]::Matches((Get-Content -Raw -LiteralPath 'README.md'), 'docs/screenshots/[A-Za-z0-9_-]+\.png')
         if (!$paths.Count) { throw "No manual screenshots found." }
         foreach ($path in $paths) {

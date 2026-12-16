@@ -7,7 +7,7 @@ Start a branch from current `main`. Choose the [Windows build guide](docs/build.
 - `src/` holds the shared C# calculations and reader, Windows WPF code, XAML, manifest and single theme catalog. Keep Windows-only types out of shared code.
 - `src/Linux/` holds the Mono engine entry point and GTK interface. Update the explicit build inputs when adding shared code or Python modules.
 - `tests/` includes shared checks, Windows desktop tests and Linux fixtures. Keep credentials, real balances, settings and private paths out of fixtures and screenshots.
-- `tools/` builds the platform folders. The build scripts write runnable copies under `dist/windows/JAM Codex Pacer/` and `dist/linux/JAM Codex Pacer/`. Each launcher travels with its `App/` directory. Keep generated builds out of commits.
+- `tools/` builds the platform folders. The build scripts write runnable copies under `dist/windows/JAM Codex Pacer/` and `dist/linux/JAM Codex Pacer/`. Each launcher travels with its `app/` directory. Keep generated builds out of commits.
 
 ## Before opening a pull request
 

@@ -4,7 +4,11 @@ cd "$(dirname "$0")/.."
 umask 077
 action=${1:-build}
 out="dist/linux/JAM Codex Pacer"
-runtime="$out/App/Linux"
+runtime="$out/app/Linux"
+if [ -d "$out" ] && find "$out" -maxdepth 1 -iname app ! -name app | grep -q .; then
+    echo "Move the legacy output aside before rebuilding into a fresh directory." >&2
+    exit 1
+fi
 mkdir -p build
 tmp=$(mktemp -d "build/linux.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
@@ -14,14 +18,14 @@ set -- -warnaserror -define:LINUX -r:System.Web.Extensions -r:System.Drawing \
     src/ModeChoice.cs src/PacingDisplay.cs src/Reading.cs src/RefreshPolicy.cs \
     src/SleepChoice.cs src/ThemeCatalog.cs src/WeeklyPace.cs
 mcs "$@" -out:"$tmp/Pacer.Engine.dll" src/Linux/Engine.cs
-mkdir -p "$runtime" "$out/App/docs/screenshots"
+mkdir -p "$runtime" "$out/app/docs/screenshots"
 for module in appearance integration pacer placement style views; do
     cp "src/Linux/$module.py" "$runtime/"
 done
-cp README.md "$out/App/"
+sed 's/\*\*App\>/**app/g' README.md > "$out/app/README.md"
 images=$(grep -oE 'docs/screenshots/[A-Za-z0-9_-]+\.png' README.md)
 for image in $images; do
-    cp "$image" "$out/App/docs/screenshots/"
+    cp "$image" "$out/app/docs/screenshots/"
 done
 cp jam-codex-pacer "$out/"
 chmod 755 "$out/jam-codex-pacer"
