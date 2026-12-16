@@ -4,6 +4,8 @@
 
 JAM Codex Pacer helps you spread your Codex usage across the week. **Daily Allowance** gives you a budget for today. **Weekly Pace** shows whether you’re using your weekly balance faster or slower than an even pace. Keep the full dashboard open, switch to a small desktop widget or follow your points in a supported system tray.
 
+**Closing the dashboard quits Pacer.** To keep checking usage in the background, choose **Hide to tray** on Windows or **Hide** on Linux. If your Linux desktop has no compatible tray, choose **Minimize**.
+
 Pacer reads usage without changing your account. It cannot pause Codex, buy credits or use a reset. Other limits, such as a shorter usage window, may still apply.
 
 ## System Requirements
@@ -11,11 +13,11 @@ Pacer reads usage without changing your account. It cannot pause Codex, buy cred
 You need an internet connection for fresh readings and a signed-in Codex account that reports a weekly limit.
 
 - **Windows** — 64-bit Windows 11 with .NET Framework 4.8 or later. Install and sign in to Codex for Windows, or make sure the signed-in Codex command-line tool (`codex.exe`) is on your PATH.
-- **Linux** — A graphical desktop with a D-Bus session, GTK 3, Python 3 with PyGObject and Cairo, and Mono with System.Web.Extensions and System.Drawing. Install the Linux Codex command-line tool and sign in. The `codex` command must be on your desktop session’s PATH. In WSL, sign in separately inside Linux. The Linux app was tested on 64-bit Ubuntu 26.04 under WSL 2 with WSLg.
+- **Linux** — A graphical desktop with a D-Bus session, GTK 3, Python 3 with PyGObject and Cairo, and Mono with System.Web.Extensions and System.Drawing. Install the Linux Codex command-line tool and sign in. The `codex` command must be on your desktop session’s PATH. In WSL, sign in separately inside Linux. The Linux app was tested on 64-bit Ubuntu 26.04 under WSL 2.
 
 ## Installation
 
-Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/JAM-Codex-Pacer/releases/latest). Under **Assets**, choose the package for your system. Skip the source code archives. Extract the entire package and keep the launcher beside the **App** folder. Both downloads include this guide in **App/README.md**.
+Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/JAM-Codex-Pacer/releases/latest). Under **Assets**, choose the package for your system. Skip the source code archives. Extract the entire package and keep the launcher beside the **app** folder. Both downloads include this guide in **app/README.md**.
 
 **Upgrading or moving Pacer?** First turn off **Start with Windows** or **Start at sign-in** in your old copy if enabled. Press **Ctrl+Q** in Pacer to quit. Extract the new copy to a fresh folder and open it there. Pacer keeps your plan and preferences in your user profile on that system. Check your settings, then turn startup back on if desired.
 
@@ -34,6 +36,8 @@ Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/JAM-Codex-P
    sudo apt install mono-runtime python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 dbus-daemon
    ```
 
+   On Ubuntu 24.04 and Zorin OS 18.2, also install `libmono-system-web-extensions4.0-cil`.
+
 3. Use your archive manager to extract the download into your home folder.
 4. Open a terminal in the extracted **JAM Codex Pacer** folder and run the launcher as your regular user.
 
@@ -43,7 +47,7 @@ Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/JAM-Codex-P
 
 ## Getting Started
 
-1. If Pacer opens as a small widget, press **Esc** to return to the dashboard. Wait for **Updated** and the time of the latest check.
+1. If Pacer opens as a small widget, select the curved arrow beside the update time or press **Esc** to return to the dashboard. Wait for **Updated** and the time of the latest check.
 2. Choose **Daily Allowance** or **Weekly Pace** at the top of the dashboard. Daily Allowance is the default. Pacer remembers your choice when you quit. Switching keeps your daily plan intact.
 3. Read the number in the circle. One point means one percentage point of your full weekly limit. Using one point takes a weekly balance of 66% down to 65%.
 
@@ -53,16 +57,28 @@ Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/JAM-Codex-P
 
 In **Daily Allowance**, read **points left** in the circle. Use **Stop at** as your target for the weekly meter. The small vertical line on the bar marks that target.
 
-Suppose it’s Tuesday afternoon, your weekly balance is 66%, and your reset is Sunday at 4 AM. Five shares cover Tuesday through Saturday. Today’s share is **13.2 points**, so aim to leave **52.8%**. If Codex shows whole percentages, stop at about **53%** to leave a little room.
+Suppose it’s Wednesday afternoon, your weekly balance is 66%, and your reset is Monday at 4 AM. Five shares cover Wednesday through Sunday. Today’s share is **13.2 points**, so aim to leave **52.8%**. If Codex shows whole percentages, stop at about **53%** to leave a little room.
 
 After three points of use, the weekly balance is 63% and you have 10.2 points left today. The examples below use sample data.
 
-![Dark mode with 10.2 points left today and the sun button beside the days remaining](docs/screenshots/allowance.png)
+![Dark mode with 10.2 points left today and the moon button beside the days remaining](docs/screenshots/allowance.png)
 
-- **Next allowance** is the next daily boundary at the weekly reset’s local time. In this example, Tuesday’s share lasts until Wednesday at 4 AM. Saturday and Sunday count whenever they fall within the plan.
+- **Next allowance** shows when your next share begins. By default, Pacer uses the weekly reset’s local time. In this example, Wednesday’s share lasts until Thursday at 4 AM. Saturday and Sunday count whenever they fall within the plan.
 - **Weekly reset** is the next reset reported by Codex. A new reset time starts a new plan.
-- The first successful check each day divides the current balance among the remaining days, even if you first open Pacer in the afternoon. Earlier use is already reflected in that balance. After that, the target stays fixed across checks and restarts. Usage on other devices counts when Codex reports it.
-- If you finish early, the savings are shared across the remaining days. If you go past the target, the next shares get smaller. On the final day you can use the remaining balance.
+- The first successful check each day divides the current balance among the remaining days, even if you first open Pacer in the afternoon. Earlier use is already reflected in that balance. With the same schedule, your target stays fixed across checks and restarts until the next allowance. Usage on other devices counts when Codex reports it.
+- If you finish early, the savings are shared across the remaining days. If you go past the target, the next shares get smaller. In the final period you can use the remaining balance.
+
+### Choose when your daily allowance begins
+
+1. Select the **gear** just left of the color palette. On Linux, look beside **Settings**.
+2. Choose **Automatic** to follow the weekly reset time, or **Custom** to set a recurring local time.
+3. In **Custom**, type a time on the 24-hour clock. For example, `2` means 02:00, `930` means 09:30, and `1430` or `14:30` means 14:30. Press **Enter** or choose **Save**. **Cancel** keeps your previous setting.
+
+![Daily allowance time with Custom selected and 14:30 in the time field](docs/screenshots/time.png)
+
+In Daily Allowance, **Next allowance** updates immediately. Pacer remembers the time after you quit. If you change the time, Pacer recalculates today's target and keeps track of points already spent. If your time falls in a skipped hour when clocks change, Pacer uses the next valid minute. If the time occurs twice, it uses the later one.
+
+If Codex resets the week before your chosen time, Pacer starts a new plan at the weekly reset. Each full day gets equal weight. A shorter period at either end of the week gets a proportional share. For example, if the week starts at 4 AM and you choose 4 PM, the first 12 hours count as half a day. Pacer waits for a successful reading before showing a new allowance. This setting leaves **Weekly Pace** unchanged.
 
 ### Know when to stop
 
@@ -74,7 +90,7 @@ After three points of use, the weekly balance is 63% and you have 10.2 points le
 
 Select **Weekly Pace** to track the whole seven-day window. Aim to keep the number in the circle **above zero**. The vertical line on the weekly bar shows the balance you’d have left at an even pace. It moves from 100% to 0% over the 168 hours leading up to your Codex reset.
 
-Pacer subtracts that target from your remaining weekly percentage. With **Sleep Modifier** off, halfway through the week the target is 50%.
+Pacer subtracts that target from your remaining weekly percentage. Halfway through the week the target is 50%.
 
 | Weekly balance | Pace points | What to do |
 | --- | --- | --- |
@@ -100,38 +116,22 @@ The score updates about every five seconds using the latest balance. Codex usage
 
 While the dashboard is hidden, a check that takes you from above zero to zero or below can trigger a desktop notification. Staying below zero won’t repeat the alert. Only the selected mode sends alerts.
 
-### Exclude sleep every night
-
-1. Select **Weekly Pace**. Check **Sleep Modifier**. It starts off and only affects Weekly Pace.
-2. Enter your usual **Hours** of sleep each night. Use a decimal for part of an hour, such as **7.5** for seven hours and 30 minutes.
-3. Enter **Bedtime** in local time. You can type **11 PM** or **23:00**. Press **Enter** to save. You can also leave the field on Windows or choose **Apply** on Linux. Pacer displays the time in 24-hour format.
-
-The starting example is **8 hours every night from 23:00**. Pacer remembers the checkbox and both values when you quit. Clear the checkbox to count all 168 hours again.
-
-![Sleep Modifier set to eight hours nightly at 23:00, with a suggested pause of 3 hours and 24 minutes](docs/screenshots/sleep.png)
-
-In this example, Pacer says **Pause for about 3h 24m to reach zero.** Scheduled sleep is already excluded. If your break crosses bedtime, the countdown pauses overnight and resumes when your scheduled sleep ends.
-
-The target stays still during scheduled sleep. **Any Codex usage still counts**, including work on another device. Pacer uses the same schedule for the whole current week, even if you turn it on partway through. Your score can change immediately. The forecast uses your average per awake hour and skips future sleep when estimating when you’ll run out.
-
-Only the parts of each night inside the weekly window count. Pacer uses your computer’s local time and counts the actual hours you entered, so a clock change can shift your wake time. A skipped bedtime moves to the next valid minute. A repeated bedtime starts on its first occurrence.
-
 ### Keep a compact widget on your desktop
 
 Select **Compact** on Windows or **Compact Mode** on Linux, just left of **Refresh**. The small card shows your points, the latest check status and guidance for the selected mode. Read the stop percentage in Daily Allowance or the suggested pause when you’re below Weekly Pace.
 
 ![Windows compact widget showing Weekly Pace and guidance](docs/screenshots/compact.png)
 
-- **Click anywhere on the card** to switch between Daily Allowance and Weekly Pace. Hover to see which mode comes next. With the card focused, **Space** or **Enter** also switches modes.
+- **Click the points circle or the text** to switch between Daily Allowance and Weekly Pace. Hover to see which mode comes next. With the card focused, **Space** or **Enter** also switches modes.
 - **Drag the card** with the left mouse button to move it without switching modes.
 - **F5** checks usage immediately. Automatic checks continue while the widget is open.
-- **Esc** returns to the dashboard at its previous size or maximized state. **Ctrl+Q** quits. Pacer remembers which view to open next time.
+- **Select the curved arrow** beside the update time or press **Esc** to return to the dashboard at its previous size or maximized state. **Ctrl+Q** quits. Pacer remembers which view to open next time.
 
 ![Linux compact widget showing Weekly Pace](docs/screenshots/linux-compact.png)
 
 ### Resize the dashboard
 
-Drag a window edge or corner. On Windows, the text, controls and spacing shrink together as you make the dashboard smaller. In a wide window, the reset time and settings move beside the meter. Scroll to reach the remaining controls in very small windows or with larger text.
+Drag a window edge or corner. At the minimum height, switching modes fits the dashboard to the new content. If you made the window taller, Pacer keeps that height when it fits. Your chosen width stays the same. On Windows, the text, controls and spacing shrink together as you make the dashboard smaller. In a wide window, the reset time and settings move beside the meter. Scroll to reach the remaining controls in very small windows or with larger text.
 
 ![A wide Windows Weekly Pace dashboard with the meter and forecast on the left and the settings on the right](docs/screenshots/wide.png)
 
@@ -139,36 +139,36 @@ Pacer remembers the dashboard size and whether it was maximized. Windows and Lin
 
 ### Use the Linux dashboard
 
-![Linux Weekly Pace dashboard with the points circle, forecast and sleep controls](docs/screenshots/linux.png)
+![Linux Weekly Pace dashboard with the points circle, forecast and settings](docs/screenshots/linux.png)
 
-- Choose **Appearance** to follow your desktop with **System Default**, request **Light** or **Dark**, or select a bundled color scheme. Light and dark variants depend on your GTK theme. High Contrast takes priority.
+- Under **Settings**, select the palette to choose **System Default** or a bundled color scheme. Use the sun or moon to switch between light and dark. Light and dark variants depend on your GTK theme. High Contrast takes priority.
 - Select **Show points on tray icon** for a number or clear it for a clock. Select **Start at sign-in** to launch automatically on desktops that support startup entries.
-- With a compatible panel icon, **Hide**, **Esc** from the dashboard or closing the window hides Pacer while checks continue. Use the icon or run the launcher again to reopen it. The panel menu offers **Open JAM Codex Pacer**, **Refresh** and **Quit** where supported.
-- Without a compatible tray, the dashboard offers **Minimize**. Closing the window minimizes it, and automatic startup opens Pacer visibly. Use **Quit** or **Ctrl+Q** to stop monitoring.
+- With a compatible panel icon, **Hide** or **Esc** from the dashboard hides Pacer while checks continue. Use the icon or run the launcher again to reopen it. The panel menu offers **Open JAM Codex Pacer**, **Refresh** and **Quit** where supported.
+- Without a compatible tray, the dashboard offers **Minimize**. Automatic startup opens Pacer visibly. Close the dashboard, choose **Quit** or press **Ctrl+Q** to stop monitoring.
 
-### Choose a Windows theme
+### Choose a color theme
 
-1. Select the **palette** button in the upper right, just left of the sun or moon.
-2. Choose **System Default** or one of the 22 Modern Color Schemes. Each card shows a miniature dashboard and color swatches. Scroll to see more choices.
-3. A checkmark marks your selection. The colors change immediately and Pacer remembers your choice. Select **Done** or press **Esc** to close Themes.
+1. Select the **palette** button on the Windows dashboard or beside **Settings** on Linux, just left of the sun or moon.
+2. Choose **System Default** or one of the 22 Modern Color Schemes. Each custom theme shows a description and five color swatches. Scroll to see more choices.
+3. A checkmark shows your selection. The colors change immediately and Pacer remembers your choice. Select **Done** or press **Esc** to close **Color themes**.
 
-![Themes showing preview cards, swatches and a checkmark on Graphite Blush](docs/screenshots/themes.png)
+![Themes showing preview cards, swatches and a checkmark on Concrete Sage](docs/screenshots/themes.png)
 
 You can also use the arrow keys to move between cards, **Home** or **End** to jump to the first or last card, and **Space** or **Enter** to select it.
 
-**System Default** follows Windows app colors and accent changes. It’s selected on a fresh installation. Custom themes keep their own colors when Windows changes. Choose **System Default** again to resume following Windows immediately.
+**System Default** follows your desktop appearance, including Windows app colors and accent changes. It’s selected on a fresh installation. Custom themes keep their own colors when Windows changes. Choose **System Default** again to resume following Windows immediately.
 
-![The dashboard with Graphite Blush applied](docs/screenshots/custom.png)
+![The dashboard with Concrete Sage applied](docs/screenshots/custom.png)
 
 The themes are built into Pacer. You can switch them offline without installing Modern Color Schemes. Windows contrast themes take priority. Windows controls the final appearance of notification banners, system error dialogs and parts of the title bar.
 
 ### Switch between light and dark on Windows
 
-Use the button just left of **days left** for a quick switch using Windows colors. This leaves any selected custom theme. The **sun** switches to light mode and the **moon** switches to dark mode. You can also press **Tab** to focus the button and **Space** or **Enter** to switch.
+Use the button just left of **days left** for a quick switch using Windows colors. This leaves any selected custom theme. The **sun** means light mode is active. Select it to switch to dark. The **moon** means dark mode is active. Select it to switch to light. You can also press **Tab** to focus the button and **Space** or **Enter** to switch.
 
-Pacer remembers your choice when you quit. Switch back to the mode Windows is using to follow Windows again. The sun or moon is disabled while a Windows contrast theme is active.
+Pacer remembers your choice when you quit. Switch back to the mode Windows is using to follow Windows again. While a Windows contrast theme is active, this button clears your override and keeps the system contrast colors.
 
-![Light mode with the moon button immediately left of the days remaining](docs/screenshots/light.png)
+![Light mode with the sun button immediately left of the days remaining](docs/screenshots/light.png)
 
 ### Start with Windows
 
@@ -189,7 +189,7 @@ Right-click Pacer and select **Show points on tray icon** to switch between the 
 When the number is on, it follows the mode you select on the dashboard.
 
 - In **Daily Allowance**, the number shows how many points you have left today. **0** means stop for today.
-- In **Weekly Pace**, **+** means ahead and **−** means below pace. **0.0** means exactly on pace. A tiny difference appears as **+<0.1** or **−<0.1** so you can still see which side of zero you’re on. Sleep Modifier applies here too.
+- In **Weekly Pace**, **+** means ahead and **−** means below pace. **0.0** means exactly on pace. A tiny difference appears as **+<0.1** or **−<0.1** so you can still see which side of zero you’re on.
 - A **?** means Pacer is waiting for a current reading. Open the dashboard for details or choose **Refresh**.
 
 These examples use fictional readings. On small icons the decimal point sits just below the digits, and **+100.0** and **−100.0** appear as **+100** and **−100**.
@@ -197,23 +197,21 @@ These examples use fictional readings. On small icons the decimal point sits jus
 ![Rendered tray icon preview showing daily points, signed weekly pace, zero and missing readings at several sizes](docs/screenshots/tray-preview.png)
 
 - Pacer checks about once a minute, including while hidden. Choose **Refresh** or press **F5** for an immediate check.
-- Choose **Hide to tray**, press **Esc**, minimize or close the window. Your points keep updating while the dashboard is hidden.
+- Choose **Hide to tray**, press **Esc** on the dashboard or minimize the window. Your points keep updating while the dashboard is hidden.
 - Click the icon or run the executable again to reopen the window. The right-click menu also offers **Open JAM Codex Pacer**, **Refresh** and **Quit**.
-- Press **Ctrl+Q** in the window to quit. Launch it again when you want to resume monitoring.
+- Close the dashboard with **X** or press **Ctrl+Q** to quit. Launch it again when you want to resume monitoring.
 
 ## Troubleshooting
 
-- **Linux launcher won’t start.** Open a terminal in the extracted folder and run `./jam-codex-pacer` to see the message. If the file lost its execute permission, run `chmod +x jam-codex-pacer` and try again. Check the runtime packages above and keep the complete **App** folder beside the launcher.
+- **Linux launcher won’t start.** Open a terminal in the extracted folder and run `./jam-codex-pacer` to see the message. If the file lost its execute permission, run `chmod +x jam-codex-pacer` and try again. Check the runtime packages above and keep the complete **app** folder beside the launcher.
 - **Codex can’t be found.** Check that you can open Codex and are signed in on the same system. On Linux, run `command -v codex` in a terminal. If it prints no path, install the Linux CLI or add its folder to your PATH. If it works only in a terminal, start Pacer there or make the folder available to your desktop session.
-
 - If Pacer doesn’t start at sign-in, check that the executable is still in its original location. In Windows **Settings → Apps → Startup**, make sure Windows hasn’t disabled JAM Codex Pacer. If another copy already owns the startup entry, clear the checkbox in that copy first.
-- **Last known values only** means the daily figures may be out of date. After the daily boundary, Daily Allowance hides old figures until a fresh reading arrives.
+- **Checking Codex** means a check is in progress. **Last read** shows when the most recent successful check happened. The daily figures may be out of date. After the daily boundary, Daily Allowance hides old figures until a fresh reading arrives.
 - **Waiting for a fresh weekly reading** means Weekly Pace has hidden the score because the check failed, the balance is at least three minutes old or the clock or reset changed. Check your connection and sign-in, then choose **Refresh**. Pacer retries failed checks after about two minutes.
 - **No weekly limit** means Codex did not provide a usable seven-day reading. Check your account in Codex and try again later. Pacer will not estimate a weekly limit from a shorter window.
 - **Cannot save or open a plan** means Pacer couldn’t access `budget.txt`. Check folder permissions and available disk space, then restart Pacer. A damaged file is kept with a `.damaged` suffix when the next successful reading creates a fresh plan.
 - **Finding your files.** Windows keeps the plan and settings in `%LOCALAPPDATA%\JAM Codex Pacer`. Linux keeps the plan and window positions in `~/.local/state/jam-codex-pacer` and preferences in `~/.config/jam-codex-pacer` by default. If you use `XDG_STATE_HOME` or `XDG_CONFIG_HOME`, look for the `jam-codex-pacer` folder there.
-
-- If your saved theme is missing or invalid, Pacer uses **System Default**. Open **Themes** on Windows or **Appearance** on Linux and pick an available theme to save a new choice. If the collection is unavailable, extract the complete download again.
+- If your saved theme is missing or invalid, Pacer uses **System Default**. Open **Color themes** and pick an available theme to save a new choice. If the collection is unavailable, extract the complete download again.
 - Pacer saves the pacing mode in `mode.txt`, your appearance in `appearance.txt` and your tray icon choice in `tray-icon.txt`. If a choice can’t be saved, it still works for this session. Check folder permissions and switch again.
-- Sleep Modifier saves its schedule in `sleep.txt` alongside the other preferences. Enter more than zero and less than 24 hours, rounded to the nearest minute. If an entry is invalid, Pacer keeps your previous schedule. If the file is damaged, the modifier starts off and Pacer keeps a copy when you save a new schedule.
+- Pacer stores your daily time in `allowance-time.txt`. If the time cannot be saved, check folder permissions and try again. If the file is damaged, Pacer uses Automatic and keeps a recovery copy when you save a replacement.
 - The budget file contains only the opening and latest weekly balances and the check and reset times. Pacer uses one plan per user on each system. If you switch Codex accounts with identical reset times, the previous target can carry over. To start fresh, quit Pacer, rename `budget.txt` to an unused backup name and reopen the app.
