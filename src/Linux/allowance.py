@@ -85,7 +85,6 @@ class AllowanceButton(IconButton):
         box.add(self.entry)
         example = "Enter 2 for 02:00 or 1430 for 14:30."
         self.entry.get_accessible().set_description(example)
-        box.add(Gtk.Label(label=example, wrap=True, max_width_chars=36))
         self.notice = Gtk.Label(xalign=0, wrap=True, max_width_chars=36, no_show_all=True)
         box.add(self.notice)
         self.entry.connect("changed", lambda _: self.notice.hide())
