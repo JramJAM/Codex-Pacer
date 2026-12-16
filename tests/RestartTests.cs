@@ -37,10 +37,13 @@ namespace Pacer
                 string widget = Path.Combine(directory, "widget.txt");
                 var original = WindowPlacement.Encode(new Rectangle(work.X + 24, work.Y + 24, 460, 510), false);
                 File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 305), false));
-                foreach (string step in new[] { "cached", "reopen", "larger", "close", "legacy", "hidden", "tray", "compact", "full", "max", "missing", "invalid" })
+                foreach (string step in new[] { "cached", "reopen", "larger",
+                    "footer", "footer-restart", "close", "legacy", "hidden", "tray", "compact", "full", "max", "missing", "invalid" })
                 {
                     if (step == "larger")
                         File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 640), false));
+                    if (step == "footer")
+                        File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 388, 444), false));
                     if (step == "close") File.WriteAllText(full, original);
                     if (step == "missing") File.WriteAllText(widget, "1|990000|-990000|999|999|1");
                     if (step == "invalid") File.WriteAllText(widget, "damaged");
@@ -72,7 +75,7 @@ namespace Pacer
             var dir = Profile(id);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var startup = new WindowsStartup(@"Software\PacerRestart-" + id, Assembly.GetExecutingAssembly().Location);
-            bool cached = step == "cached" || step == "reopen" || step == "larger";
+            bool cached = step == "cached" || step == "reopen" || step == "larger" || step.StartsWith("footer");
             var reset = DateTimeOffset.Now.AddHours(100);
             if (step == "cached")
                 new Budget(dir).Update(new Reading(60, reset), DateTimeOffset.Now.AddMinutes(-10));
@@ -107,7 +110,9 @@ namespace Pacer
             pacer.Start(false);
             await Task.Delay(300);
             double height = w.ActualHeight;
-            Check(Math.Abs(w.ActualWidth - 340) < 1 && !notice.IsVisible && notice.Text == "" &&
+            bool footer = step.StartsWith("footer");
+            if (footer) CheckFooter(w);
+            Check(Math.Abs(w.ActualWidth - (footer ? 388 : 340)) < 1 && !notice.IsVisible && notice.Text == "" &&
                 status.Text.StartsWith("Checking Codex") && balance.Text == (step == "cached" ? "60%" : "55%"),
                 step + " cached balance without a temporary notice");
             release.Set();
@@ -115,10 +120,34 @@ namespace Pacer
             await Task.Delay(200);
             Check(status.Text.StartsWith("Updated ") && balance.Text == "55%" && !notice.IsVisible,
                 step + " fresh reading");
+            if (footer)
+            {
+                CheckFooter(w);
+                Check(Math.Abs(height - w.ActualHeight) < 1, "stable footer height after refresh");
+                return;
+            }
             var scroll = (ScrollViewer)w.Content;
             Check(Math.Abs(w.ActualHeight - height) < 1 && scroll.ScrollableHeight == 0 &&
                 Math.Abs(w.ActualHeight - (step == "larger" ? 640 : w.MinHeight)) < 1,
                 step + " height " + height + " to " + w.ActualHeight + " minimum " + w.MinHeight);
+        }
+
+        internal static void CheckFooter(Window window)
+        {
+            var scroll = (ScrollViewer)window.Content;
+            var status = (TextBlock)window.FindName("Status");
+            var actions = (StackPanel)window.FindName("Actions");
+            var hide = (Button)window.FindName("Hide");
+            var bottom = hide.TranslatePoint(new Point(hide.ActualWidth, hide.ActualHeight), scroll);
+            var start = actions.TranslatePoint(new Point(), scroll);
+            var end = status.TranslatePoint(new Point(status.ActualWidth, status.ActualHeight), scroll);
+            Check(scroll.ComputedHorizontalScrollBarVisibility != Visibility.Visible &&
+                scroll.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
+                scroll.ScrollableWidth == 0 && scroll.ScrollableHeight == 0, "no unnecessary scrollbars");
+            Check(bottom.X <= scroll.ViewportWidth && bottom.Y <= scroll.ViewportHeight &&
+                start.X >= 0 && (end.X <= start.X || end.Y <= start.Y), "footer fits without clipping or overlap");
+            if (window.ActualWidth >= 387)
+                Check(DockPanel.GetDock(actions) == Dock.Right && end.Y > start.Y, "inline timestamp");
         }
 
         static async Task Inspect(Controller pacer, string dir, string step)

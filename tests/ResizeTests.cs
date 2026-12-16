@@ -90,6 +90,18 @@ namespace Pacer
             window.Width = 480;
             await Task.Delay(160);
             Check(Math.Abs(height(dial) - original) < 1, "restore original scale");
+            // Exercise both sides of the footer breakpoint and the widths where
+            // a transient vertical bar used to force the horizontal bar to appear.
+            foreach (int width in new[] { 372, 373, 374, 387, 388, 389, 390 })
+            {
+                window.Width = width;
+                await Task.Delay(100);
+                window.Height = window.MinHeight;
+                await Task.Delay(140);
+                RestartTests.CheckFooter(window);
+                Check(Math.Abs(window.ActualWidth - width) < 1 && Math.Abs(window.ActualHeight - window.MinHeight) < 1,
+                    "footer at minimum " + width);
+            }
             window.Width = 340;
             window.Height = 395;
             await Task.Delay(160);
@@ -144,6 +156,16 @@ namespace Pacer
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1.25);
             await Task.Delay(250);
             CheckMinimum(window, scroll, hide);
+            pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 2);
+            await Task.Delay(250);
+            Check(scroll.ComputedHorizontalScrollBarVisibility == Visibility.Visible && scroll.ScrollableWidth > 0,
+                "oversized accessible text remains scrollable");
+            scroll.ScrollToRightEnd();
+            scroll.ScrollToBottom();
+            await Task.Delay(120);
+            var corner = hide.TranslatePoint(new Point(hide.ActualWidth, hide.ActualHeight), scroll);
+            Check(corner.X <= scroll.ViewportWidth + 1 && corner.Y <= scroll.ViewportHeight + 1,
+                "oversized footer remains reachable");
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             window.Width = 420;
             window.Height = 600;

@@ -66,6 +66,7 @@ namespace Pacer
         }
 
         const double MinimumDensity = .86;
+        const double MinimumBodyWidth = 296;
 
         double tightHeight;
         double? constrainedHeight;
@@ -136,12 +137,12 @@ namespace Pacer
         void ApplyLayout(double density, double viewport, bool force)
         {
             double scale = density * TextScale;
-            // Constrain compact text to the client width so long guidance wraps before
-            // the scroll viewer measures it. Keep scrolling for oversized text.
-            double width = Math.Max(296, Math.Min(1080, Math.Floor((viewport - 1) / scale)));
-            if (!force && !IsCompact && body.Width == width && body.LayoutTransform.Value.M11 == scale) return;
-            scroll.HorizontalScrollBarVisibility = IsCompact && viewport >= 296 * scale ?
+            double width = Math.Max(MinimumBodyWidth, Math.Min(1080, Math.Floor((viewport - 1) / scale)));
+            // The body already fits the chosen viewport down to its minimum width.
+            // Avoid letting two automatic bars keep each other visible at startup.
+            scroll.HorizontalScrollBarVisibility = viewport >= MinimumBodyWidth * scale ?
                 ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            if (!force && !IsCompact && body.Width == width && body.LayoutTransform.Value.M11 == scale) return;
             body.HorizontalAlignment = IsCompact ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
             body.Width = IsCompact && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled ?
                 double.NaN : width;
