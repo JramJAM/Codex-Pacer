@@ -21,6 +21,11 @@ BASE = """
 CUSTOM = """
 window, menu, popover, .background { background-color: %(appBackground)s; color: %(primaryText)s; }
 label { color: inherit; }
+entry {
+ background: %(inputBackground)s; color: %(inputText)s; caret-color: %(inputText)s;
+ border-color: %(inputBorder)s; box-shadow: none;
+}
+entry:hover, entry:focus { border-color: %(focusIndicator)s; }
 .themes row { background: %(surface)s; color: %(primaryText)s; border-color: %(controlBorder)s; }
 .themes row:hover { border-color: %(focusIndicator)s; }
 .themes row:selected { border-color: %(selectedBorder)s; }

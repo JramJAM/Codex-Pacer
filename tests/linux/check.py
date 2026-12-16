@@ -148,6 +148,13 @@ def run():
             surface.write_to_png(str(Path(path) / (name + ".png")))
 
     def check_allowance():
+        from allowance import format_time, parse_time
+        for text, minutes in (("0", 0), ("00", 0), ("2", 120), ("02", 120), (" 705 ", 425),
+                              ("1430", 870), ("7:05", 425), ("23:59", 1439), ("0000", 0)):
+            assert parse_time(text) == minutes, text
+        for text in ("", "24", "24:00", "2400", "1260", "1:5", "2:", "2pm", "-1", "12345", "1 30", "２"):
+            assert parse_time(text) is None, text
+
         button = app.full.allowance
         assert app.data["AllowanceTime"] is None and button.get_visible()
         assert button.get_accessible().get_name() == button.get_tooltip_text()
@@ -159,15 +166,38 @@ def run():
         button.clicked()
         yield
         assert button.picker.get_modal() and button.automatic.get_active()
-        assert not button.hour.is_sensitive()
-        assert button.hour.get_active() * 60 + button.minute.get_active() == app.data["ResetMinute"]
+        assert not button.entry.is_sensitive()
+        assert button.entry.get_text() == format_time(app.data["ResetMinute"])
         button.custom.set_active(True)
-        assert button.hour.is_sensitive() and button.minute.is_sensitive()
-        button.hour.set_active(23)
-        button.minute.set_active(59)
+        assert button.entry.is_sensitive() and button.picker.get_focus() == button.entry
+        assert button.entry.get_selection_bounds() == (0, 5)
+        button.entry.set_text("2359")
         button.picker.response(Gtk.ResponseType.CANCEL)
         assert button.picker is None and app.full.get_focus() == button
         assert "allowance" not in app.pending and app.data["AllowanceTime"] is None
+
+        # Gtk.Entry emits activate on Enter and invokes the dialog's default response.
+        for text, expected in (("2", 120), ("1430", 870)):
+            button.clicked()
+            button.custom.set_active(True)
+            assert button.entry.get_selection_bounds() == (0, 5)
+            button.entry.set_text(text)
+            button.entry.emit("activate")
+            for _ in range(10):
+                yield
+                if not button.picker:
+                    break
+            assert not button.picker and app.data["AllowanceTime"] == expected
+            assert format_time(expected) in button.get_tooltip_text()
+        button.clicked()
+        assert button.entry.get_text() == "14:30"
+        button.entry.set_text("25:00")
+        button.entry.emit("activate")
+        for _ in range(4):
+            yield
+        assert button.picker and button.notice.get_visible() and button.picker.get_focus() == button.entry
+        assert "allowance" not in app.pending and app.data["AllowanceTime"] == 870
+        button.picker.response(Gtk.ResponseType.CANCEL)
 
         # Hold the next CLI reading so the UI must update from the saved choice alone.
         before = app.full.labels["Next"].get_text()
@@ -177,12 +207,11 @@ def run():
         app.refresh()
         button.clicked()
         button.custom.set_active(True)
-        button.hour.set_active(7)
-        button.minute.set_active(minute)
+        button.entry.set_text(f"7:{minute}")
         button.automatic.set_active(True)
-        assert button.hour.get_active() * 60 + button.minute.get_active() == app.data["ResetMinute"]
+        assert button.entry.get_text() == format_time(app.data["ResetMinute"])
         button.custom.set_active(True)
-        assert (button.hour.get_active(), button.minute.get_active()) == (7, minute)
+        assert button.entry.get_text() == f"7:{minute}"
         for _ in range(3):
             yield
         snapshot("allowance", button.picker)
@@ -202,8 +231,7 @@ def run():
         restored = json.loads(result.stdout.splitlines()[1])
         assert restored["AllowanceTime"] == value and str(minute) in restored["Texts"]["Next"]
         button.clicked()
-        assert button.custom.get_active() and button.hour.get_active() == 7
-        assert button.minute.get_active() == minute
+        assert button.custom.get_active() and button.entry.get_text() == f"07:{minute}"
         button.automatic.set_active(True)
         button.picker.response(Gtk.ResponseType.OK)
         while "allowance" in app.pending or app.data["Checking"]:

@@ -1,6 +1,7 @@
 """Choose when a new daily allowance starts on the local clock."""
 from datetime import datetime
 import math
+import re
 import cairo
 from gi.repository import Gtk, Gdk
 from appearance import IconButton
@@ -22,19 +23,17 @@ def draw_gear(widget, ctx):
     ctx.stroke()
 
 
-def selector(box, caption, count, selected):
-    field = Gtk.ComboBoxText()
-    for value in range(count):
-        field.append_text(f"{value:02d}")
-    field.set_active(selected)
-    field.get_accessible().set_name(caption)
-    label = Gtk.Label.new_with_mnemonic("_" + caption)
-    label.set_mnemonic_widget(field)
-    column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-    column.add(label)
-    column.add(field)
-    box.add(column)
-    return field
+def format_time(minutes):
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def parse_time(text):
+    """Accept H, HH, HMM, HHMM, H:MM or HH:MM on the 24-hour clock."""
+    match = re.fullmatch(r"([0-9]{1,2})(?::?([0-9]{2}))?", text.strip())
+    if not match:
+        return None
+    hour, minute = int(match[1]), int(match[2] or 0)
+    return hour * 60 + minute if hour < 24 and minute < 60 else None
 
 
 class AllowanceButton(IconButton):
@@ -49,7 +48,7 @@ class AllowanceButton(IconButton):
 
     def update(self, data):
         value = data["AllowanceTime"]
-        current = "Automatic" if value is None else f"{value // 60:02d}:{value % 60:02d}"
+        current = "Automatic" if value is None else format_time(value)
         action = f"Set daily allowance time ({current})"
         self.get_accessible().set_name(action)
         self.set_tooltip_text(action)
@@ -78,47 +77,62 @@ class AllowanceButton(IconButton):
         box.add(options)
         self.hint = Gtk.Label(xalign=0, wrap=True, max_width_chars=36)
         box.add(self.hint)
-        box.add(Gtk.Label(label="Local time (24-hour clock)"))
-        fields = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER, homogeneous=True)
-        box.add(fields)
-        value = self.app.data["AllowanceTime"]
-        initial = value if value is not None else self.app.data["ResetMinute"]
-        if initial is None:
-            now = datetime.now()
-            initial = now.hour * 60 + now.minute
-        self.draft = divmod(initial, 60)
-        self.hour = selector(fields, "Hour", 24, self.draft[0])
-        self.minute = selector(fields, "Minute", 60, self.draft[1])
+        caption = Gtk.Label.new_with_mnemonic("_Local time (24-hour clock)")
+        box.add(caption)
+        self.entry = Gtk.Entry(halign=Gtk.Align.CENTER, width_chars=9, xalign=.5, activates_default=True)
+        caption.set_mnemonic_widget(self.entry)
+        self.entry.get_accessible().set_name("Local time (24-hour clock)")
+        box.add(self.entry)
+        example = "Enter 2 for 02:00 or 1430 for 14:30."
+        self.entry.get_accessible().set_description(example)
+        box.add(Gtk.Label(label=example, wrap=True, max_width_chars=36))
         self.notice = Gtk.Label(xalign=0, wrap=True, max_width_chars=36, no_show_all=True)
         box.add(self.notice)
+        self.entry.connect("changed", lambda _: self.notice.hide())
+        value = self.app.data["AllowanceTime"]
+        initial = value if value is not None else self.app.data["ResetMinute"]
+        self.draft = datetime.now().strftime("%H:%M") if initial is None else format_time(initial)
+        self.entry.set_text(self.draft)
         selected = self.automatic if value is None else self.custom
         selected.set_active(True)
-        self.custom.connect("toggled", self.choose, fields)
-        self.choose(self.custom, fields)
+        self.custom.connect("toggled", self.choose)
         dialog.show_all()
-        selected.grab_focus()
+        self.choose(self.custom)
 
-    def choose(self, custom, fields):
-        fields.set_sensitive(custom.get_active())
+    def choose(self, custom):
+        self.notice.hide()
+        self.entry.set_sensitive(custom.get_active())
         if custom.get_active():
-            self.hour.set_active(self.draft[0])
-            self.minute.set_active(self.draft[1])
+            self.entry.set_text(self.draft)
             self.hint.set_text("Use this local time every day. The weekly reset still takes priority if it comes first.")
+            self.focus_entry()
         else:
-            self.draft = self.hour.get_active(), self.minute.get_active()
+            self.draft = self.entry.get_text()
             reset = self.app.data["ResetMinute"]
-            self.hour.set_active(-1 if reset is None else reset // 60)
-            self.minute.set_active(-1 if reset is None else reset % 60)
+            self.entry.set_text("" if reset is None else format_time(reset))
             self.hint.set_text("Use the weekly reset time once Codex reports it." if reset is None else
-                               f"Use the weekly reset time each day ({reset // 60:02d}:{reset % 60:02d} local time).")
+                               f"Use the weekly reset time each day ({format_time(reset)} local time).")
+            self.automatic.grab_focus()
+
+    def focus_entry(self):
+        self.entry.grab_focus()
+        self.entry.select_region(0, -1)
 
     def respond(self, dialog, response):
         if response != Gtk.ResponseType.OK:
             dialog.destroy()
             return
+        value = "automatic"
+        if self.custom.get_active():
+            minutes = parse_time(self.entry.get_text())
+            if minutes is None:
+                self.notice.set_text("Enter a valid time from 00:00 to 23:59.")
+                self.notice.show()
+                self.focus_entry()
+                return
+            value = str(minutes)
         dialog.set_response_sensitive(Gtk.ResponseType.OK, False)
-        value = self.hour.get_active() * 60 + self.minute.get_active()
-        self.app.command("allowance", str(value) if self.custom.get_active() else "automatic")
+        self.app.command("allowance", value)
 
     def saved(self, warning):
         if self.picker and warning:

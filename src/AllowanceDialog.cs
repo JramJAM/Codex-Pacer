@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -26,55 +27,50 @@ namespace Pacer
             var custom = (RadioButton)dialog.FindName("Custom");
             var hint = (TextBlock)dialog.FindName("Hint");
             var notice = (TextBlock)dialog.FindName("Notice");
-            var hour = Field(dialog, "Hour", 24);
-            var minute = Field(dialog, "Minute", 60);
+            var time = (TextBox)dialog.FindName("Time");
+            time.GotKeyboardFocus += delegate { time.SelectAll(); };
             DateTime local = reset.HasValue ? reset.Value.LocalDateTime : DateTime.Now;
-            int initial = minutes ?? (local.Hour * 60 + local.Minute);
-            string chosenHour = Digits(initial / 60);
-            string chosenMinute = Digits(initial % 60);
+            string automaticTime = local.ToString("HH':'mm", CultureInfo.InvariantCulture);
+            string draft = minutes.HasValue ? DateTime.Today.AddMinutes(minutes.Value)
+                .ToString("HH':'mm", CultureInfo.InvariantCulture) : automaticTime;
 
             automatic.Checked += delegate {
                 notice.Visibility = Visibility.Collapsed;
-                hour.Text = reset.HasValue ? Digits(local.Hour) : "";
-                minute.Text = reset.HasValue ? Digits(local.Minute) : "";
+                time.IsEnabled = false;
+                time.Text = reset.HasValue ? automaticTime : "";
                 hint.Text = reset.HasValue ?
                     "Use the weekly reset time each day (" + local.ToShortTimeString() + " local time)." :
                     "Use the weekly reset time once Codex reports it.";
             };
-            custom.Unchecked += delegate {
-                chosenHour = hour.Text;
-                chosenMinute = minute.Text;
-            };
+            custom.Unchecked += delegate { draft = time.Text; };
             custom.Checked += delegate {
-                hour.Text = chosenHour;
-                minute.Text = chosenMinute;
+                time.IsEnabled = true;
+                time.Text = draft;
+                if (dialog.IsLoaded) time.Focus();
                 notice.Visibility = Visibility.Collapsed;
                 hint.Text = "Use this local time every day. The weekly reset still takes priority if it comes first.";
             };
             var selected = minutes.HasValue ? custom : automatic;
             selected.IsChecked = true;
-            dialog.Loaded += delegate { selected.Focus(); };
+            dialog.Loaded += delegate { if (minutes.HasValue) time.Focus(); else automatic.Focus(); };
             ((Button)dialog.FindName("Cancel")).Click += delegate { dialog.DialogResult = false; };
-            ((Button)dialog.FindName("Save")).Click += delegate {
+            var submit = new RoutedCommand();
+            time.InputBindings.Add(new KeyBinding(submit, Key.Enter, ModifierKeys.None));
+            ((Button)dialog.FindName("Save")).Command = submit;
+            dialog.CommandBindings.Add(new CommandBinding(submit, delegate {
                 int? value = null;
                 if (custom.IsChecked == true)
                 {
-                    int h, m;
-                    if (!Parse(hour, 24, out h))
+                    value = Parse(time.Text);
+                    if (!value.HasValue)
                     {
-                        Error(notice, "Enter an hour from 00 to 23.", hour);
+                        Error(notice, "Enter a time from 00:00 to 23:59. Try 2, 930 or 14:30.", time);
                         return;
                     }
-                    if (!Parse(minute, 60, out m))
-                    {
-                        Error(notice, "Enter a minute from 00 to 59.", minute);
-                        return;
-                    }
-                    value = h * 60 + m;
                 }
                 if (save(value)) dialog.DialogResult = true;
                 else Error(notice, "Could not save the time. Check your settings folder permissions and try again.");
-            };
+            }));
 
             Action apply = delegate {
                 double scale = appearance.StyleDialog(dialog);
@@ -97,32 +93,15 @@ namespace Pacer
             }
         }
 
-        static string Digits(int value) { return value.ToString("00", CultureInfo.InvariantCulture); }
-
-        static bool Parse(TextBox field, int limit, out int value)
+        internal static int? Parse(string text)
         {
-            return int.TryParse(field.Text, NumberStyles.None, CultureInfo.InvariantCulture, out value) &&
-                field.Text.Length <= 2 && value >= 0 && value < limit;
-        }
-
-        static TextBox Field(Window dialog, string name, int limit)
-        {
-            var field = (TextBox)dialog.FindName(name);
-            Action<int> step = delta => {
-                int value;
-                if (!Parse(field, limit, out value)) value = 0;
-                field.Text = Digits((value + delta + limit) % limit);
-                field.SelectAll();
-            };
-            ((Button)dialog.FindName(name + "Up")).Click += delegate { step(1); };
-            ((Button)dialog.FindName(name + "Down")).Click += delegate { step(-1); };
-            field.GotKeyboardFocus += delegate { field.SelectAll(); };
-            field.PreviewKeyDown += (sender, e) => {
-                if (e.Key != Key.Up && e.Key != Key.Down) return;
-                step(e.Key == Key.Up ? 1 : -1);
-                e.Handled = true;
-            };
-            return field;
+            var match = Regex.Match(text.Trim(), @"\A([0-9]{1,2})(?::?([0-9]{2}))?\z");
+            if (!match.Success) return null;
+            int hour = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+            int minute = match.Groups[2].Success ?
+                int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+            if (hour > 23 || minute > 59) return null;
+            return hour * 60 + minute;
         }
 
         static void Error(TextBlock notice, string message, TextBox field = null)
