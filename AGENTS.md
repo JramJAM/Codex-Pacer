@@ -16,3 +16,7 @@ This repository contains the Windows and Linux tray application. Shared C# logic
 - Validate changes locally with the applicable checks in `docs/build.md`. Keep hosted tests and paid services out of this workflow.
 - After committing, fetch again. Review all outgoing commits, identities, files and images for sensitive or unrelated content. Use the verified GitHub noreply address. Exclude credentials, personal information, private paths and hostnames, actual usage data, local settings, executables, test output and unrelated work.
 - Automatically push only the reviewed `main` branch to `origin/main` after checks pass. Verify the local, upstream and GitHub tips match. Never force-push or include tags, other branches or releases in routine synchronization. If blocked, keep commits local and report pending synchronization.
+
+## Catalog updates
+
+Only update the bundled catalog on explicit request. Review the Modern Color Schemes export and import it together with its test approval as described in [the development guide](docs/build.md). Keep `tests/catalog.sha256` out of runtime builds.

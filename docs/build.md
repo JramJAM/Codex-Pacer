@@ -28,3 +28,7 @@ The build embeds `src/modern-color-schemes.json` once, along with the WPF views 
 Launch the executable with `--tray` to test the hidden sign-in path. A second `--tray` launch should exit quietly, while a normal launch should open the existing dashboard.
 
 For a live check sign in separately through Codex, launch Pacer, verify a successful refresh and test reopening from the notification area. Pacer uses the [Codex app-server rate limits request](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt) over standard input and output. It starts a local server for each check and closes it after reading the weekly window. Keep live screenshots and saved balances private.
+
+## Updating the theme catalog
+
+Only update themes on explicit request. From a sibling Modern Color Schemes checkout, run `npm run catalog -- --only JAM-Codex-Pacer` to compare the export with this project. For another location, add `--checkout <path>`. Review the proposed changes, including theme order and saved IDs. Append `--apply <reviewed-sha256>` using the reviewed export digest to import it. Review both the catalog and `tests/catalog.sha256`, then run the platform checks. The checksum is for tests only. Regular builds work without the exporter.

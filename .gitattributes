@@ -2,3 +2,4 @@
 *.sh text eol=lf
 jam-codex-pacer text eol=lf
 *.py text eol=lf
+tests/catalog.sha256 text eol=lf

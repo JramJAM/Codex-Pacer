@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using System.Windows.Media;
 using Json = System.Collections.Generic.Dictionary<string, object>;
@@ -32,7 +33,12 @@ namespace Pacer
             using (var reader = new StreamReader(stream))
                 source = (Json)serializer.DeserializeObject(reader.ReadToEnd());
             var entries = (object[])source["themes"];
-            if (Equals(source["collectionVersion"], "2.0.0")) Check(entries.Length == 22, "original count");
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(ThemeCatalog.Resource))
+            using (var sha = SHA256.Create())
+            {
+                string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                Check(File.ReadAllText("tests/catalog.sha256") == hash + "\n", "approved embedded catalog");
+            }
             Check(catalog.Themes.Count == entries.Length, "all entries retained");
 
             for (int i = 0; i < entries.Length; ++i)

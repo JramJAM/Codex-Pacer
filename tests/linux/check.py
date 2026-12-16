@@ -1,4 +1,5 @@
 """Run on an isolated D-Bus session with a fictional CLI and no user profile."""
+import hashlib
 import json
 import os
 import re
@@ -131,7 +132,11 @@ def run():
         app.full.enabled.set_active(False)
         yield
         snapshot("weekly")
-        assert len(app.style.themes) == 22
+        tests = Path(__file__).resolve().parents[1]
+        raw = (tests.parent / "src/modern-color-schemes.json").read_bytes()
+        assert (tests / "catalog.sha256").read_bytes() == (hashlib.sha256(raw).hexdigest() + "\n").encode()
+        expected = [(theme["id"], theme["name"]) for theme in json.loads(raw)["themes"]]
+        assert expected and [(key, item["Name"]) for key, item in app.style.themes.items()] == expected
         for name in ["dark", "light", *app.style.themes, "system"]:
             app.full.theme.set_active_id(name)
             yield
