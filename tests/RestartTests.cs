@@ -36,7 +36,7 @@ namespace Pacer
                 string widget = Path.Combine(directory, "widget.txt");
                 var original = WindowPlacement.Encode(new Rectangle(work.X + 24, work.Y + 24, 460, 510), false);
                 File.WriteAllText(full, original);
-                foreach (string step in new[] { "legacy", "hidden", "tray", "compact", "full", "max", "missing", "invalid" })
+                foreach (string step in new[] { "close", "legacy", "hidden", "tray", "compact", "full", "max", "missing", "invalid" })
                 {
                     if (step == "missing") File.WriteAllText(widget, "1|990000|-990000|999|999|1");
                     if (step == "invalid") File.WriteAllText(widget, "damaged");
@@ -47,11 +47,18 @@ namespace Pacer
                         if (!child.WaitForExit(15000)) { child.Kill(); child.WaitForExit(); throw new TimeoutException(step); }
                         Check(child.ExitCode == 0, step);
                     }
+                    if (step == "close")
+                    {
+                        bool maximized;
+                        var saved = WindowPlacement.Decode(File.ReadAllText(full), out maximized);
+                        Check(!maximized && Math.Abs(saved.Width - 520) <= 1, "close saved the final dashboard size");
+                        File.WriteAllText(full, original);
+                    }
                     if (step == "compact") Check(File.ReadAllText(full) == original, "full placement unchanged");
                 }
                 var backups = Directory.GetFiles(directory, "widget.txt.*.damaged");
                 Check(backups.Length == 1 && File.ReadAllText(backups[0]) == "damaged", "preserve invalid settings");
-                Console.WriteLine("Separate-process full, compact, tray, maximize and fallback checks passed.");
+                Console.WriteLine("Separate-process close, full, compact, tray, maximize and fallback checks passed.");
             }
             finally { Directory.Delete(directory, true); }
         }
@@ -68,7 +75,9 @@ namespace Pacer
                     try
                     {
                         await Inspect(pacer, dir, step);
-                        Checks.Menu(pacer).Items[4].PerformClick();
+                        // The close case must terminate on its own, without a fallback Quit.
+                        if (step == "close") SystemCommands.CloseWindow(pacer.Window);
+                        else Checks.Menu(pacer).Items[4].PerformClick();
                     }
                     catch (Exception ex) { Console.WriteLine(ex); app.Shutdown(1); }
                 };
@@ -113,6 +122,18 @@ namespace Pacer
             }
             if (step == "invalid") Check(((TextBlock)w.FindName("Notice")).Text.Contains("Invalid widget"), "warning");
             else Check(Math.Abs(w.ActualWidth - 460) < 1, "legacy full size");
+            if (step == "close")
+            {
+                ((Button)w.FindName("Hide")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(150);
+                Check(!w.IsVisible, "dedicated tray hide");
+                Checks.Menu(pacer).Items[0].PerformClick();
+                await Task.Delay(200);
+                Check(w.IsVisible, "tray restore before close");
+                w.Width = 520;
+                await Task.Delay(150);
+                return;
+            }
             if (step == "full")
             {
                 w.WindowState = WindowState.Maximized;

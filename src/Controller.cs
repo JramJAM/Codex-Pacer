@@ -51,7 +51,15 @@ namespace Pacer
             Window.Activated += delegate { SyncStartup(null); };
             Window.Loaded += delegate { if (!Window.IsActive) SyncStartup(null); };
             this.read = read;
-            Window.Closing += (s, e) => { if (!closing) { e.Cancel = true; Hide(); } };
+            Window.Closing += (s, e) => {
+                if (closing) return;
+                if (view.Layout.IsCompact)
+                {
+                    e.Cancel = true;
+                    Hide();
+                }
+                else Exit();
+            };
             Window.StateChanged += delegate {
                 if (Window.WindowState == WindowState.Minimized) Hide();
                 else restoreState = Window.WindowState;

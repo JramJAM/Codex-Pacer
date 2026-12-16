@@ -87,8 +87,9 @@ class Pacer(Gtk.Application):
         for window in (self.full, self.widget):
             window.set_icon_name("appointment-soon")
             window.connect("key-press-event", self.key)
-            window.connect("delete-event", lambda *_: self.dismiss() or True)
             window.connect("configure-event", self.moved)
+        self.full.connect("delete-event", lambda *_: self.quit() or True)
+        self.widget.connect("delete-event", lambda *_: self.dismiss() or True)
         self.full.get_screen().connect("monitors-changed", self.monitors_changed)
         self.tray = Tray(self.show, self.refresh, self.quit, self.tray_changed)
         self.startup()

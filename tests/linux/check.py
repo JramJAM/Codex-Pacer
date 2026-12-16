@@ -64,6 +64,24 @@ def check_signal_watcher():
         assert signal_watcher() is legacy
 
 
+def check_close():
+    sys.path.insert(0, str(ROOT / "app/Linux"))
+    from pacer import Pacer, GLib
+    app = Pacer()
+
+    def close_dashboard():
+        if not app.ready or not app.full.get_mapped():
+            return True
+        app.tray.available = True
+        app.full.close()
+        return False
+
+    GLib.timeout_add(100, close_dashboard)
+    assert app.run([str(LAUNCHER)]) == 0
+    assert app.closing and app.engine.returncode == 0
+    assert app.place.path.is_file()
+
+
 def run():
     assert {path.name for path in ROOT.iterdir()} == {"app", LAUNCHER.name}
     assert os.access(LAUNCHER, os.X_OK)
@@ -85,6 +103,9 @@ def run():
     legacy = Path(os.environ["XDG_CONFIG_HOME"]) / "jam-codex-pacer" / "sleep.txt"
     legacy.parent.mkdir(parents=True, exist_ok=True)
     legacy.write_text("1|on|480|1380")
+    # Run the GTK close request in a separate process so hiding fails by timeout.
+    subprocess.run([sys.executable, "-B", __file__, "close"], check=True, timeout=12,
+                   env=dict(os.environ, XDG_STATE_HOME=str(Path.home() / "close-state")))
     app = Pacer()
     errors = []
 
@@ -298,10 +319,17 @@ def run():
         app.key(w, SimpleNamespace(keyval=Gdk.KEY_Escape))
         yield
         assert app.full.get_mapped() and not app.place.compact
+        app.tray.available = True
+        app.full.hide_button.clicked()
+        assert not app.full.get_visible() and app.engine.poll() is None
+        app.tray.menu.get_children()[0].activate()
+        yield
+        assert app.full.get_mapped()
         app.full.compact.clicked()
         yield
         app.tray.available = True
-        app.dismiss()
+        app.widget.close()
+        yield
         assert not app.window.get_visible()
         app.tray.available = False
         app.tray_changed()
@@ -309,7 +337,7 @@ def run():
         assert app.window.get_mapped()
         app.save()
         assert Placement(state).compact
-        app.quit()
+        app.tray.menu.get_children()[-1].activate()
 
     steps = workflow()
     def advance():
@@ -358,5 +386,7 @@ def run():
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         isolate()
+    elif sys.argv[1] == "close":
+        check_close()
     else:
         run()
