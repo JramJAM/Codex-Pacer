@@ -22,6 +22,9 @@ namespace Pacer
             TextScale = 1;
             scroll = (ScrollViewer)window.FindName("DashboardScroll");
             body = (StackPanel)window.FindName("Body");
+            window.SizeChanged += (sender, e) => {
+                if (e.WidthChanged || !AtMinimum) constrainedHeight = null;
+            };
             scroll.SizeChanged += delegate { Reflow(); };
             scroll.ScrollChanged += (sender, e) => {
                 if (e.OriginalSource != scroll) return;
@@ -65,6 +68,27 @@ namespace Pacer
         const double MinimumDensity = .86;
 
         double tightHeight;
+        double? constrainedHeight;
+
+        bool AtMinimum
+        {
+            get { return Math.Abs(window.ActualHeight - window.MinHeight) *
+                VisualTreeHelper.GetDpi(window).DpiScaleY < 1; }
+        }
+
+        internal void FitAfterModeChange()
+        {
+            if (!window.IsVisible || IsCompact || window.WindowState != WindowState.Normal) return;
+
+            // Capture the old minimum before WPF lays out the new forecast.
+            // A taller mode may temporarily exceed a manually chosen height.
+            double preferred = AtMinimum ? constrainedHeight ?? 0 : window.ActualHeight;
+            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, new Action(() => {
+                if (!window.IsVisible || IsCompact || window.WindowState != WindowState.Normal) return;
+                window.Height = Math.Max(window.MinHeight, preferred);
+                constrainedHeight = preferred > 0 && preferred < window.MinHeight ? (double?)preferred : null;
+            }));
+        }
 
         void UpdateMinimum()
         {
@@ -81,7 +105,9 @@ namespace Pacer
             var screen = System.Windows.Forms.Screen.FromHandle(
                 new System.Windows.Interop.WindowInteropHelper(window).Handle);
             double dpi = VisualTreeHelper.GetDpi(window).DpiScaleY;
-            double minimum = Math.Min(Math.Floor(screen.WorkingArea.Height / dpi), Math.Ceiling(height));
+            // Fractional DPI can leave a whole-DIP height a few floating-point
+            // bits above the integer, making the minimum oscillate by one DIP.
+            double minimum = Math.Min(Math.Floor(screen.WorkingArea.Height / dpi), Math.Ceiling(Math.Round(height, 6)));
             if (minimum > window.ActualHeight)
             {
                 // A saved short window may already be at the bottom of the desktop.

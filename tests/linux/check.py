@@ -174,6 +174,7 @@ def run():
         for _ in range(3):
             yield
         check_height()
+        daily_size = app.full.get_size()
         app.full.startup.set_active(True)
         assert startup_enabled()
         app.full.startup.set_active(False)
@@ -186,6 +187,36 @@ def run():
         assert not {"Enabled", "HoursText", "BedtimeText", "Invalid"}.intersection(app.data)
         yield
         check_height()
+        weekly_size = app.full.get_size()
+        assert daily_size.width == weekly_size.width == width
+
+        def switch(weekly, expected):
+            (app.full.weekly if weekly else app.full.daily).set_active(True)
+            for _ in range(3):
+                yield
+            assert app.data["Weekly"] == weekly
+            assert app.full.get_size() == expected, (app.full.get_size(), expected)
+            check_height()
+
+        yield from switch(False, daily_size)
+        yield from switch(True, weekly_size)
+        if abs(weekly_size.height - daily_size.height) > 1:
+            # The larger minimum must only override a user's height temporarily.
+            taller_weekly = weekly_size.height > daily_size.height
+            taller = weekly_size if taller_weekly else daily_size
+            if taller_weekly:
+                yield from switch(False, daily_size)
+            app.full.resize(width, taller.height - 1)
+            yield
+            preferred = app.full.get_size()
+            yield from switch(taller_weekly, taller)
+            yield from switch(not taller_weekly, preferred)
+        app.full.resize(width, max(weekly_size.height, daily_size.height) + 35)
+        yield
+        larger = app.full.get_size()
+        yield from switch(True, larger)
+        yield from switch(False, larger)
+        yield from switch(True, larger)
         app.full.resize(*original)
         yield
         offline = Path.home() / "offline"

@@ -133,6 +133,7 @@ namespace Pacer
             mode.Set(weekly);
             view.SetMode(mode);
             Draw();
+            view.Layout.FitAfterModeChange();
         }
 
         void SyncStartup(bool? requested)

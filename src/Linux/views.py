@@ -249,6 +249,9 @@ class Dashboard(Gtk.ApplicationWindow):
         self.card.status.set_ellipsize(Pango.EllipsizeMode.END)
         main.add(row(self.card.status, self.hide_button, button("_Quit", app.quit)))
         self.height_pending = False
+        self.last_weekly = None
+        self.mode_changed = False
+        self.forced_size = None
         scroll.connect("size-allocate", self.schedule_height, main)
         main.connect("size-allocate", self.schedule_height, main)
         scroll.show_all()
@@ -272,7 +275,22 @@ class Dashboard(Gtk.ApplicationWindow):
         overhead = max(0, frame) + extra
         available = area.height - overhead
         minimum = min(height, max(1, available))
-        if minimum != scroll.get_min_content_height():
+        previous = scroll.get_min_content_height()
+        if self.mode_changed and self.get_mapped() and not self.is_maximized():
+            # Compare against the old minimum before GTK applies the new one.
+            # Remember extra height even if the taller mode temporarily exceeds it.
+            width, current = self.get_size()
+            preferred = current if current > previous + extra else 0
+            if self.forced_size and self.forced_size[:2] == (width, current):
+                preferred = self.forced_size[2]
+            self.forced_size = None
+            if preferred and preferred < minimum + extra:
+                self.forced_size = (width, minimum + extra, preferred)
+            target = max(minimum + extra, preferred)
+            if target < current:
+                self.resize(width, target)
+        self.mode_changed = False
+        if minimum != previous:
             scroll.set_min_content_height(minimum)
             # An old, short window may have been saved near the bottom edge.
             if minimum > scroll.get_child().get_allocated_height() and "X11" in type(self.get_display()).__name__:
@@ -297,6 +315,9 @@ class Dashboard(Gtk.ApplicationWindow):
             ctx.fill()
 
     def update(self, data, roles, notice):
+        if self.last_weekly is not None and self.last_weekly != data["Weekly"]:
+            self.mode_changed = True
+        self.last_weekly = data["Weekly"]
         self.card.update(data, roles)
         self.card.status.set_tooltip_text(data["Texts"]["Status"])
         self.remaining, self.target = data["Remaining"], data["Target"]

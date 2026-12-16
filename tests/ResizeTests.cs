@@ -102,6 +102,45 @@ namespace Pacer
             await Task.Delay(150);
             CheckMinimum(window, scroll, hide);
             capture(window, "narrow-bottom");
+            var daily = (RadioButton)window.FindName("DailyMode");
+            double weeklyHeight = window.ActualHeight;
+            daily.IsChecked = true;
+            await Task.Delay(180);
+            CheckMinimum(window, scroll, hide);
+            Check(window.ActualHeight < weeklyHeight, "return to shorter daily minimum");
+            double custom = window.ActualHeight + 12;
+            window.Height = custom;
+            await Task.Delay(120);
+            mode.IsChecked = true;
+            await Task.Delay(180);
+            CheckMinimum(window, scroll, hide);
+            daily.IsChecked = true;
+            await Task.Delay(180);
+            Check(Math.Abs(window.ActualHeight - custom) < 1, "restore temporarily constrained height");
+            window.Width = 480;
+            await Task.Delay(180);
+            window.Height = window.MinHeight;
+            await Task.Delay(180);
+            Check(Math.Abs(window.ActualHeight - window.MinHeight) < 1, "start at standard-width minimum");
+            foreach (var choice in new[] { mode, daily })
+            {
+                choice.IsChecked = true;
+                await Task.Delay(160);
+                Check(Math.Abs(window.ActualWidth - 480) < 1 && Math.Abs(window.ActualHeight - window.MinHeight) < 1 &&
+                    scroll.ScrollableHeight == 0, "follow minimum at standard width " + window.ActualHeight + "/" + window.MinHeight);
+            }
+            window.Height = 650;
+            await Task.Delay(180);
+            var enlarged = window.RenderSize;
+            foreach (var choice in new[] { mode, daily, mode })
+            {
+                choice.IsChecked = true;
+                await Task.Delay(160);
+                Check(window.RenderSize == enlarged, "preserve enlarged size across mode switches");
+            }
+            window.Width = 340;
+            window.Height = 305;
+            await Task.Delay(180);
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1.25);
             await Task.Delay(250);
             CheckMinimum(window, scroll, hide);
