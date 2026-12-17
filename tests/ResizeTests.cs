@@ -27,7 +27,8 @@ namespace Pacer
 
         static void CheckMinimum(Window window, ScrollViewer scroll, Button hide)
         {
-            Check(window.MinWidth == 340 && Math.Abs(window.ActualWidth - 340) < 1, "unchanged width");
+            Check(window.MinWidth > 340 && Math.Abs(window.ActualWidth - window.MinWidth) < 1,
+                "footer minimum width " + window.ActualWidth + "/" + window.MinWidth);
             Check(Math.Abs(window.ActualHeight - window.MinHeight) < 1, "minimum enforced " + window.ActualHeight + "/" + window.MinHeight +
                 " " + ((TextBlock)window.FindName("Heading")).Text);
             double available = System.Windows.Forms.Screen.FromHandle(
@@ -37,6 +38,44 @@ namespace Pacer
             Check(scroll.ScrollableHeight == 0 && bottom <= scroll.ViewportHeight &&
                 scroll.ViewportHeight - bottom < 14, "footer fits at " + window.MinHeight +
                 " gap " + (scroll.ViewportHeight - bottom) + " overflow " + scroll.ScrollableHeight);
+        }
+
+        static async Task CheckRestoredFooter(Controller pacer)
+        {
+            var w = pacer.Window;
+            var scroll = (ScrollViewer)w.Content;
+            var hide = (Button)w.FindName("Hide");
+            var compact = (Button)w.FindName("CompactMode");
+            var refresh = (Button)w.FindName("Refresh");
+            double narrow = w.MinWidth;
+            foreach (var action in new[] { compact, hide })
+            {
+                w.Width = 340;
+                await Task.Delay(150);
+                w.Height = w.MinHeight;
+                await Task.Delay(150);
+                CheckMinimum(w, scroll, hide);
+                RestartTests.CheckFooter(w);
+                Check(compact.Focus() && refresh.Focus() && hide.Focus(), "footer keyboard focus");
+                action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(160);
+                if (action == compact)
+                    ((Button)w.FindName("ReturnDashboard")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else
+                    TrayChoiceTests.RaiseClick(pacer, System.Windows.Forms.MouseButtons.Left, 1);
+                await Task.Delay(180);
+                Check(Math.Abs(w.ActualWidth - narrow) < 1 && w.MinWidth == narrow, "minimum on return");
+                RestartTests.CheckFooter(w);
+                w.Width = 480;
+                await Task.Delay(180);
+                RestartTests.CheckFooter(w);
+                double gap = scroll.ViewportHeight - hide.TranslatePoint(new Point(0, hide.ActualHeight), scroll).Y;
+                Check(Math.Abs(w.ActualHeight - w.MinHeight) < 1 && gap < 14,
+                    "no leftover row after " + action.Name + " and widening, gap " + gap);
+            }
+            w.Width = narrow;
+            await Task.Delay(180);
+            Console.WriteLine("Single-row footer at {0} and after widening from compact and tray.", narrow);
         }
 
         static void CheckFrame(Window window)
@@ -100,7 +139,8 @@ namespace Pacer
                 window.Height = window.MinHeight;
                 await Task.Delay(140);
                 RestartTests.CheckFooter(window);
-                Check(Math.Abs(window.ActualWidth - width) < 1 && Math.Abs(window.ActualHeight - window.MinHeight) < 1,
+                Check(Math.Abs(window.ActualWidth - Math.Max(window.MinWidth, width)) < 1 &&
+                    Math.Abs(window.ActualHeight - window.MinHeight) < 1,
                     "footer at minimum " + width);
             }
             window.Width = 340;
@@ -109,11 +149,13 @@ namespace Pacer
             capture(window, "narrow");
             Check(Grid.GetRow(panel) == 1, "narrow daily layout");
             CheckMinimum(window, scroll, hide);
+            await CheckRestoredFooter(pacer);
             mode.IsChecked = true;
             pacer.Refresh();
             await ready(window);
             await Task.Delay(150);
             CheckMinimum(window, scroll, hide);
+            await CheckRestoredFooter(pacer);
             capture(window, "narrow-bottom");
             var daily = (RadioButton)window.FindName("DailyMode");
             double weeklyHeight = window.ActualHeight;
@@ -160,11 +202,10 @@ namespace Pacer
             CheckMinimum(window, scroll, hide);
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 2);
             await Task.Delay(250);
-            Check(scroll.ComputedHorizontalScrollBarVisibility == Visibility.Visible && scroll.ScrollableWidth > 0,
-                "oversized accessible text remains scrollable");
-            scroll.ScrollToRightEnd();
+            Check(window.MinWidth > 600 && scroll.ScrollableWidth == 0, "large text widens the dashboard");
             scroll.ScrollToBottom();
             await Task.Delay(120);
+            RestartTests.CheckFooter(window, true);
             var corner = hide.TranslatePoint(new Point(hide.ActualWidth, hide.ActualHeight), scroll);
             Check(corner.X <= scroll.ViewportWidth + 1 && corner.Y <= scroll.ViewportHeight + 1,
                 "oversized footer remains reachable");
@@ -187,6 +228,7 @@ namespace Pacer
             Check(scroll.ScrollableWidth < 1 && Grid.GetColumn(panel) == 0 &&
                 height(dial) > original * 1.25, "large text");
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
+            window.Width = 525;
             await Task.Delay(120);
             var size = window.RenderSize;
             hide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

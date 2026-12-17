@@ -163,6 +163,7 @@ namespace Pacer
             w.Width = 490;
             w.Height = 710;
             await Task.Delay(150);
+            double dashboardMinimum = w.MinWidth;
             Check(actions.Children.IndexOf(toggle) + 1 == actions.Children.IndexOf(refresh), "button order");
             foreach (var mode in new[] { daily, weekly })
             {
@@ -202,7 +203,7 @@ namespace Pacer
                 Click(back);
                 await Task.Delay(160);
                 CheckCorners(w, false);
-                Check(w.MinWidth == 340 && w.WindowStyle == WindowStyle.SingleBorderWindow && w.ResizeMode == ResizeMode.CanResize &&
+                Check(w.MinWidth == dashboardMinimum && w.WindowStyle == WindowStyle.SingleBorderWindow && w.ResizeMode == ResizeMode.CanResize &&
                     w.IsVisible && toggle.IsVisible && refresh.IsVisible && footerStatus.IsVisible &&
                     !status.IsVisible && Math.Abs(w.Left - full.Left) < 1 && Math.Abs(w.Top - full.Top) < 1,
                     "arrow restores controls and position");

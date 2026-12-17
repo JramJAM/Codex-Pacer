@@ -22,10 +22,12 @@ namespace Pacer
             TextScale = 1;
             scroll = (ScrollViewer)window.FindName("DashboardScroll");
             body = (StackPanel)window.FindName("Body");
+            window.SourceInitialized += delegate { MeasureFooter(); };
+            window.DpiChanged += delegate { window.Dispatcher.BeginInvoke(new Action(MeasureFooter)); };
             window.SizeChanged += (sender, e) => {
                 if (e.WidthChanged || !AtMinimum) constrainedHeight = null;
             };
-            scroll.SizeChanged += delegate { Reflow(); };
+            scroll.SizeChanged += delegate { UpdateWidth(); Reflow(); };
             scroll.ScrollChanged += (sender, e) => {
                 if (e.OriginalSource != scroll) return;
                 if (e.ViewportWidthChange != 0) Reflow();
@@ -43,10 +45,14 @@ namespace Pacer
 
         internal void SetTextScale(double scale)
         {
-            if (TextScale == scale) return;
-            TextScale = scale;
-            if (TextScaleChanged != null) TextScaleChanged(scale);
-            Reflow();
+            // Windows regional settings can change independently of text scaling.
+            if (TextScale != scale)
+            {
+                TextScale = scale;
+                if (TextScaleChanged != null) TextScaleChanged(scale);
+                if (IsCompact) Reflow();
+            }
+            MeasureFooter();
         }
 
         internal void SetCompact(bool compact)
@@ -62,13 +68,74 @@ namespace Pacer
             overview.CornerRadius = new CornerRadius(compact ? 0 : 10);
             scroll.SetResourceReference(Control.BackgroundProperty, compact ? "Card" : "Surface");
             scroll.ScrollToHome();
-            Reflow(true);
+            if (compact) Reflow(true);
+            else MeasureFooter();
         }
 
         const double MinimumDensity = .86;
-        const double MinimumBodyWidth = 296;
+        const double NarrowInset = 12;
+        double footerWidth;
+        double MinimumBodyWidth { get { return IsCompact ? 296 : footerWidth + 2 * NarrowInset; } }
 
-        double tightHeight;
+        void MeasureFooter()
+        {
+            if (IsCompact) return;
+            var actions = (StackPanel)window.FindName("Actions");
+            var status = (TextBlock)window.FindName("Status");
+            var probe = new TextBlock {
+                FontFamily = status.FontFamily, FontSize = status.FontSize, FontStyle = status.FontStyle,
+                FontWeight = status.FontWeight, FontStretch = status.FontStretch, Margin = status.Margin,
+                UseLayoutRounding = true
+            };
+            VisualTreeHelper.SetRootDpi(probe, VisualTreeHelper.GetDpi(window));
+            TextOptions.SetTextFormattingMode(probe, TextOptions.GetTextFormattingMode(status));
+            var unconstrained = new Size(double.PositiveInfinity, double.PositiveInfinity);
+            actions.Measure(unconstrained);
+            double label = 0;
+            Action<string> include = value => {
+                probe.Text = value;
+                probe.Measure(unconstrained);
+                label = Math.Max(label, probe.DesiredSize.Width);
+            };
+            // Reserve a full-length short time for both halves of the day, even
+            // during a refresh when the dashboard has no timestamp to measure.
+            include("Checking Codex…");
+            include("No current reading");
+            include(status.Text);
+            foreach (int hour in new[] { 11, 23 })
+            {
+                string time = DateTime.Today.AddHours(hour).AddMinutes(58).ToShortTimeString();
+                include("Updated " + time);
+                include("Last read " + time);
+            }
+            // Allow for independent rounding of the label and button edges.
+            footerWidth = Math.Ceiling(actions.DesiredSize.Width + label) + 2;
+            UpdateWidth();
+            Reflow(true);
+        }
+
+        void UpdateWidth()
+        {
+            if (IsCompact || footerWidth == 0 || window.ResizeMode != ResizeMode.CanResize ||
+                window.WindowState != WindowState.Normal) return;
+            var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            if (handle == IntPtr.Zero) return;
+            double dpi = VisualTreeHelper.GetDpi(window).DpiScaleX;
+            var work = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+            double frame = scroll.ActualWidth > 0 ? window.ActualWidth - scroll.ActualWidth : 16;
+            // When the screen caps the height, leave space for vertical scrolling
+            // so large type doesn't push the last button out of the viewport.
+            double bar = window.ActualHeight >= Math.Floor(work.Height / dpi) - 1 &&
+                scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ?
+                SystemParameters.VerticalScrollBarWidth : 0;
+            double minimum = Math.Ceiling(MinimumBodyWidth * MinimumDensity * TextScale + 1 + frame + bar);
+            minimum = Math.Min(minimum, Math.Floor(work.Width / dpi));
+            if (window.IsVisible && minimum > window.ActualWidth && window.Left + minimum > work.Right / dpi)
+                window.Left = work.Right / dpi - minimum;
+            window.MinWidth = minimum;
+        }
+
+        double tightHeight, measuredWidth;
         double? constrainedHeight;
 
         bool AtMinimum
@@ -115,7 +182,14 @@ namespace Pacer
                 double lastTop = screen.WorkingArea.Bottom / dpi - minimum;
                 if (window.Top > lastTop) window.Top = lastTop;
             }
+            // Only follow a falling minimum when widening a minimum-height
+            // dashboard. Keep extra height that the user chose independently.
+            bool follow = measuredWidth > 0 && window.ActualWidth > measuredWidth && AtMinimum &&
+                minimum < window.MinHeight && !constrainedHeight.HasValue;
+            measuredWidth = window.ActualWidth;
             window.MinHeight = minimum;
+            if (follow) window.Height = minimum;
+            UpdateWidth();
         }
 
         void Reflow(bool force = false)
@@ -137,6 +211,9 @@ namespace Pacer
 
         void ApplyLayout(double density, double viewport, bool force)
         {
+            // Tall windows and large text must also fit a single footer row.
+            if (!IsCompact)
+                density = Math.Max(MinimumDensity, Math.Min(density, (viewport - 1) / (MinimumBodyWidth * TextScale)));
             double scale = density * TextScale;
             double width = Math.Max(MinimumBodyWidth, Math.Min(1080, Math.Floor((viewport - 1) / scale)));
             // The body already fits the chosen viewport down to its minimum width.
@@ -152,9 +229,10 @@ namespace Pacer
             bool tight = IsCompact || density < .96;
             bool compact = width < 425;
             bool stacked = width < (IsCompact ? 350 : 380);
-            bool wide = !IsCompact && width >= (tight ? 830 : 860);
             double gap = tight ? 8 : 12;
-            double inset = compact || tight ? 12 : 22;
+            double inset = compact || tight || width < footerWidth + 44 ? NarrowInset : 22;
+            bool wide = !IsCompact && width >= (tight ? 830 : 860) &&
+                width - 2 * inset >= 2 * (footerWidth + 16);
             ((Border)window.FindName("DashboardHeader")).Padding = new Thickness(inset, tight ? 8 : 16, inset, 8);
             // Leave room for all three header buttons and the days badge.
             ((TextBlock)window.FindName("Heading")).FontSize = width < 400 ? 15 : width < 445 ? 19 : 23;
@@ -187,13 +265,6 @@ namespace Pacer
             var dial = (Grid)window.FindName("Dial");
             DockPanel.SetDock(dial, stacked ? Dock.Top : Dock.Left);
             dial.Margin = stacked ? new Thickness(0, 0, 0, 14) : new Thickness(0, 0, IsCompact ? 14 : 21, 0);
-
-            var actions = (StackPanel)window.FindName("Actions");
-            bool separateRow = width < 415;
-            DockPanel.SetDock(actions, separateRow ? Dock.Bottom : Dock.Right);
-            actions.Margin = new Thickness(0, separateRow ? 8 : 0, 0, 0);
-            foreach (Button button in actions.Children)
-                button.Padding = new Thickness(width < 350 ? 6 : 10, 7, width < 350 ? 6 : 10, 7);
         }
     }
 }

@@ -1,7 +1,7 @@
 ﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="JAM Codex Pacer" ResizeMode="CanResize" SizeToContent="Manual"
-        Width="480" Height="690" MinWidth="340" MinHeight="305"
+        Width="480" Height="690" MinHeight="305"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
         Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
@@ -261,15 +261,16 @@
                        AutomationProperties.LiveSetting="Polite" FontSize="13"/>
             <DockPanel Name="Footer" Margin="0,17,0,0">
               <StackPanel Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                <Button Name="CompactMode" Content="_Compact" Margin="0,0,8,0" TabIndex="5"
+                <Button Name="CompactMode" Content="_Compact" Margin="0,0,8,0" Padding="10,7" TabIndex="5"
                         ToolTip="Compact mode" AutomationProperties.Name="Compact mode"/>
-                <Button Name="Refresh" Content="_Refresh" Margin="0,0,8,0"
+                <Button Name="Refresh" Content="_Refresh" Margin="0,0,8,0" Padding="10,7"
                         ToolTip="Check Codex usage (F5)" TabIndex="6"/>
-                <Button Name="Hide" Content="_Hide to tray" ToolTip="Hide to tray (Esc)"
+                <Button Name="Hide" Content="_Hide to tray" ToolTip="Hide to tray (Esc)" Padding="10,7"
                         Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
                         BorderBrush="{DynamicResource ControlBorder}" TabIndex="7"/>
               </StackPanel>
-              <TextBlock Name="Status" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
+              <TextBlock Name="Status" FontSize="13" TextWrapping="NoWrap"
+                         Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>
             </DockPanel>
           </StackPanel>
         </Grid>

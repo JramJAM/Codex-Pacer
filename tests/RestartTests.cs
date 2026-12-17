@@ -111,8 +111,9 @@ namespace Pacer
             await Task.Delay(300);
             double height = w.ActualHeight;
             bool footer = step.StartsWith("footer");
-            if (footer) CheckFooter(w);
-            Check(Math.Abs(w.ActualWidth - (footer ? 388 : 340)) < 1 && !notice.IsVisible && notice.Text == "" &&
+            CheckFooter(w);
+            Check(w.MinWidth > 340 && Math.Abs(w.ActualWidth - Math.Max(w.MinWidth, footer ? 388 : 340)) < 1 &&
+                !notice.IsVisible && notice.Text == "" &&
                 status.Text.StartsWith("Checking Codex") && balance.Text == (step == "cached" ? "60%" : "55%"),
                 step + " cached balance without a temporary notice");
             release.Set();
@@ -120,9 +121,9 @@ namespace Pacer
             await Task.Delay(200);
             Check(status.Text.StartsWith("Updated ") && balance.Text == "55%" && !notice.IsVisible,
                 step + " fresh reading");
+            CheckFooter(w);
             if (footer)
             {
-                CheckFooter(w);
                 Check(Math.Abs(height - w.ActualHeight) < 1, "stable footer height after refresh");
                 return;
             }
@@ -132,7 +133,7 @@ namespace Pacer
                 step + " height " + height + " to " + w.ActualHeight + " minimum " + w.MinHeight);
         }
 
-        internal static void CheckFooter(Window window)
+        internal static void CheckFooter(Window window, bool allowVerticalScroll = false)
         {
             var scroll = (ScrollViewer)window.Content;
             var status = (TextBlock)window.FindName("Status");
@@ -141,13 +142,20 @@ namespace Pacer
             var bottom = hide.TranslatePoint(new Point(hide.ActualWidth, hide.ActualHeight), scroll);
             var start = actions.TranslatePoint(new Point(), scroll);
             var end = status.TranslatePoint(new Point(status.ActualWidth, status.ActualHeight), scroll);
-            Check(scroll.ComputedHorizontalScrollBarVisibility != Visibility.Visible &&
-                scroll.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
-                scroll.ScrollableWidth == 0 && scroll.ScrollableHeight == 0, "no unnecessary scrollbars");
-            Check(bottom.X <= scroll.ViewportWidth && bottom.Y <= scroll.ViewportHeight &&
-                start.X >= 0 && (end.X <= start.X || end.Y <= start.Y), "footer fits without clipping or overlap");
-            if (window.ActualWidth >= 387)
-                Check(DockPanel.GetDock(actions) == Dock.Right && end.Y > start.Y, "inline timestamp");
+            Check(scroll.ScrollableWidth == 0 && (allowVerticalScroll || scroll.ScrollableHeight == 0),
+                "no unnecessary scrollbars at " + window.RenderSize);
+            var textEnd = status.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward);
+            Check(DockPanel.GetDock(actions) == Dock.Right && status.TextWrapping == TextWrapping.NoWrap &&
+                textEnd.Right <= status.ActualWidth + .5 && end.X + 4 <= start.X &&
+                status.TranslatePoint(new Point(), scroll).X >= 8 && bottom.X <= scroll.ViewportWidth - 8 &&
+                bottom.Y <= scroll.ViewportHeight + 1, "full footer and margins at " + window.RenderSize);
+            var middle = status.TranslatePoint(new Point(0, status.ActualHeight / 2), scroll);
+            foreach (Button button in actions.Children)
+            {
+                var center = button.TranslatePoint(new Point(0, button.ActualHeight / 2), scroll);
+                Check(button.IsVisible && button.ActualWidth > 0 && Math.Abs(center.Y - middle.Y) < 2,
+                    "inline " + button.Name);
+            }
         }
 
         static async Task Inspect(Controller pacer, string dir, string step)
