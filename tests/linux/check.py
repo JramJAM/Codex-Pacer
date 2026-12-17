@@ -117,8 +117,15 @@ def check_x11_above(window, enabled):
         from gi.repository import GdkX11
         assert isinstance(window.get_window(), GdkX11.X11Window)
         xid = window.get_window().get_xid()
-        state = subprocess.check_output(["xprop", "-id", str(xid), "_NET_WM_STATE"], text=True, timeout=3)
-        assert ("_NET_WM_STATE_ABOVE" in state) == enabled, state
+        # A mapped GTK window may still be waiting for its first window-manager update.
+        window.get_display().sync()
+        deadline = time.monotonic() + 1
+        while True:
+            state = subprocess.check_output(["xprop", "-id", str(xid), "_NET_WM_STATE"], text=True, timeout=3)
+            if "_NET_WM_STATE(ATOM)" in state and ("_NET_WM_STATE_ABOVE" in state) == enabled:
+                break
+            assert time.monotonic() < deadline, state
+            time.sleep(.05)
         print("Verified X11 above:", enabled, flush=True)
 
 
