@@ -31,6 +31,7 @@ namespace Pacer
         DateTimeOffset due;
         Task<Reading> task;
         bool closing;
+        bool syncingStartup;
         string error = "";
 
         internal Controller(Budget budget, Func<CancellationToken, Reading> read, WindowsStartup startup,
@@ -39,7 +40,7 @@ namespace Pacer
             view = new Dashboard(choice);
             this.mode = mode;
             view.SetMode(mode);
-            if (!mode.Weekly) Window.Height = 645;
+            if (!mode.Weekly) Window.Height = 610;
             placement = new WindowPlacement(Window, directory);
             WidgetDrag.Attach(Window, view.SwitchPacing, placement);
             view.Layout.TextScaleChanged += placement.ResizeWidget;
@@ -47,7 +48,10 @@ namespace Pacer
             view.WeeklyMode.Checked += delegate { ChangeMode(true); };
             this.startup = startup;
             this.budget = budget;
-            view.Startup.Click += delegate { SyncStartup(view.Startup.IsChecked); };
+            // Accessible toggles change the checked state without raising Click.
+            view.Startup.Checked += delegate { SyncStartup(true); };
+            view.Startup.Unchecked += delegate { SyncStartup(false); };
+            view.Settings.ContextMenu.Opened += delegate { SyncStartup(null); };
             Window.Activated += delegate { SyncStartup(null); };
             Window.Loaded += delegate { if (!Window.IsActive) SyncStartup(null); };
             this.read = read;
@@ -66,7 +70,15 @@ namespace Pacer
             };
             Window.PreviewKeyDown += (s, e) =>
             {
-                if (e.Key == Key.Escape)
+                if (e.SystemKey == Key.W && Keyboard.Modifiers == ModifierKeys.Alt && !view.Layout.IsCompact)
+                {
+                    if (!e.IsRepeat)
+                    {
+                        SyncStartup(null);
+                        if (view.Startup.IsEnabled) SyncStartup(!view.Startup.IsChecked);
+                    }
+                }
+                else if (e.Key == Key.Escape)
                 {
                     if (e.IsRepeat) { e.Handled = true; return; }
                     if (view.Layout.IsCompact) SetCompact(false);
@@ -80,7 +92,7 @@ namespace Pacer
             view.AllowanceTime.Click += delegate {
                 AllowanceDialog.Show(Window, Appearance, budget.AllowanceTime,
                     budget.Last == null ? (DateTimeOffset?)null : budget.Last.Reset, SaveAllowanceTime);
-                view.AllowanceTime.Focus();
+                view.Settings.Focus();
             };
             view.Hide.Click += delegate { Hide(); };
             view.SwitchPacing.Click += delegate {
@@ -166,6 +178,8 @@ namespace Pacer
 
         void SyncStartup(bool? requested)
         {
+            if (syncingStartup) return;
+            syncingStartup = true;
             try
             {
                 if (requested.HasValue) startup.Enabled = requested.Value;
@@ -183,6 +197,7 @@ namespace Pacer
                 }
                 view.ShowStartup(current, message);
             }
+            finally { syncingStartup = false; }
         }
 
         public void Start(bool trayOnly)

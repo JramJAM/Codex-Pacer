@@ -4,13 +4,17 @@ import cairo
 from gi.repository import Gdk, Gtk, Pango
 
 
+def style_icon_button(button, name):
+    button.set_size_request(34, 34)
+    button.get_style_context().add_class("appearance-button")
+    button.get_accessible().set_name(name)
+    button.set_tooltip_text(name)
+
+
 class IconButton(Gtk.Button):
     def __init__(self, name, callback):
         super().__init__()
-        self.set_size_request(34, 34)
-        self.get_style_context().add_class("appearance-button")
-        self.get_accessible().set_name(name)
-        self.set_tooltip_text(name)
+        style_icon_button(self, name)
         self.connect("clicked", lambda _: callback())
 
 

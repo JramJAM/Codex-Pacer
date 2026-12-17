@@ -139,6 +139,7 @@ namespace Pacer
             {
                 choice.IsChecked = true;
                 await Task.Delay(160);
+                Console.WriteLine("{0} minimum at 480: {1}", choice.Name, window.MinHeight);
                 Check(Math.Abs(window.ActualWidth - 480) < 1 && Math.Abs(window.ActualHeight - window.MinHeight) < 1 &&
                     scroll.ScrollableHeight == 0, "follow minimum at standard width " + window.ActualHeight + "/" + window.MinHeight);
             }

@@ -1,10 +1,10 @@
-"""Choose when a new daily allowance starts on the local clock."""
+"""Dashboard settings menu and local daily allowance time editor."""
 from datetime import datetime
 import math
 import re
 import cairo
 from gi.repository import Gtk, Gdk
-from appearance import IconButton
+from appearance import style_icon_button
 
 
 def draw_gear(widget, ctx):
@@ -36,22 +36,45 @@ def parse_time(text):
     return hour * 60 + minute if hour < 24 and minute < 60 else None
 
 
-class AllowanceButton(IconButton):
+class SettingsButton(Gtk.MenuButton):
     def __init__(self, owner, app):
-        super().__init__("Set daily allowance time", self.open)
+        super().__init__()
+        style_icon_button(self, "Settings")
         self.owner = owner
         self.app = app
         self.picker = None
         icon = Gtk.DrawingArea(width_request=19, height_request=19)
         icon.connect("draw", draw_gear)
         self.add(icon)
+        menu = Gtk.Menu()
+        menu.get_accessible().set_name("Settings")
+        self.allowance = Gtk.MenuItem.new_with_mnemonic("_Daily allowance time…")
+        self.allowance.connect("activate", lambda _: self.open())
+        self.startup = Gtk.CheckMenuItem.new_with_mnemonic("_Start at sign-in")
+        self.startup.connect("toggled", lambda item: app.startup(item.get_active()))
+        menu.append(self.allowance)
+        menu.append(self.startup)
+        self.allowance.show()
+        self.startup.show()
+        menu.connect("show", lambda _: app.startup())
+        self.set_popup(menu)
+
+    def update_startup(self, enabled, warning):
+        state = "Unavailable" if enabled is None else "On" if enabled else "Off"
+        label = f"Start at sign-in ({state})"
+        self.startup.set_label("_" + label)
+        self.startup.get_accessible().set_name(label)
+        self.startup.get_accessible().set_description(warning)
+        self.startup.set_tooltip_text(warning or None)
+        self.startup.set_sensitive(enabled is not None)
+        self.startup.set_inconsistent(enabled is None)
+        self.startup.set_active(enabled is True)
 
     def update(self, data):
         value = data["AllowanceTime"]
         current = "Automatic" if value is None else format_time(value)
-        action = f"Set daily allowance time ({current})"
-        self.get_accessible().set_name(action)
-        self.set_tooltip_text(action)
+        self.allowance.get_accessible().set_description(current)
+        self.allowance.set_tooltip_text(current)
 
     def open(self):
         if self.picker:

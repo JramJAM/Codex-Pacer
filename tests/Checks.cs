@@ -67,7 +67,7 @@ namespace Pacer
                             if (opened || budget.Last.Remaining != 63)
                                 throw new Exception("Tray start should refresh without showing the dashboard.");
                             Menu(pacer).Items[0].PerformClick();
-                            await Inspect(pacer, startup, directory, allowRead);
+                            await Inspect(pacer, startup, keyPath, directory, allowRead);
                             await TrayIconTests.HiddenPace(pacer, budget);
                             await TrayChoiceTests.Run(pacer, directory, startup);
                             Console.WriteLine("Dashboard checks passed.");
@@ -132,7 +132,7 @@ namespace Pacer
             throw new Exception("UI timeout");
         }
 
-        static async Task Inspect(Controller pacer, WindowsStartup startup, string directory,
+        static async Task Inspect(Controller pacer, WindowsStartup startup, string keyPath, string directory,
             System.Threading.ManualResetEventSlim allowRead)
         {
             Window window = pacer.Window;
@@ -141,22 +141,13 @@ namespace Pacer
             if (text("Left") != 10.2m.ToString("0.#") || text("Weekly") != "63%")
                 throw new Exception("Unexpected dashboard values. " + text("Notice"));
             if (!window.IsVisible) throw new Exception("Unable to open from tray.");
-            var toggle = (CheckBox)window.FindName("Startup");
-            var startupPeer = new System.Windows.Automation.Peers.CheckBoxAutomationPeer(toggle);
-            if (!Equals(toggle.Content, "Start with _Windows") || startupPeer.GetName() != "Start with Windows")
-                throw new Exception("Unexpected startup caption, access key or accessible name.");
-            if (toggle.IsChecked != false || !toggle.IsEnabled) throw new Exception("Unexpected checkbox state");
-            toggle.IsChecked = true;
-            toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-            if (!startup.Enabled) throw new Exception("Enable at sign-in");
-            await Task.Delay(120);
+            await SettingsTests.Run(pacer, startup, keyPath);
             await CheckAppearance(pacer, directory);
             await PaceDashboardTests.Run(pacer, directory, Capture);
             await ThemeTests.Run(pacer, directory, Capture, Menu(pacer));
             await AllowanceDialogTests.Run(pacer, directory);
             if (!startup.Enabled || text("Weekly") != "63%") throw new Exception("Switch affected app state");
-            toggle.IsChecked = false;
-            toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            await SettingsTests.Toggle(window, true);
             if (startup.Enabled) throw new Exception("Disable at sign-in");
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.RoyalBlue, false, 1.5);
             var appearanceButton = (Button)window.FindName("SwitchAppearance");

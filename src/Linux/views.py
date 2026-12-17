@@ -3,7 +3,7 @@ import math
 import cairo
 from gi.repository import Gtk, Gdk, GLib, Pango
 from integration import TITLE
-from allowance import AllowanceButton
+from allowance import SettingsButton
 from appearance import Appearance
 from placement import clamp
 
@@ -274,17 +274,14 @@ class Dashboard(Gtk.ApplicationWindow):
         main.add(row(label("Weekly reset"), self.labels["Reset"]))
         main.add(Gtk.Separator())
         settings = Gtk.Box(spacing=6)
-        self.allowance = AllowanceButton(self, app)
+        self.settings = SettingsButton(self, app)
         self.theme = Appearance(self, app, themes)
-        settings.add(self.allowance)
+        settings.add(self.settings)
         settings.add(self.theme)
         main.add(row(label("Settings"), settings))
         self.points = Gtk.CheckButton(label="Show points on tray icon")
         self.points.connect("toggled", lambda w: app.command("points" if w.get_active() else "clock"))
         main.add(self.points)
-        self.startup = Gtk.CheckButton(label="Start at sign-in")
-        self.startup.connect("toggled", lambda w: app.startup(w.get_active()))
-        main.add(self.startup)
         main.add(self.labels["Notice"])
         self.hide_button = button("_Hide", app.dismiss)
         # Keep the checking and updated states on one line at large text scales.
@@ -371,7 +368,7 @@ class Dashboard(Gtk.ApplicationWindow):
         for name, item in self.labels.items():
             item.set_text(t[name])
             item.set_visible(bool(t[name]))
-        self.allowance.update(data)
+        self.settings.update(data)
         self.heading.set_text(t["Heading"])
         self.refresh.set_sensitive(not data["Checking"])
         (self.weekly if data["Weekly"] else self.daily).set_active(True)

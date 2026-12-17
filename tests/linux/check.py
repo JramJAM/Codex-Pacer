@@ -122,7 +122,7 @@ def run():
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
     assert ENGINE == ROOT / "app/Linux/Pacer.Engine.dll"
     from placement import Placement, clamp
-    from integration import ITEM, PATH, startup_enabled
+    from integration import ITEM, PATH, set_startup, startup_enabled
     from types import SimpleNamespace
     from unittest.mock import patch
     check_signal_watcher()
@@ -148,6 +148,65 @@ def run():
             win.draw(cairo.Context(surface))
             surface.write_to_png(str(Path(path) / (name + ".png")))
 
+    def check_startup():
+        button = app.full.settings
+        menu = button.get_popup()
+        item = button.startup
+        assert menu.get_children() == [button.allowance, item]
+        assert isinstance(item, Gtk.CheckMenuItem)
+        assert button.get_accessible().get_name() == button.get_tooltip_text() == "Settings"
+
+        def check_state(value):
+            state = "Unavailable" if value is None else "On" if value else "Off"
+            label = f"Start at sign-in ({state})"
+            assert item.get_child().get_text() == item.get_accessible().get_name() == label
+            assert item.get_active() == (value is True)
+            assert item.get_sensitive() == (value is not None)
+            assert item.get_inconsistent() == (value is None)
+
+        button.grab_focus()
+        button.clicked()
+        yield
+        assert menu.get_mapped() and button.get_active()
+        assert button.allowance.get_child().get_text() == "Daily allowance time…"
+        check_state(False)
+        menu.select_item(item)
+        assert menu.get_selected_item() == item
+        menu.activate_item(item, True)
+        assert not menu.get_visible() and startup_enabled()
+        check_state(True)
+        button.clicked()
+        check_state(True)
+        with patch("pacer.set_startup", side_effect=PermissionError) as write:
+            menu.activate_item(item, True)
+            write.assert_called_once_with(False)
+        assert startup_enabled() and app.startup_warning and app.full.labels["Notice"].get_visible()
+        check_state(True)
+        button.clicked()
+        menu.activate_item(item, True)
+        assert not startup_enabled() and not app.startup_warning
+        check_state(False)
+
+        # Reconcile outside changes without writing on menu open or replacing an unfamiliar entry.
+        entry = legacy.parent.parent / "autostart/jam-codex-pacer.desktop"
+        with patch("pacer.set_startup") as write:
+            set_startup(True)
+            button.clicked()
+            check_state(True)
+            menu.deactivate()
+            entry.write_text("managed externally")
+            button.clicked()
+            check_state(None)
+            assert app.startup_warning and button.allowance.get_sensitive()
+            menu.deactivate()
+            assert entry.read_text() == "managed externally"
+            entry.unlink()
+            button.clicked()
+            check_state(False)
+            menu.deactivate()
+            assert not app.startup_warning
+            write.assert_not_called()
+
     def check_allowance():
         from allowance import format_time, parse_time
         for text, minutes in (("0", 0), ("00", 0), ("2", 120), ("02", 120), (" 705 ", 425),
@@ -156,15 +215,15 @@ def run():
         for text in ("", "24", "24:00", "2400", "1260", "1:5", "2:", "2pm", "-1", "12345", "1 30", "２"):
             assert parse_time(text) is None, text
 
-        button = app.full.allowance
+        button = app.full.settings
         assert app.data["AllowanceTime"] is None and button.get_visible()
-        assert button.get_accessible().get_name() == button.get_tooltip_text()
-        assert "Automatic" in button.get_tooltip_text()
+        assert button.allowance.get_accessible().get_description() == button.allowance.get_tooltip_text() == "Automatic"
         palette = app.full.theme.palette
         assert button.get_allocated_width() == palette.get_allocated_width()
         assert button.get_allocated_height() == palette.get_allocated_height()
         assert button.translate_coordinates(palette, button.get_allocated_width(), 0) == (-6, 0)
         button.clicked()
+        button.get_popup().activate_item(button.allowance, True)
         yield
         assert button.picker.get_modal() and button.automatic.get_active()
         assert not button.entry.is_sensitive()
@@ -179,7 +238,7 @@ def run():
 
         # Gtk.Entry emits activate on Enter and invokes the dialog's default response.
         for text, expected in (("2", 120), ("1430", 870)):
-            button.clicked()
+            button.allowance.activate()
             button.custom.set_active(True)
             assert button.entry.get_selection_bounds() == (0, 5)
             button.entry.set_text(text)
@@ -189,8 +248,8 @@ def run():
                 if not button.picker:
                     break
             assert not button.picker and app.data["AllowanceTime"] == expected
-            assert format_time(expected) in button.get_tooltip_text()
-        button.clicked()
+            assert format_time(expected) == button.allowance.get_tooltip_text()
+        button.allowance.activate()
         assert button.entry.get_text() == "14:30"
         button.entry.set_text("25:00")
         button.entry.emit("activate")
@@ -206,7 +265,7 @@ def run():
         hold = Path.home() / "hold"
         hold.touch()
         app.refresh()
-        button.clicked()
+        button.allowance.activate()
         button.custom.set_active(True)
         button.entry.set_text(f"7:{minute}")
         button.automatic.set_active(True)
@@ -231,13 +290,13 @@ def run():
                                 input='["full","tick"]\n', text=True, capture_output=True, check=True, timeout=5)
         restored = json.loads(result.stdout.splitlines()[1])
         assert restored["AllowanceTime"] == value and str(minute) in restored["Texts"]["Next"]
-        button.clicked()
+        button.allowance.activate()
         assert button.custom.get_active() and button.entry.get_text() == f"07:{minute}"
         button.automatic.set_active(True)
         button.picker.response(Gtk.ResponseType.OK)
         while "allowance" in app.pending or app.data["Checking"]:
             yield
-        assert app.data["AllowanceTime"] is None and "Automatic" in button.get_tooltip_text()
+        assert app.data["AllowanceTime"] is None and button.allowance.get_tooltip_text() == "Automatic"
         assert app.full.labels["Next"].get_text() != restored["Texts"]["Next"]
 
     def workflow():
@@ -247,6 +306,17 @@ def run():
         assert app.full.get_mapped() and not app.place.compact
         yield
         snapshot("daily")
+        sample = Path.home() / "new-state"
+        placement = Placement(sample)
+        assert placement.size == [510, 623]
+        placement.size = [510, 655]
+        placement.positions["dashboard"] = [130, 85]
+        placement.save()
+        restored = Placement(sample)
+        assert restored.size == placement.size and restored.positions == placement.positions
+        main = app.full.get_child().get_child().get_child()
+        assert [item for item in main if isinstance(item, Gtk.CheckButton)] == [app.full.points]
+        yield from check_startup()
         yield from check_allowance()
         original = app.full.get_size()
         width = app.full.get_preferred_width()[0]
@@ -269,13 +339,9 @@ def run():
             yield
         check_height()
         daily_size = app.full.get_size()
-        app.full.startup.set_active(True)
-        assert startup_enabled()
-        app.full.startup.set_active(False)
-        assert not startup_enabled()
         app.full.weekly.set_active(True)
         yield
-        assert app.full.allowance.get_visible()
+        assert app.full.settings.get_visible()
         assert app.data["Weekly"] and "3h 15m" in app.data["Texts"]["Goal"]
         # The old enabled schedule must not change the target for 4,731 minutes left.
         assert abs(app.data["Target"] - 100 * 4731 / 10080) < .01
@@ -402,7 +468,11 @@ def run():
             app.full.refresh.set_sensitive(False)
             app.full.compact.grab_focus()
             app.full.compact.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            app.full.settings.startup.set_sensitive(False)
+            app.full.settings.allowance.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             yield
+            app.full.settings.allowance.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+            app.full.settings.startup.set_sensitive(True)
             app.full.compact.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.refresh.set_sensitive(True)
         toolbar.picker.response(Gtk.ResponseType.CLOSE)

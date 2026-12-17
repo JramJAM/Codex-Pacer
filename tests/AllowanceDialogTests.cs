@@ -71,11 +71,11 @@ namespace Pacer
         internal static async Task Run(Controller pacer, string directory)
         {
             var window = pacer.Window;
-            var gear = (Button)window.FindName("AllowanceTime");
+            var gear = (Button)window.FindName("Settings");
             var palette = (Button)window.FindName("OpenThemes");
             var position = gear.TranslatePoint(new Point(gear.ActualWidth, 0), palette);
             Check(gear.IsVisible && gear.RenderSize == palette.RenderSize && Math.Abs(position.X + 6) < 1 &&
-                Math.Abs(position.Y) < 1 && AutomationProperties.GetName(gear) == "Set daily allowance time" &&
+                Math.Abs(position.Y) < 1 && AutomationProperties.GetName(gear) == "Settings" &&
                 gear.ToolTip != null && gear.TabIndex < palette.TabIndex, "gear placement and accessibility");
             var next = (TextBlock)window.FindName("Next");
             string original = next.Text;
@@ -90,7 +90,8 @@ namespace Pacer
                 Check(AllowanceDialog.Parse(example.Key) == example.Value, "parse " + example.Key);
             foreach (string input in new[] { "2", "1430", null })
             {
-                var open = window.Dispatcher.InvokeAsync(() => Click(window, "AllowanceTime"));
+                await SettingsTests.Open(window);
+                var open = window.Dispatcher.InvokeAsync(() => SettingsTests.Enter((MenuItem)gear.ContextMenu.Items[0]));
                 await Task.Delay(150);
                 if (open.Task.IsCompleted) await open.Task;
                 var dialog = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
@@ -118,6 +119,8 @@ namespace Pacer
                 }
                 finally { if (dialog.IsVisible) dialog.Close(); }
                 await open.Task;
+                await Task.Delay(200);
+                Check(!gear.ContextMenu.IsOpen && gear.IsKeyboardFocused, "return to Settings");
                 var budget = new Budget(directory);
                 int expected = input == "2" ? 120 : 870;
                 Check(input != null ? budget.AllowanceTime == expected && next.Text.Contains(

@@ -123,7 +123,8 @@ namespace Pacer
             // Use the client size in DIPs, independent of scrollbar visibility.
             // At the default window size keep the original proportions. Stop
             // shrinking at roughly 12 DIP body text, then reflow or scroll.
-            double referenceHeight = IsCompact ? 730 : Math.Max(730, (tightHeight + 1) / MinimumDensity);
+            double normalHeight = ((RadioButton)window.FindName("WeeklyMode")).IsChecked == true ? 650 : 575;
+            double referenceHeight = IsCompact ? 730 : Math.Max(normalHeight, (tightHeight + 1) / MinimumDensity);
             double fit = Math.Min(scroll.ActualWidth / 460, scroll.ActualHeight / referenceHeight);
             double density = Math.Max(MinimumDensity, Math.Min(1, fit));
             // At the minimum, a scrollbar left over from a smaller saved size
@@ -182,7 +183,6 @@ namespace Pacer
                 new Thickness(0, 8, 0, 8) : new Thickness(0, 20, 0, 15);
             double separator = tight ? 6 : 13;
             ((Border)window.FindName("TimeDivider")).Margin = new Thickness(0, separator, 0, separator);
-            ((CheckBox)window.FindName("Startup")).Margin = new Thickness(2, tight ? 8 : 17, 0, 0);
             ((DockPanel)window.FindName("Footer")).Margin = new Thickness(0, tight ? 8 : 17, 0, 0);
             var dial = (Grid)window.FindName("Dial");
             DockPanel.SetDock(dial, stacked ? Dock.Top : Dock.Left);

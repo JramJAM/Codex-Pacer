@@ -107,13 +107,22 @@ class Pacer(Gtk.Application):
             return
         self.updating = True
         try:
-            if enabled is not None:
-                set_startup(enabled)
-            self.full.startup.set_active(startup_enabled())
             self.startup_warning = ""
-        except OSError:
-            self.startup_warning = "Check permissions or an existing Pacer entry in your autostart folder."
-            self.full.startup.set_sensitive(False)
+            error = "Could not change Start at sign-in. Check your autostart folder permissions."
+            if enabled is not None:
+                try:
+                    set_startup(enabled)
+                except OSError:
+                    self.startup_warning = error
+            # Always display the actual entry, including after a failed write.
+            try:
+                current = startup_enabled()
+                if enabled is not None and current != enabled:
+                    self.startup_warning = error
+            except OSError:
+                current = None
+                self.startup_warning = "Check permissions or an existing Pacer entry in your autostart folder."
+            self.full.settings.update_startup(current, self.startup_warning)
         finally:
             self.updating = False
         self.redraw()
@@ -222,7 +231,7 @@ class Pacer(Gtk.Application):
         if self.closing:
             return
         if self.pending.pop(0) == "allowance":
-            self.full.allowance.saved(data["TimeWarning"])
+            self.full.settings.saved(data["TimeWarning"])
         self.data = data
         if not self.ready or self.style.current != data["Theme"]:
             self.style.apply(data["Theme"])

@@ -23,7 +23,7 @@ class Placement:
         self.warning = ""
         self.damaged = False
         self.compact = self.maximized = False
-        self.size = [510, 655]
+        self.size = [510, 623]
         self.positions = {}
         try:
             with self.path.open("rb") as stream:
@@ -49,7 +49,7 @@ class Placement:
             pass
         except (ValueError, RecursionError):
             self.positions.clear()
-            self.size = [510, 655]
+            self.size = [510, 623]
             self.damaged = True
             self.warning = "Invalid window settings. Keeping a recovery copy."
         except OSError:

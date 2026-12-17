@@ -18,7 +18,9 @@ namespace Pacer
         public Button ReturnDashboard { get { return Get<Button>("ReturnDashboard"); } }
         public Button CompactMode { get { return Get<Button>("CompactMode"); } }
         public Button Refresh { get { return Get<Button>("Refresh"); } }
-        public CheckBox Startup { get { return Get<CheckBox>("Startup"); } }
+        public Button Settings { get { return Get<Button>("Settings"); } }
+        public MenuItem Startup { get { return Get<MenuItem>("Startup"); } }
+        public MenuItem AllowanceTime { get { return Get<MenuItem>("AllowanceTime"); } }
 
         public RadioButton DailyMode { get { return Get<RadioButton>("DailyMode"); } }
         public RadioButton WeeklyMode { get { return Get<RadioButton>("WeeklyMode"); } }
@@ -39,13 +41,16 @@ namespace Pacer
 
         public void ShowStartup(bool? enabled, string message)
         {
-            Startup.IsChecked = enabled;
+            string state = !enabled.HasValue ? "Unavailable" : enabled.Value ? "On" : "Off";
+            Startup.Header = "Start with _Windows (" + state + ")";
+            Startup.ToolTip = message ?? "Check usage in the background when you sign in to Windows.";
+            Startup.IsChecked = enabled == true;
+            Startup.IsCheckable = enabled.HasValue;
             Startup.IsEnabled = enabled.HasValue;
             Text("StartupNotice", message);
             Get<TextBlock>("StartupNotice").Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        public Button AllowanceTime { get { return Get<Button>("AllowanceTime"); } }
         public Button Hide { get { return Get<Button>("Hide"); } }
 
         public readonly Appearance Appearance;
@@ -58,6 +63,14 @@ namespace Pacer
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Controls.xaml"))
                 Window.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
             Layout = new DashboardLayout(Window);
+            var menu = Settings.ContextMenu;
+            menu.Resources.MergedDictionaries.Add(Window.Resources);
+            menu.PlacementTarget = Settings;
+            menu.FontSize = Window.FontSize;
+            Layout.TextScaleChanged += scale => menu.FontSize = Window.FontSize * scale;
+            Settings.Click += delegate { menu.IsOpen = true; };
+            Settings.IsVisibleChanged += delegate { if (!Settings.IsVisible) menu.IsOpen = false; };
+            menu.Opened += delegate { AllowanceTime.Focus(); };
             Appearance = new Appearance(Window, Layout, choice, catalog);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
             Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
