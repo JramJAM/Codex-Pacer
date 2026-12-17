@@ -74,6 +74,15 @@ namespace Pacer
                 tray.Set(true);
                 Check(tray.Warning == null && new TrayIconChoice(directory).ShowPoints &&
                     File.ReadAllText(file) == "daily", "tray retry independent of mode");
+
+                string topFile = Path.Combine(directory, "always-on-top.txt");
+                Check(!new AlwaysOnTopChoice(directory).AlwaysOnTop && !File.Exists(topFile), "default off");
+                File.WriteAllText(topFile, "invalid");
+                var top = new AlwaysOnTopChoice(directory);
+                Check(!top.AlwaysOnTop && top.Warning != null, "invalid Always on top defaults off");
+                top.Set(true);
+                Check(new AlwaysOnTopChoice(directory).AlwaysOnTop &&
+                    Directory.GetFiles(directory, "always-on-top.txt.*.damaged").Length == 1, "repair Always on top");
             }
             finally
             {

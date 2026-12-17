@@ -38,7 +38,8 @@ namespace Pacer
                 var original = WindowPlacement.Encode(new Rectangle(work.X + 24, work.Y + 24, 460, 510), false);
                 File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 305), false));
                 foreach (string step in new[] { "cached", "reopen", "larger",
-                    "footer", "footer-restart", "close", "legacy", "hidden", "tray", "compact", "full", "max", "missing", "invalid" })
+                    "footer", "footer-restart", "close", "legacy", "hidden", "tray", "compact", "pinned",
+                    "full", "max", "missing", "invalid" })
                 {
                     if (step == "larger")
                         File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 640), false));
@@ -169,12 +170,23 @@ namespace Pacer
             if (tray)
             {
                 Check(!w.IsVisible && !w.IsLoaded, "hidden startup");
+                Check(w.Topmost, "load saved Always on top while hidden");
                 if (step == "hidden") return;
                 Checks.Menu(pacer).Items[0].PerformClick();
                 await Task.Delay(220);
             }
             bool compact = step == "tray" || step == "compact" || step == "max" || step == "missing";
             Check(w.IsVisible && card.IsVisible == compact && toggle.IsVisible != compact, step + " view");
+            SettingsTests.CheckTopmost(w, step == "tray" || step == "compact" || step == "pinned");
+            if (step == "pinned")
+            {
+                ((Button)w.FindName("Hide")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(!w.IsVisible, "hide pinned dashboard");
+                Checks.Menu(pacer).Items[0].PerformClick();
+                await Task.Delay(200);
+                await SettingsTests.ToggleTopmost(w, false);
+                return;
+            }
             var handle = new WindowInteropHelper(w).Handle;
             var point = w.PointToScreen(new Point());
             var work = Screen.FromHandle(handle).WorkingArea;
@@ -188,6 +200,7 @@ namespace Pacer
                 if (step == "tray" || step == "missing") return;
                 CompactTests.Press(card, Key.Escape);
                 await Task.Delay(250);
+                SettingsTests.CheckTopmost(w, step == "compact");
                 Check(toggle.IsVisible && w.WindowState == (step == "max" ? WindowState.Maximized : WindowState.Normal) &&
                     Math.Abs(w.RestoreBounds.Width - 460) < 1 && Math.Abs(w.RestoreBounds.Height - 510) < 1,
                     step + " Escape " + w.RestoreBounds + " " + w.WindowState);
@@ -207,6 +220,7 @@ namespace Pacer
                 await Task.Delay(150);
                 return;
             }
+            if (step == "legacy") await SettingsTests.ToggleTopmost(w, true);
             if (step == "full")
             {
                 w.WindowState = WindowState.Maximized;
@@ -214,6 +228,7 @@ namespace Pacer
             }
             toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(180);
+            SettingsTests.CheckTopmost(w, step == "legacy");
             if (step == "legacy")
             {
                 var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w);

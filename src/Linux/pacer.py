@@ -143,6 +143,8 @@ class Pacer(Gtk.Application):
         if self.ready:
             if not self.window.get_visible():
                 self.place.restore(self.window, self.place.compact)
+                if self.window.get_realized():
+                    self.window.set_keep_above(self.data["AlwaysOnTop"])
             self.window.present()
             if self.place.compact:
                 self.widget.switch.grab_focus()
@@ -232,6 +234,10 @@ class Pacer(Gtk.Application):
             return
         if self.pending.pop(0) == "allowance":
             self.full.settings.saved(data["TimeWarning"])
+        if self.data is None or self.data["AlwaysOnTop"] != data["AlwaysOnTop"]:
+            # Request the same stacking policy for both windows before either is presented.
+            for window in (self.full, self.widget):
+                window.set_keep_above(data["AlwaysOnTop"])
         self.data = data
         if not self.ready or self.style.current != data["Theme"]:
             self.style.apply(data["Theme"])

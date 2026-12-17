@@ -31,6 +31,7 @@ For live readings, sign in separately with the Linux Codex CLI. Its executable m
 
 - Choose Daily Allowance or Weekly Pace. Weekly Pace uses the time remaining in the full seven-day window.
 - Open **Settings** with the gear beside the color palette. **Start at sign-in** shows the current setting. Select it to turn it on or off. If Pacer cannot verify the autostart entry, it shows **Unavailable** and leaves the entry alone.
+- Select **Always on top** in **Settings** to ask the desktop to keep both the dashboard and Compact Mode above ordinary windows. It starts off and Pacer remembers your choice across restarts. Some window managers and Wayland compositors may ignore this request.
 - Choose **Daily allowance time** from **Settings** in either mode. **Automatic** follows the local hour and minute of the weekly reset. For a different daily start, choose **Custom**, type a local time on the 24-hour clock, then press **Enter** or choose **Save**. For example, `2` means 02:00, `730` means 07:30, and both `1430` and `14:30` mean 14:30. The choice stays in effect across restarts. **Cancel** keeps the previous setting. If Codex resets the week sooner, that reset comes first.
 - Compact Mode opens a borderless card. Click the card or press Space or Enter while the card has focus to switch modes. Drag the card to move it. The curved arrow beside the update time returns to the dashboard, as does Escape. Ctrl+Q quits.
 - The last view, dashboard size and maximized state are saved. X11 also saves separate dashboard and widget positions and fits them to an available work area. Native Wayland gives placement to the compositor. It may choose a different position on every launch. To use X11 placement on a desktop with XWayland, run `GDK_BACKEND=x11 "./dist/linux/JAM Codex Pacer/jam-codex-pacer"`.
@@ -50,6 +51,8 @@ GDK_BACKEND=x11 GDK_DPI_SCALE=1.5 python3 -B tests/linux/check.py
 The first command builds and runs shared C# checks and the GTK workflow. The second repeats the desktop checks with enlarged text on X11. Tests create a temporary home, private D-Bus session, fictional Codex process and separate XDG directories. They exercise both modes, errors and recovery, the theme catalog, settings, simulated gesture handlers and process restart. To inspect rendered samples, set `PACER_LINUX_IMAGES` to a new empty local directory. Remove the images after review.
 
 For desktop verification, also check real pointer drags, panel menus, sign-in startup and notifications on the intended compositor. A simulated tray host cannot establish what a particular shell displays.
+
+On an X11 desktop that supports **Always on top**, install `xprop` and run `GDK_BACKEND=x11 PACER_TEST_X11_ABOVE=1 python3 -B tests/linux/check.py` after building. This also verifies the window manager’s stacking state for both views and a Compact Mode restart.
 
 ## Color themes
 

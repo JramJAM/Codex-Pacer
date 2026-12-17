@@ -19,6 +19,7 @@ __pycache__/
 mode.txt
 sleep.txt
 tray-icon.txt
+always-on-top.txt
 windows.json
 
 /build/

@@ -1,11 +1,13 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Win32;
 
@@ -26,7 +28,7 @@ namespace Pacer
             await Task.Delay(100);
             var menu = gear.ContextMenu;
             var time = (MenuItem)menu.Items[0];
-            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 2 &&
+            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 3 &&
                 time.IsKeyboardFocused && new MenuItemAutomationPeer(time).GetName() == "Daily allowance time…",
                 "open at gear with editor focused, open " + menu.IsOpen + ", visible " + menu.IsVisible +
                 ", focus " + Keyboard.FocusedElement);
@@ -65,6 +67,35 @@ namespace Pacer
             await Task.Delay(80);
         }
 
+        [DllImport("user32.dll")]
+        static extern int GetWindowLong(IntPtr hwnd, int index);
+
+        internal static void CheckTopmost(Window window, bool expected)
+        {
+            const int extendedStyle = -20, topmost = 0x8;
+            var handle = new WindowInteropHelper(window).Handle;
+            Check(handle != IntPtr.Zero && window.Topmost == expected &&
+                ((GetWindowLong(handle, extendedStyle) & topmost) != 0) == expected, "native topmost " + expected);
+        }
+
+        internal static async Task ToggleTopmost(Window window, bool enable)
+        {
+            CheckTopmost(window, !enable);
+            var menu = await Open(window);
+            var item = (MenuItem)menu.Items[2];
+            var peer = new MenuItemAutomationPeer(item);
+            var toggle = (IToggleProvider)peer.GetPattern(PatternInterface.Toggle);
+            Check(toggle != null && item.IsChecked != enable && item.Focus(), "focus checkable Always on top");
+            if (enable) Enter(item);
+            else toggle.Toggle();
+            await Task.Delay(100);
+            CheckTopmost(window, enable);
+            Check(menu.IsOpen && item.IsKeyboardFocused && item.IsChecked == enable &&
+                peer.GetName() == "Always on top (" + (enable ? "On" : "Off") + ")", "accessible topmost state");
+            menu.IsOpen = false;
+            await Task.Delay(80);
+        }
+
         internal static async Task Run(Controller pacer, WindowsStartup startup, string keyPath)
         {
             var window = pacer.Window;
@@ -86,9 +117,11 @@ namespace Pacer
             }
             await Toggle(window, false);
             Check(startup.Enabled, "recovered after external change");
+            await ToggleTopmost(window, true);
             var settings = await Open(window);
             var time = (MenuItem)settings.Items[0];
             var item = (MenuItem)settings.Items[1];
+            var top = (MenuItem)settings.Items[2];
             var toggle = (IToggleProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Toggle);
             toggle.Toggle();
             await Task.Delay(100);
@@ -104,6 +137,8 @@ namespace Pacer
                 pacer.Appearance.Select(theme);
                 settings.UpdateLayout();
                 Check(settings.Background == window.FindResource("Elevated") &&
+                    top.Foreground == window.FindResource("Ink") &&
+                    ((FrameworkElement)top.Template.FindName("Tick", top)).IsVisible &&
                     item.Foreground == window.FindResource("Ink") &&
                     ((FrameworkElement)item.Template.FindName("Tick", item)).IsVisible,
                     "menu surface, label and check mark");
@@ -117,11 +152,13 @@ namespace Pacer
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             await Task.Delay(120);
             Check(settings.FontSize == window.FontSize * 1.5 && item.Foreground == window.FindResource("Ink") &&
+                top.ActualWidth >= top.DesiredSize.Width && top.ActualHeight >= top.DesiredSize.Height &&
                 item.ActualWidth >= item.DesiredSize.Width && item.ActualHeight >= item.DesiredSize.Height,
                 "contrast and text scaling");
             settings.IsOpen = false;
             pacer.Appearance.Apply();
             await Task.Delay(150);
+            await ToggleTopmost(window, false);
             Console.WriteLine("Settings menu, keyboard navigation, themes and isolated sign-in checks passed.");
         }
     }

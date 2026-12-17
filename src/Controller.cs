@@ -19,6 +19,7 @@ namespace Pacer
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
         readonly PointsIcon pointsIcon;
         readonly TrayIconChoice trayChoice;
+        readonly AlwaysOnTopChoice stacking;
         int traySize;
         readonly TrayMenu menu;
         readonly Forms.ToolStripItem refreshItem;
@@ -49,6 +50,11 @@ namespace Pacer
             this.startup = startup;
             this.budget = budget;
             // Accessible toggles change the checked state without raising Click.
+            stacking = new AlwaysOnTopChoice(directory);
+            placement.SetAlwaysOnTop(stacking.AlwaysOnTop);
+            view.ShowAlwaysOnTop(stacking.AlwaysOnTop);
+            view.AlwaysOnTop.Checked += ChangeAlwaysOnTop;
+            view.AlwaysOnTop.Unchecked += ChangeAlwaysOnTop;
             view.Startup.Checked += delegate { SyncStartup(true); };
             view.Startup.Unchecked += delegate { SyncStartup(false); };
             view.Settings.ContextMenu.Opened += delegate { SyncStartup(null); };
@@ -176,6 +182,14 @@ namespace Pacer
             return true;
         }
 
+        void ChangeAlwaysOnTop(object sender, RoutedEventArgs args)
+        {
+            stacking.Set(view.AlwaysOnTop.IsChecked);
+            placement.SetAlwaysOnTop(stacking.AlwaysOnTop);
+            view.ShowAlwaysOnTop(stacking.AlwaysOnTop);
+            Draw();
+        }
+
         void SyncStartup(bool? requested)
         {
             if (syncingStartup) return;
@@ -277,7 +291,7 @@ namespace Pacer
         {
             if (closing) return;
             refreshItem.Enabled = task == null;
-            string warning = (budget.Warning + " " + placement.Warning + " " + trayChoice.Warning).Trim();
+            string warning = (budget.Warning + " " + placement.Warning + " " + trayChoice.Warning + " " + stacking.Warning).Trim();
             if (!mode.Weekly && budget.TimeWarning != null) warning = (warning + " " + budget.TimeWarning).Trim();
             string hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
             UpdateIcon();

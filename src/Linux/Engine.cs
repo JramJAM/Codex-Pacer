@@ -12,6 +12,7 @@ namespace Pacer
         readonly Budget budget;
         readonly ModeChoice mode;
         readonly TrayIconChoice tray;
+        readonly AlwaysOnTopChoice stacking;
         readonly AppearanceChoice appearance;
         readonly ThemeCatalog catalog = ThemeCatalog.Load();
         readonly CancellationTokenSource stop = new CancellationTokenSource();
@@ -24,6 +25,7 @@ namespace Pacer
             budget = new Budget(state, null, config);
             mode = new ModeChoice(config);
             tray = new TrayIconChoice(config);
+            stacking = new AlwaysOnTopChoice(config);
             appearance = new AppearanceChoice(config);
         }
 
@@ -35,6 +37,7 @@ namespace Pacer
             {
                 case "weekly": case "daily": mode.Set(command[1] == "weekly"); break;
                 case "points": case "clock": tray.Set(command[1] == "points"); break;
+                case "topmost": case "normal": stacking.Set(command[1] == "topmost"); break;
                 case "allowance":
                     if (command.Length != 3) break;
                     int? minutes = null;
@@ -80,13 +83,13 @@ namespace Pacer
             }
             var theme = catalog.Find(appearance.ThemeId);
             string notices = string.Join(" ", budget.Warning, mode.Weekly ? null : budget.TimeWarning,
-                tray.Warning, appearance.Warning, catalog.Warning, appearance.ThemeId != null && theme == null ?
+                tray.Warning, stacking.Warning, appearance.Warning, catalog.Warning, appearance.ThemeId != null && theme == null ?
                 "Saved theme unavailable. Using System Default." : null).Trim();
             var view = new PacingDisplay(budget.Last, DateTimeOffset.Now, reading != null, error,
                 notices, mode, compact, budget.AllowanceTime);
             return new {
                 view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, view.Hint,
-                mode.Weekly, tray.ShowPoints, budget.AllowanceTime, budget.TimeWarning,
+                mode.Weekly, tray.ShowPoints, stacking.AlwaysOnTop, budget.AllowanceTime, budget.TimeWarning,
                 ResetMinute = budget.Last == null ? (int?)null : (int)budget.Last.Reset.LocalDateTime.TimeOfDay.TotalMinutes,
                 // Keep normal display ticks, waking sooner at an upcoming cutoff.
                 TickDelay = reading != null ? 200 : Math.Max(1, Math.Min(5000, (int)Math.Ceiling(

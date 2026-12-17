@@ -168,11 +168,14 @@ namespace Pacer
             foreach (var mode in new[] { daily, weekly })
             {
                 mode.IsChecked = true;
+                bool pinned = mode == weekly;
+                if (pinned) await SettingsTests.ToggleTopmost(w, true);
                 var full = w.RestoreBounds;
                 Click(toggle);
                 await Task.Delay(160);
                 CheckCorners(w, true);
-                Check(w.ShowInTaskbar && w.WindowStyle == WindowStyle.None && w.ResizeMode == ResizeMode.NoResize && !w.Topmost &&
+                SettingsTests.CheckTopmost(w, pinned);
+                Check(w.ShowInTaskbar && w.WindowStyle == WindowStyle.None && w.ResizeMode == ResizeMode.NoResize &&
                     Math.Abs(w.ActualWidth - 322) < 1 && w.ActualHeight < 156 && !daily.IsVisible &&
                     summary.IsVisible && ((Grid)w.FindName("Dial")).IsVisible &&
                     !((TextBlock)w.FindName("Forecast")).IsVisible &&
@@ -229,11 +232,13 @@ namespace Pacer
                 await Task.Delay(120);
                 CheckCorners(w, true);
                 Check(summary.IsVisible && w.ActualHeight < 300, "tray preserves compact mode");
+                SettingsTests.CheckTopmost(w, pinned);
                 TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 2);
                 await Task.Delay(160);
                 Check(toggle.IsVisible && !card.IsVisible && mode.IsChecked == true,
                     "tray click then double-click restores dashboard and mode");
                 Check(w.IsActive && toggle.IsKeyboardFocused, "tray double-click activates and focuses dashboard");
+                SettingsTests.CheckTopmost(w, pinned);
                 Check(w.WindowState == WindowState.Normal && Math.Abs(w.Left - full.Left) < 1 &&
                     Math.Abs(w.Top - full.Top) < 1 && Math.Abs(w.ActualWidth - full.Width) < 1 &&
                     Math.Abs(w.ActualHeight - full.Height) < 1, "tray double-click restores dashboard bounds");
@@ -248,6 +253,7 @@ namespace Pacer
                 Check(Math.Abs(w.ActualWidth - 490) < 1 && Math.Abs(w.ActualHeight - 710) < 1 &&
                     daily.IsVisible && mode.IsChecked == true && !summary.IsVisible &&
                     !((Button)w.FindName("SwitchPacing")).IsVisible, "restore full view");
+                if (pinned) await SettingsTests.ToggleTopmost(w, false);
             }
             w.WindowState = WindowState.Maximized;
             await Task.Delay(300);

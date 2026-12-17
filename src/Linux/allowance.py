@@ -52,25 +52,35 @@ class SettingsButton(Gtk.MenuButton):
         self.allowance.connect("activate", lambda _: self.open())
         self.startup = Gtk.CheckMenuItem.new_with_mnemonic("_Start at sign-in")
         self.startup.connect("toggled", lambda item: app.startup(item.get_active()))
-        menu.append(self.allowance)
-        menu.append(self.startup)
-        self.allowance.show()
-        self.startup.show()
+        self.topmost = Gtk.CheckMenuItem.new_with_mnemonic("_Always on top")
+        hint = "Keep the dashboard and Compact Mode above other windows if your desktop supports it."
+        self.topmost.set_tooltip_text(hint)
+        self.topmost.get_accessible().set_description(hint)
+        self.topmost.connect("toggled", lambda item: app.command("topmost" if item.get_active() else "normal"))
+        for item in (self.allowance, self.startup, self.topmost):
+            menu.append(item)
+            item.show()
         menu.connect("show", lambda _: app.startup())
         self.set_popup(menu)
 
-    def update_startup(self, enabled, warning):
+    @staticmethod
+    def update_toggle(item, name, enabled):
         state = "Unavailable" if enabled is None else "On" if enabled else "Off"
-        label = f"Start at sign-in ({state})"
-        self.startup.set_label("_" + label)
-        self.startup.get_accessible().set_name(label)
+        label = f"{name} ({state})"
+        if item.get_label() != "_" + label:
+            item.set_label("_" + label)
+            item.get_accessible().set_name(label)
+        item.set_active(enabled is True)
+
+    def update_startup(self, enabled, warning):
+        self.update_toggle(self.startup, "Start at sign-in", enabled)
         self.startup.get_accessible().set_description(warning)
         self.startup.set_tooltip_text(warning or None)
         self.startup.set_sensitive(enabled is not None)
         self.startup.set_inconsistent(enabled is None)
-        self.startup.set_active(enabled is True)
 
     def update(self, data):
+        self.update_toggle(self.topmost, "Always on top", data["AlwaysOnTop"])
         value = data["AllowanceTime"]
         current = "Automatic" if value is None else format_time(value)
         self.allowance.get_accessible().set_description(current)

@@ -57,6 +57,18 @@ namespace Pacer
         [DllImport("user32.dll")]
         static extern uint GetDpiForWindow(IntPtr hwnd);
 
+        internal void SetAlwaysOnTop(bool enabled)
+        {
+            // Both views share this window. Set the initial state before creating its handle.
+            window.Topmost = enabled;
+            if (!enabled || !window.IsVisible) return;
+
+            // On an active window WPF can leave WS_EX_TOPMOST unset. Apply the
+            // native request without moving, resizing, activating or reordering owners.
+            const uint flags = 0x0001 | 0x0002 | 0x0010 | 0x0200;
+            SetWindowPos(new WindowInteropHelper(window).Handle, new IntPtr(-1), 0, 0, 0, 0, flags);
+        }
+
         double Scale
         {
             get { return GetDpiForWindow(new WindowInteropHelper(window).Handle) / 96.0; }

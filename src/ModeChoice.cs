@@ -19,6 +19,14 @@ namespace Pacer
             true, "tray icon", "Invalid tray setting. Showing points. Change the tray icon to repair it.") { }
     }
 
+    internal sealed class AlwaysOnTopChoice : SavedChoice
+    {
+        public bool AlwaysOnTop { get { return Value; } }
+
+        public AlwaysOnTopChoice(string directory) : base(Path.Combine(directory, "always-on-top.txt"), "on", "off",
+            false, "Always on top setting", "Invalid Always on top setting. Using Off. Toggle it in Settings to repair it.") { }
+    }
+
     // Each two-way preference has its own file and recovery copy.
     internal abstract class SavedChoice
     {

@@ -114,6 +114,8 @@
                 <MenuItem Name="AllowanceTime" Header="_Daily allowance time…"/>
                 <MenuItem Name="Startup" Header="Start with _Windows" IsCheckable="True"
                           StaysOpenOnClick="True" ToolTipService.ShowOnDisabled="True"/>
+                <MenuItem Name="AlwaysOnTop" Header="_Always on top" IsCheckable="True" StaysOpenOnClick="True"
+                          ToolTip="Keep the dashboard and Compact Mode above other windows."/>
               </ContextMenu>
             </Button.ContextMenu>
             <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Text="&#xE713;"

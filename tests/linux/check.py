@@ -110,6 +110,49 @@ def check_close():
     assert checking[5] == fresh[5], samples
 
 
+def check_x11_above(window, enabled):
+    # GTK's cached ABOVE bit can reflect the last map rather than a live change.
+    # Query the window manager directly on a supporting X11 test desktop.
+    if os.environ.get("PACER_TEST_X11_ABOVE") == "1":
+        from gi.repository import GdkX11
+        assert isinstance(window.get_window(), GdkX11.X11Window)
+        xid = window.get_window().get_xid()
+        state = subprocess.check_output(["xprop", "-id", str(xid), "_NET_WM_STATE"], text=True, timeout=3)
+        assert ("_NET_WM_STATE_ABOVE" in state) == enabled, state
+        print("Verified X11 above:", enabled, flush=True)
+
+
+def check_compact_restart():
+    sys.path.insert(0, str(ROOT / "app/Linux"))
+    from pacer import Pacer, GLib, Gtk, Dashboard, Widget
+    from unittest.mock import patch
+    app = Pacer()
+    requests = []
+
+    def keep_above(window, enabled):
+        requests.append((window, enabled, window.get_visible()))
+        Gtk.Window.set_keep_above(window, enabled)
+
+    checked = False
+
+    def finish():
+        nonlocal checked
+        if not app.ready or not app.window.get_mapped():
+            return True
+        try:
+            check_x11_above(app.window, True)
+            checked = True
+        finally:
+            app.quit()
+        return False
+
+    GLib.timeout_add(120, finish)
+    with patch.object(Dashboard, "set_keep_above", keep_above), patch.object(Widget, "set_keep_above", keep_above):
+        assert app.run([str(LAUNCHER)]) == 0
+    assert checked and app.place.compact and app.data["AlwaysOnTop"] and app.full.settings.topmost.get_active()
+    assert (app.full, True, False) in requests and (app.widget, True, False) in requests
+
+
 def run():
     assert {path.name for path in ROOT.iterdir()} == {"app", LAUNCHER.name}
     assert os.access(LAUNCHER, os.X_OK)
@@ -152,7 +195,7 @@ def run():
         button = app.full.settings
         menu = button.get_popup()
         item = button.startup
-        assert menu.get_children() == [button.allowance, item]
+        assert menu.get_children() == [button.allowance, item, button.topmost]
         assert isinstance(item, Gtk.CheckMenuItem)
         assert button.get_accessible().get_name() == button.get_tooltip_text() == "Settings"
 
@@ -206,6 +249,35 @@ def run():
             menu.deactivate()
             assert not app.startup_warning
             write.assert_not_called()
+
+    def check_topmost(enabled):
+        item = app.full.settings.topmost
+        label = "Always on top (On)" if enabled else "Always on top (Off)"
+        assert isinstance(item, Gtk.CheckMenuItem)
+        assert item.get_child().get_text() == item.get_accessible().get_name() == label
+        assert item.get_accessible().get_description() == item.get_tooltip_text()
+        assert item.get_active() == app.data["AlwaysOnTop"] == enabled
+        assert app.window.get_mapped()
+        check_x11_above(app.window, enabled)
+
+    def toggle_topmost(enabled):
+        button = app.full.settings
+        menu = button.get_popup()
+        button.grab_focus()
+        button.clicked()
+        menu.select_item(button.topmost)
+        with patch.object(app.full, "set_keep_above", wraps=app.full.set_keep_above) as full, \
+                patch.object(app.widget, "set_keep_above", wraps=app.widget.set_keep_above) as compact:
+            menu.activate_item(button.topmost, True)
+            yield
+            while "topmost" in app.pending or "normal" in app.pending:
+                yield
+            full.assert_called_once_with(enabled)
+            compact.assert_called_once_with(enabled)
+        assert app.full.get_focus() == button and not app.widget.get_visible()
+        assert not menu.get_visible() and not startup_enabled()
+        yield
+        check_topmost(enabled)
 
     def check_allowance():
         from allowance import format_time, parse_time
@@ -317,6 +389,9 @@ def run():
         main = app.full.get_child().get_child().get_child()
         assert [item for item in main if isinstance(item, Gtk.CheckButton)] == [app.full.points]
         yield from check_startup()
+        check_topmost(False)
+        yield from toggle_topmost(True)
+        yield from toggle_topmost(False)
         yield from check_allowance()
         original = app.full.get_size()
         width = app.full.get_preferred_width()[0]
@@ -470,7 +545,9 @@ def run():
             app.full.compact.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             app.full.settings.startup.set_sensitive(False)
             app.full.settings.allowance.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            app.full.settings.topmost.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             yield
+            app.full.settings.topmost.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.settings.allowance.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.settings.startup.set_sensitive(True)
             app.full.compact.unset_state_flags(Gtk.StateFlags.PRELIGHT)
@@ -511,10 +588,12 @@ def run():
         yield
         toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
         assert toolbar.picker is None and app.style.current == "system"
+        yield from toggle_topmost(True)
         app.full.compact.clicked()
         yield
         w = app.widget
         assert w.get_mapped() and not w.get_decorated() and not app.full.get_visible()
+        check_topmost(True)
         assert w.switch.get_tooltip_text() == "Switch to Daily Allowance"
         print("Dashboard", app.full.get_size(), "Widget", w.get_size(), flush=True)
         snapshot("widget")
@@ -537,9 +616,11 @@ def run():
         yield
         assert app.full.get_mapped() and not app.place.compact and app.data["Weekly"]
         assert not w.get_visible() and not Placement(state).compact
+        yield from toggle_topmost(False)
         app.full.compact.clicked()
         yield
         assert w.get_mapped() and w.get_focus() == w.switch
+        check_topmost(False)
         event = SimpleNamespace(button=1, type=Gdk.EventType.BUTTON_PRESS, x_root=20, y_root=30,
                                 state=Gdk.ModifierType.BUTTON1_MASK, time=1)
         w.press(w.switch, event)
@@ -573,12 +654,14 @@ def run():
         app.key(w, SimpleNamespace(keyval=Gdk.KEY_Escape))
         yield
         assert app.full.get_mapped() and not app.place.compact
+        yield from toggle_topmost(True)
         app.tray.available = True
         app.full.hide_button.clicked()
         assert not app.full.get_visible() and app.engine.poll() is None
         app.tray.menu.get_children()[0].activate()
         yield
         assert app.full.get_mapped()
+        check_topmost(True)
 
         # Panel activations can arrive as separate calls, starting with a normal click.
         def panel_click(method="Activate", x=30):
@@ -630,6 +713,7 @@ def run():
         app.tray_changed()
         yield
         assert app.window.get_mapped()
+        check_topmost(True)
         app.save()
         assert Placement(state).compact
         app.tray.menu.get_children()[-1].activate()
@@ -650,6 +734,7 @@ def run():
     app.run([str(LAUNCHER)])
     if errors:
         raise errors[0]
+    subprocess.run([sys.executable, "-B", __file__, "compact-restart"], check=True, timeout=12)
     saved = state / "windows.json"
     before = (state / "budget.txt").stat().st_mtime_ns
     # Start an independent production process and request the existing window.
@@ -683,5 +768,7 @@ if __name__ == "__main__":
         isolate()
     elif sys.argv[1] == "close":
         check_close()
+    elif sys.argv[1] == "compact-restart":
+        check_compact_restart()
     else:
         run()

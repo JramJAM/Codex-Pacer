@@ -88,6 +88,7 @@ namespace Pacer
             };
             foreach (var example in examples)
                 Check(AllowanceDialog.Parse(example.Key) == example.Value, "parse " + example.Key);
+            await SettingsTests.ToggleTopmost(window, true);
             foreach (string input in new[] { "2", "1430", null })
             {
                 await SettingsTests.Open(window);
@@ -97,6 +98,7 @@ namespace Pacer
                 var dialog = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
                 try
                 {
+                    Check(dialog.IsActive, "allowance editor active above pinned dashboard");
                     var field = (TextBox)dialog.FindName("Time");
                     if (input != null)
                     {
@@ -127,6 +129,7 @@ namespace Pacer
                     DateTime.Today.AddMinutes(expected).ToShortTimeString()) : budget.AllowanceTime == null &&
                     next.Text == original, "gear save, redraw and reopen");
             }
+            await SettingsTests.ToggleTopmost(window, false);
             var appearance = pacer.Appearance;
             var reset = new DateTimeOffset(new DateTime(2025, 3, 11, 9, 17, 0, DateTimeKind.Local));
             int attempts = 0;

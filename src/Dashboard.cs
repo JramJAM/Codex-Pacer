@@ -20,6 +20,7 @@ namespace Pacer
         public Button Refresh { get { return Get<Button>("Refresh"); } }
         public Button Settings { get { return Get<Button>("Settings"); } }
         public MenuItem Startup { get { return Get<MenuItem>("Startup"); } }
+        public MenuItem AlwaysOnTop { get { return Get<MenuItem>("AlwaysOnTop"); } }
         public MenuItem AllowanceTime { get { return Get<MenuItem>("AllowanceTime"); } }
 
         public RadioButton DailyMode { get { return Get<RadioButton>("DailyMode"); } }
@@ -37,6 +38,12 @@ namespace Pacer
             SwitchPacing.ToolTip = action;
             Text("NextLabel", PacingDisplay.NextLabel(weekly));
             Get<Border>("Marker").ToolTip = weekly ? "Balance for a pace of zero" : "Daily stop point";
+        }
+
+        public void ShowAlwaysOnTop(bool enabled)
+        {
+            AlwaysOnTop.Header = "_Always on top (" + (enabled ? "On" : "Off") + ")";
+            AlwaysOnTop.IsChecked = enabled;
         }
 
         public void ShowStartup(bool? enabled, string message)
