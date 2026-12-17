@@ -129,8 +129,10 @@ _MENU = _interface("com.canonical.dbusmenu", {
 
 
 class Tray:
-    def __init__(self, show, refresh, quit, changed):
+    def __init__(self, show, dashboard, refresh, quit, changed):
         self.changed = changed
+        self.dashboard = dashboard
+        self.last_activation = None
         self.actions = [("Open " + TITLE, show), ("Refresh", refresh), ("Quit", quit)]
         self.available = self.registered = False
         self.owner = self.bus = None
@@ -146,6 +148,7 @@ class Tray:
             self.icon = Gtk.StatusIcon()
             self.icon.set_title(TITLE)
             self.icon.connect("activate", lambda _: show())
+            self.icon.connect("button-press-event", self._press)
             self.icon.connect("popup-menu", lambda *args: self._popup())
             self.icon.connect("notify::embedded", self._check)
             self.icon.set_visible(True)
@@ -154,6 +157,12 @@ class Tray:
         self.update("?", TITLE, True)
         self.watch = Gio.bus_watch_name(Gio.BusType.SESSION, WATCHER,
                                         Gio.BusNameWatcherFlags.NONE, self._found, self._lost)
+
+    def _press(self, icon, event):
+        if event.button == 1 and event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
+            self.dashboard()
+            return True
+        return False
 
     def _popup(self):
         self.menu.popup_at_pointer(None)
@@ -206,6 +215,7 @@ class Tray:
 
     def _disconnect(self):
         self.submitted = False
+        self.last_activation = None
         self.owner = None
         if self.subscription:
             self.bus.signal_unsubscribe(self.subscription)
@@ -223,11 +233,29 @@ class Tray:
             return V("u", 3)
         return V(_PROPERTIES[prop], self.values[prop])
 
+    def _primary_action(self, sender, params):
+        # StatusNotifier sends individual activations without a click count.
+        x, y = params.unpack()
+        now = GLib.get_monotonic_time()
+        if self.last_activation:
+            host, px, py, when = self.last_activation
+            settings = Gtk.Settings.get_default().props
+            if (sender == host and now - when <= settings.gtk_double_click_time * 1000
+                    and max(abs(x - px), abs(y - py)) <= settings.gtk_double_click_distance):
+                self.last_activation = None
+                return self.dashboard
+        self.last_activation = sender, x, y, now
+        return self.actions[0][1]
+
     def _method(self, bus, sender, path, interface, method, params, reply):
         action = result = None
-        if path == PATH:
+        if path == PATH and method == "Activate":
+            action = self._primary_action(sender, params)
+        elif path == PATH:
+            self.last_activation = None
             action = self._popup if method == "ContextMenu" else self.actions[0][1]
         elif method == "Event":
+            self.last_activation = None
             index, event, _, _ = params.unpack()
             if event == "clicked" and 1 <= index <= len(self.actions):
                 action = self.actions[index - 1][1]

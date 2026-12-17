@@ -122,8 +122,9 @@ def run():
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
     assert ENGINE == ROOT / "app/Linux/Pacer.Engine.dll"
     from placement import Placement, clamp
-    from integration import startup_enabled
+    from integration import ITEM, PATH, startup_enabled
     from types import SimpleNamespace
+    from unittest.mock import patch
     check_signal_watcher()
     assert clamp(-8000, 5000, 320, 140, SimpleNamespace(
         x=0, y=0, width=800, height=600)) == (0, 460)
@@ -508,6 +509,47 @@ def run():
         app.tray.menu.get_children()[0].activate()
         yield
         assert app.full.get_mapped()
+
+        # Panel activations can arrive as separate calls, starting with a normal click.
+        def panel_click(method="Activate", x=30):
+            app.tray._method(None, "panel", PATH, ITEM, method, GLib.Variant("(ii)", (x, 20)),
+                             SimpleNamespace(return_value=lambda _: None))
+
+        app.full.compact.clicked()
+        yield
+        app.tray.available = True
+        app.dismiss()
+        assert not w.get_visible()
+        panel_click("SecondaryActivate")
+        assert w.get_visible() and app.place.compact
+        with patch.object(GLib, "get_monotonic_time", return_value=1000000) as clock:
+            panel_click(x=10000)
+            panel_click()
+            assert app.place.compact and not app.full.get_visible()
+            clock.return_value += Gtk.Settings.get_default().props.gtk_double_click_time * 1000 + 1
+            panel_click()
+            assert app.place.compact
+            clock.return_value += 1000
+            panel_click()
+        yield
+        assert app.full.get_mapped() and not w.get_visible() and app.data["Weekly"]
+        assert not app.place.compact and not Placement(state).compact
+
+        if app.tray.icon is not None:
+            app.full.compact.clicked()
+            yield
+            icon = app.tray.icon
+            icon.emit("activate")
+            double = Gdk.Event.new(Gdk.EventType.DOUBLE_BUTTON_PRESS)
+            double.button.button = 3
+            assert not icon.emit("button-press-event", double)
+            assert w.get_mapped() and app.place.compact
+            double.button.button = 1
+            assert icon.emit("button-press-event", double)
+            yield
+            assert app.full.get_mapped() and not w.get_visible() and app.data["Weekly"]
+            assert not app.place.compact and not Placement(state).compact
+
         app.full.compact.clicked()
         yield
         app.tray.available = True

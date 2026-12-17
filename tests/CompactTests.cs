@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using MouseButtons = System.Windows.Forms.MouseButtons;
 
 namespace Pacer
 {
@@ -221,10 +222,26 @@ namespace Pacer
                 bool max;
                 var saved = WindowPlacement.Decode(File.ReadAllText(Path.Combine(directory, "window.txt")), out max);
                 Check(!max && saved.Width == 490 && saved.Height == 710, "saved full size");
-                pacer.Show();
+                TrayChoiceTests.RaiseClick(pacer, MouseButtons.Right, 2);
+                Check(!w.IsVisible, "right double-click leaves compact hidden");
+                TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 1);
                 await Task.Delay(120);
                 CheckCorners(w, true);
                 Check(summary.IsVisible && w.ActualHeight < 300, "tray preserves compact mode");
+                TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 2);
+                await Task.Delay(160);
+                Check(toggle.IsVisible && !card.IsVisible && mode.IsChecked == true,
+                    "tray click then double-click restores dashboard and mode");
+                Check(w.IsActive && toggle.IsKeyboardFocused, "tray double-click activates and focuses dashboard");
+                Check(w.WindowState == WindowState.Normal && Math.Abs(w.Left - full.Left) < 1 &&
+                    Math.Abs(w.Top - full.Top) < 1 && Math.Abs(w.ActualWidth - full.Width) < 1 &&
+                    Math.Abs(w.ActualHeight - full.Height) < 1, "tray double-click restores dashboard bounds");
+                CheckCorners(w, false);
+                bool compact;
+                WindowPlacement.Decode(File.ReadAllText(Path.Combine(directory, "widget.txt")), out compact);
+                Check(!compact, "tray double-click saves dashboard view");
+                Click(toggle);
+                await Task.Delay(120);
                 Press(card, Key.Escape);
                 await Task.Delay(160);
                 Check(Math.Abs(w.ActualWidth - 490) < 1 && Math.Abs(w.ActualHeight - 710) < 1 &&
@@ -243,6 +260,14 @@ namespace Pacer
             Click(CheckReturn(w));
             await Task.Delay(240);
             Check(w.WindowState == WindowState.Maximized, "restore maximized");
+            Click(toggle);
+            await Task.Delay(160);
+            TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 1);
+            TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 2);
+            await Task.Delay(240);
+            Check(w.WindowState == WindowState.Maximized && toggle.IsVisible,
+                "tray double-click restores maximized dashboard " + w.WindowState);
+            Check(w.IsActive, "tray double-click activates maximized dashboard");
             w.WindowState = WindowState.Normal;
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             daily.IsChecked = true;

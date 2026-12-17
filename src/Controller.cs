@@ -107,6 +107,7 @@ namespace Pacer
             menu.Items.Add("&Quit", null, delegate { Exit(); });
             tray.ContextMenuStrip = menu;
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
+            tray.MouseDoubleClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(dashboard: true); };
             pointsIcon = new PointsIcon(tray);
             traySize = PointsIcon.TraySize();
             Appearance.Changed += UpdateIcon;
@@ -228,6 +229,11 @@ namespace Pacer
 
         public void Show()
         {
+            Show(dashboard: false);
+        }
+
+        void Show(bool dashboard)
+        {
             if (closing) return;
             bool reopening = !Window.IsVisible && Window.IsLoaded;
             // Create the native handle while hidden so the first frame is already the widget.
@@ -239,6 +245,7 @@ namespace Pacer
             // Changing WindowState while hidden can leave the native window minimized.
             Window.Show();
             if (Window.WindowState == WindowState.Minimized) Window.WindowState = restoreState;
+            if (dashboard) SetCompact(false);
             if (reopening) placement.EnsureVisible();
             Window.Activate();
             if (view.Layout.IsCompact) view.SwitchPacing.Focus();

@@ -21,6 +21,13 @@ namespace Pacer
             return (Forms.NotifyIcon)field.GetValue(pacer);
         }
 
+        internal static void RaiseClick(Controller pacer, Forms.MouseButtons button, int clicks)
+        {
+            var name = clicks == 2 ? "OnMouseDoubleClick" : "OnMouseClick";
+            var method = typeof(Forms.NotifyIcon).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            method.Invoke(Tray(pacer), new object[] { new Forms.MouseEventArgs(button, clicks, 0, 0, 0) });
+        }
+
         static Forms.ToolStripMenuItem Choice(Forms.NotifyIcon tray, bool expected)
         {
             var item = tray.ContextMenuStrip.Items["ShowPoints"] as Forms.ToolStripMenuItem;

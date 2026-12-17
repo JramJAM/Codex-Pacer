@@ -91,7 +91,7 @@ class Pacer(Gtk.Application):
         self.full.connect("delete-event", lambda *_: self.quit() or True)
         self.widget.connect("delete-event", lambda *_: self.dismiss() or True)
         self.full.get_screen().connect("monitors-changed", self.monitors_changed)
-        self.tray = Tray(self.show, self.refresh, self.quit, self.tray_changed)
+        self.tray = Tray(self.show, self.show_dashboard, self.refresh, self.quit, self.tray_changed)
         self.startup()
         self.full.hide_button.set_label("_Hide" if self.tray.available else "_Minimize")
         self.command("tick")
@@ -138,6 +138,12 @@ class Pacer(Gtk.Application):
             if self.place.compact:
                 self.widget.switch.grab_focus()
             self.command("tick")
+
+    def show_dashboard(self):
+        if self.place.compact:
+            self.select(False)
+        else:
+            self.show()
 
     def monitors_changed(self, *_):
         if self.ready and self.window.get_mapped():
