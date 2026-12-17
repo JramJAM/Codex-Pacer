@@ -17,7 +17,7 @@ You need an internet connection for fresh readings and a signed-in Codex account
 
 ## Installation
 
-Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/JAM-Codex-Pacer/releases/latest). Under **Assets**, choose the package for your system. Skip the source code archives. Extract the entire package and keep the launcher beside the **app** folder. Both downloads include this guide in **app/README.md**.
+Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/Codex-Pacer/releases/latest). Under **Assets**, choose the package for your system. Skip the source code archives. Extract the entire package and keep the launcher beside the **app** folder. Both downloads include this guide in **app/README.md**.
 
 **Upgrading or moving Pacer?** First turn off **Start with Windows** or **Start at sign-in** in your old copy if enabled. Press **Ctrl+Q** in Pacer to quit. Extract the new copy to a fresh folder and open it there. Pacer keeps your plan and preferences in your user profile on that system. Check your settings, then turn startup back on if desired.
 
