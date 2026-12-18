@@ -165,7 +165,8 @@ namespace Pacer
             Target = pace == null ? 0 : (double)pace.Target;
             Text("Unit", "pace points");
             ShowPoints(pace == null ? "—" : pace.Signed, pace != null);
-            Fraction = pace == null ? 0 : (double)pace.Points / 100;
+            const double fullRingPoints = 10;
+            Fraction = pace == null ? 0 : Math.Max(-1, Math.Min(1, (double)pace.Points / fullRingPoints));
             Text("Next", p == null ? "—" : Duration(p.Reset - now));
             Text("CompactSummary", pace == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :
                 "Pace target " + Points(pace.Target) + "% \u00b7 " + Points(p.Remaining) + "% left");

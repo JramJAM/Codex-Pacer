@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace Pacer
 {
@@ -16,6 +17,34 @@ namespace Pacer
             throw new Exception("Accepted an expired or future weekly observation.");
         }
 
+        static void CheckRing(Func<decimal, Plan> midweek, DateTimeOffset now)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "PacerRing-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var mode = new ModeChoice(dir);
+                mode.Set(true);
+                foreach (bool compact in new[] { false, true })
+                {
+                    foreach (decimal points in new[] { 0m, 2.5m, 5m, 9.99m, 10m, 10.01m, 25m })
+                    foreach (int sign in new[] { -1, 1 })
+                    {
+                        var plan = midweek(50 + sign * points);
+                        var display = new PacingDisplay(plan, now, false, null, null, mode, compact);
+                        double expected = sign * (points >= 10 ? 1 : (double)(points / 10));
+                        Check(Math.Abs(display.Fraction - expected) < 1e-12, "ring at " + sign * points);
+                        string score = new WeeklyPace(plan, now).Signed;
+                        Check(display.Texts["Left"] == score && display.TrayLabel == score &&
+                            display.Remaining == (double)plan.Remaining && display.Target == 50, "unscaled score and bar");
+                    }
+                    var daily = new PacingDisplay(midweek(70), now, false, null, null, null, compact);
+                    Check(daily.Fraction == .5 && daily.Target == 60 && daily.Remaining == 70, "daily gauges");
+                }
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         internal static void Run()
         {
             var start = new DateTimeOffset(2026, 12, 12, 4, 0, 0, TimeSpan.Zero);
@@ -31,6 +60,7 @@ namespace Pacer
             Func<decimal, Plan> midweek = value =>
                 new Plan(new Reading(value, reset), half, TimeZoneInfo.Utc, 80m);
             var ahead = new WeeklyPace(midweek(60m), half);
+            CheckRing(midweek, half);
             var even = new WeeklyPace(midweek(50m), half);
             var behind = new WeeklyPace(midweek(45m), half);
             Check(ahead.Target == 50m && ahead.Points == 10m && !ahead.Warning &&
