@@ -149,6 +149,10 @@ def check_compact_restart():
             return True
         try:
             check_x11_above(app.window, True)
+            assert app.widget.transparency.scale.get_value() == 75
+            expected = .75 if app.widget.is_composited() else 1
+            print("GTK compact restart opacity", expected, flush=True)
+            assert abs(Gtk.Widget.get_opacity(app.widget) - expected) < .005
             checked = True
         finally:
             app.quit()
@@ -172,11 +176,26 @@ def run():
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
     assert ENGINE == ROOT / "app/Linux/Pacer.Engine.dll"
-    from placement import Placement, clamp
+    from placement import OpacityPreference, Placement, clamp
     from integration import ITEM, PATH, set_startup, startup_enabled
     from types import SimpleNamespace
     from unittest.mock import patch
     check_signal_watcher()
+    sample = Path.home() / "opacity-tests"
+    pref = OpacityPreference(sample)
+    assert pref.percent == 100 and not pref.path.exists()
+    pref.save(64)
+    with patch("placement.os.replace", side_effect=PermissionError):
+        pref.save(72)
+    assert pref.warning and OpacityPreference(sample).percent == 64
+    pref.path.write_text("49")
+    invalid = OpacityPreference(sample)
+    assert invalid.percent == 100 and invalid.damaged
+    invalid.save(101)
+    assert pref.path.read_text() == "49"
+    invalid.save(84)
+    assert next(sample.glob("*.damaged")).read_text() == "49"
+    assert OpacityPreference(sample).percent == 84
     assert clamp(-8000, 5000, 320, 140, SimpleNamespace(
         x=0, y=0, width=800, height=600)) == (0, 460)
     state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"
@@ -615,10 +634,46 @@ def run():
             assert right < w.get_size().width and top >= 0
 
         check_return_position()
+        opacity = w.transparency
+        slider, icon = opacity.get_children()
+        assert slider.get_can_focus() and not slider.get_draw_value() and not slider.is_ancestor(w.switch)
+        assert slider.get_accessible().get_name() == "Compact window opacity (percent)"
+        adjustment = slider.get_adjustment()
+        assert (adjustment.get_lower(), adjustment.get_upper(), slider.get_value()) == (50, 100, 100)
+        assert not opacity.preference.path.exists()
+        x, y = slider.translate_coordinates(w, 0, 0)
+        right, bottom = icon.translate_coordinates(w, icon.get_allocated_width(), icon.get_allocated_height())
+        assert x > 0 and y >= w.card.detail.translate_coordinates(w, 0, w.card.detail.get_allocated_height())[1]
+        assert x + slider.get_allocated_width() < right < w.get_size().width and bottom < w.get_size().height
+        w.back.grab_focus()
+        if w.back.has_focus():
+            w.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        else:
+            # A headless X server may have no active window.
+            slider.grab_focus()
+        assert w.get_focus() == slider
+        app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
+        for percent in (50, 100, 75):
+            slider.set_value(percent)
+            expected = percent / 100 if w.is_composited() else 1
+            assert abs(Gtk.Widget.get_opacity(w) - expected) < .005
+        with patch.object(w, "is_composited", return_value=True):
+            for percent in (50, 100, 75):
+                slider.set_value(percent)
+                assert abs(Gtk.Widget.get_opacity(w) - percent / 100) < .005
+                assert Gtk.Widget.get_opacity(app.full) == 1
+                assert f"{percent}%" in slider.get_accessible().get_description()
+        with patch.object(w, "is_composited", return_value=False):
+            w.emit("composited-changed")
+            assert Gtk.Widget.get_opacity(w) == 1 and "compositing" in slider.get_tooltip_text()
+        w.emit("composited-changed")
+        yield
+        assert app.data["Weekly"] and w.get_focus() == slider and w.start is None
         w.back.clicked()
         yield
         assert app.full.get_mapped() and not app.place.compact and app.data["Weekly"]
         assert not w.get_visible() and not Placement(state).compact
+        assert opacity.preference.path.read_text() == "75" and Gtk.Widget.get_opacity(app.full) == 1
         check_height()
         yield from toggle_topmost(False)
         app.full.compact.clicked()

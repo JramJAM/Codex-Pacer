@@ -116,6 +116,56 @@
       <Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value>
     </Setter>
   </Style>
+  <Style TargetType="Slider">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Slider">
+          <Grid Background="Transparent">
+            <Border Name="FocusRing" CornerRadius="5" BorderThickness="1"/>
+            <Border Name="Rail" Height="3" Margin="8,0" CornerRadius="1.5" Background="{DynamicResource Secondary}"/>
+            <Track Name="PART_Track" Margin="3,0" VerticalAlignment="Center" Height="22">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Style="{StaticResource ScrollPage}" Command="Slider.DecreaseLarge"/>
+              </Track.DecreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb Name="Handle" Width="18" Background="{DynamicResource Ink}">
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Grid Background="Transparent">
+                        <Ellipse Name="Dot" Width="14" Height="14" Fill="{TemplateBinding Background}"
+                                 Stroke="{DynamicResource Card}" StrokeThickness="1.5"/>
+                      </Grid>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsDragging" Value="True">
+                          <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource Ink}"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Style="{StaticResource ScrollPage}" Command="Slider.IncreaseLarge"/>
+              </Track.IncreaseRepeatButton>
+            </Track>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Handle" Property="Background" Value="{DynamicResource Focus}"/>
+              <Setter TargetName="Rail" Property="Background" Value="{DynamicResource Ink}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource Focus}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Handle" Property="Background" Value="{DynamicResource Disabled}"/>
+              <Setter TargetName="Rail" Property="Background" Value="{DynamicResource Disabled}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style TargetType="ScrollBar">
     <Setter Property="Width" Value="14"/>
     <Setter Property="Height" Value="Auto"/>

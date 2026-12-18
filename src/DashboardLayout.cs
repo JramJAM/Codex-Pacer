@@ -36,7 +36,7 @@ namespace Pacer
                     QueueFit();
             };
             window.PreviewKeyDown += (sender, e) => {
-                if (Keyboard.Modifiers != ModifierKeys.None) return;
+                if (Keyboard.Modifiers != ModifierKeys.None || e.OriginalSource is Slider) return;
                 if (e.Key == Key.PageDown) scroll.PageDown();
                 else if (e.Key == Key.PageUp) scroll.PageUp();
                 else return;
@@ -64,6 +64,7 @@ namespace Pacer
                 ((UIElement)window.FindName(id)).Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             ((TextBlock)window.FindName("CompactSummary")).Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
             ((TextBlock)window.FindName("Goal")).Margin = new Thickness(0, 2, 0, compact ? 6 : 13);
+            ((DockPanel)window.FindName("SummaryPanel")).Margin = new Thickness(0, 0, 0, compact ? 24 : 0);
             var overview = (Border)window.FindName("Overview");
             overview.BorderThickness = new Thickness(compact ? 0 : 1);
             overview.CornerRadius = new CornerRadius(compact ? 0 : 10);

@@ -27,6 +27,7 @@ namespace Pacer
 
         internal static void CheckFixedDashboard(Window w)
         {
+            CompactTests.CheckOpacity(w, null);
             Check(w.ResizeMode == ResizeMode.CanMinimize && w.WindowState == WindowState.Normal &&
                 Math.Abs(w.ActualWidth - w.MinWidth) < 1 && Math.Abs(w.ActualHeight - w.MinHeight) < 1,
                 "fixed dashboard " + w.RenderSize + " expected " + w.MinWidth + " x " + w.MinHeight);
@@ -194,6 +195,7 @@ namespace Pacer
             var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w);
             if (compact)
             {
+                CompactTests.CheckOpacity(w, 75);
                 Check(w.WindowState == WindowState.Normal && w.WindowStyle == WindowStyle.None &&
                     work.Contains((int)point.X, (int)point.Y) && w.ActualWidth < 999, step + " visible widget");
                 if (step != "missing")
@@ -231,7 +233,11 @@ namespace Pacer
                 w.Left = (work.Left + 90) / dpi.DpiScaleX;
                 w.Top = (work.Top + 80) / dpi.DpiScaleY;
                 await Task.Delay(120);
+                CompactTests.CheckOpacity(w, 100);
+                // Quit before the save timer fires. Tray and compact restarts must restore this value.
+                ((Slider)w.FindName("CompactOpacity")).Value = 75;
             }
+            CompactTests.CheckOpacity(w, 75);
             bool saved;
             WindowPlacement.Decode(File.ReadAllText(Path.Combine(dir, "widget.txt")), out saved);
             Check(saved, "view stored on change");

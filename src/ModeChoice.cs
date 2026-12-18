@@ -28,18 +28,31 @@ namespace Pacer
     }
 
     // Each two-way preference has its own file and recovery copy.
-    internal abstract class SavedChoice
+    internal abstract class SavedChoice : SavedPreference<bool>
     {
-        readonly string file, enabled, disabled, name;
-        protected bool Value { get; private set; }
+        protected SavedChoice(string file, string enabled, string disabled, bool fallback, string name, string invalid)
+            : base(file, fallback, name, invalid, saved => {
+                if (saved == enabled) return true;
+                if (saved == disabled) return false;
+                throw new FormatException();
+            }, value => value ? enabled : disabled) { }
+    }
+
+    internal abstract class SavedPreference<T>
+    {
+        readonly string file, name;
+        readonly Func<string, T> parse;
+        readonly Func<T, string> format;
+        protected T Value { get; private set; }
         public string Warning { get; private set; }
 
-        protected SavedChoice(string file, string enabled, string disabled, bool fallback, string name, string invalid)
+        protected SavedPreference(string file, T fallback, string name, string invalid,
+            Func<string, T> parse, Func<T, string> format)
         {
             this.file = file;
-            this.enabled = enabled;
-            this.disabled = disabled;
             this.name = name;
+            this.parse = parse;
+            this.format = format;
             Value = fallback;
             try { Value = Read(); }
             catch (FileNotFoundException) { }
@@ -52,16 +65,13 @@ namespace Pacer
             }
         }
 
-        bool Read()
+        T Read()
         {
             if (new FileInfo(file).Length > 64) throw new FormatException();
-            string saved = File.ReadAllText(file).Trim();
-            if (saved == enabled) return true;
-            if (saved == disabled) return false;
-            throw new FormatException();
+            return parse(File.ReadAllText(file).Trim());
         }
 
-        public void Set(bool value)
+        public void Set(T value)
         {
             Value = value;
             try
@@ -82,7 +92,7 @@ namespace Pacer
             string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temporary, Value ? enabled : disabled);
+                File.WriteAllText(temporary, format(Value));
                 if (File.Exists(file))
                 {
                     string backup = null;

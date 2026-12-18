@@ -17,6 +17,48 @@ def clamp(x, y, width, height, area):
             max(area.y, min(y, area.y + area.height - height)))
 
 
+class OpacityPreference:
+    def __init__(self, config):
+        self.path = config / "opacity.txt"
+        self.percent = 100
+        self.warning = ""
+        self.damaged = False
+        try:
+            with self.path.open("rb") as stream:
+                raw = stream.read(9)
+            if len(raw) > 8 or not raw.strip().isdigit() or not 50 <= int(raw) <= 100:
+                raise ValueError
+            self.percent = int(raw)
+        except FileNotFoundError:
+            pass
+        except ValueError:
+            self.damaged = True
+            self.warning = "Invalid opacity. Adjust the slider to repair it."
+        except OSError:
+            self.warning = "Cannot read opacity. Check folder permissions."
+            self.path = None
+
+    def save(self, percent):
+        if self.path is None or type(percent) is not int or not 50 <= percent <= 100:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, mode="w", delete=False) as stream:
+                try:
+                    stream.write(str(percent))
+                    stream.flush()
+                    if self.damaged:
+                        os.link(self.path, stream.name + ".damaged")
+                        self.damaged = False
+                    os.replace(stream.name, self.path)
+                    self.percent = percent
+                    self.warning = ""
+                finally:
+                    Path(stream.name).unlink(missing_ok=True)
+        except OSError:
+            self.warning = "Could not save opacity. Check folder permissions."
+
+
 class Placement:
     def __init__(self, state):
         self.path = state / "windows.json"

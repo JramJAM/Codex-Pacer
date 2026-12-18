@@ -41,6 +41,8 @@ Use **Hide to tray** or Escape on the dashboard to keep Pacer running. Restore i
 
 In Compact Mode, use the curved arrow beside the update time or press Escape to restore the dashboard. Check that the saved position returns and the rest of the card still switches modes and supports dragging.
 
+In Compact Mode, use the slider beside the checkerboard at the bottom right. Tab from the return button to the slider. Verify that arrow keys adjust opacity by one percentage point, Page Up and Page Down by five, and Home and End select 50% and 100%. Changes should apply immediately without moving the card or switching modes. The first setting is 100%. Pacer saves the compact value in `opacity.txt`. Check that restarting in Compact Mode restores it and returning to the dashboard restores full opacity.
+
 The dashboard uses the minimum height for its current contents. Check that it cannot be resized or maximized, even after restarting with older window settings. With an ahead-of-pace reading, the forecast ending in **last until reset** should fit on one line. Longer forecasts can wrap. Verify that Daily Allowance keeps the same width and that the footer stays reachable with enlarged text.
 
 Launch the executable with `--tray` to test the hidden sign-in path. A second `--tray` launch should exit quietly, while a normal launch should open the existing dashboard.

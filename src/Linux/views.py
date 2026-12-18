@@ -4,7 +4,7 @@ import cairo
 from gi.repository import Gtk, Gdk, GLib, Pango
 from integration import TITLE
 from allowance import SettingsButton
-from appearance import Appearance
+from appearance import Appearance, CompactOpacity
 from placement import clamp
 
 
@@ -171,6 +171,14 @@ class Widget(Gtk.ApplicationWindow):
         arrow.connect("draw", draw_return)
         self.back.add(arrow)
         overlay.add_overlay(self.back)
+        # Keep the slider outside the drag target and reserve its themed height.
+        self.transparency = CompactOpacity(self)
+        spacer = Gtk.Box()
+        group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
+        group.add_widget(self.transparency.scale)
+        group.add_widget(spacer)
+        box.add(spacer)
+        overlay.add_overlay(self.transparency)
         overlay.connect("get-child-position", self.position_return)
         self.start = None
         self.switch.connect("clicked", lambda _: app.change_mode(not app.data["Weekly"]))
@@ -183,6 +191,8 @@ class Widget(Gtk.ApplicationWindow):
         overlay.show_all()
 
     def position_return(self, overlay, button, area):
+        if button != self.back:
+            return False
         status = self.card.status.get_allocation()
         size = button.get_preferred_size()[1]
         area.x = status.x + status.width + 6
@@ -232,6 +242,7 @@ class Widget(Gtk.ApplicationWindow):
 
     def update(self, data, roles, notice):
         self.card.update(data, roles)
+        notice = " ".join(filter(None, (notice, self.transparency.preference.warning)))
         self.notice.set_text(notice)
         self.notice.set_visible(bool(notice))
         action = "Switch to " + ("Daily Allowance" if data["Weekly"] else "Weekly Pace")

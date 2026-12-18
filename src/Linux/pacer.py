@@ -197,6 +197,8 @@ class Pacer(Gtk.Application):
             else:
                 self.dismiss()
         elif self.place.compact and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            if self.widget.get_focus() == self.widget.transparency.scale:
+                return True
             if self.widget.get_focus() == self.widget.back:
                 self.widget.back.clicked()
             else:
@@ -271,6 +273,7 @@ class Pacer(Gtk.Application):
     def do_shutdown(self):
         self.closing = True
         if self.ready:
+            self.widget.transparency.flush()
             self.save()
         if self.tray:
             self.tray.close()

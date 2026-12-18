@@ -26,6 +26,7 @@ namespace Pacer
         readonly Dashboard view;
         readonly ModeChoice mode;
         readonly WindowPlacement placement;
+        readonly WidgetOpacity opacity;
         internal Appearance Appearance { get { return view.Appearance; } }
         internal Window Window { get { return view.Window; } }
         DateTimeOffset due;
@@ -41,6 +42,7 @@ namespace Pacer
             this.mode = mode;
             view.SetMode(mode);
             placement = new WindowPlacement(Window, directory);
+            opacity = new WidgetOpacity(Window, directory);
             WidgetDrag.Attach(Window, view.SwitchPacing, placement);
             view.Layout.TextScaleChanged += placement.ResizeWidget;
             view.DailyMode.Checked += delegate { ChangeMode(false); };
@@ -151,8 +153,11 @@ namespace Pacer
         void SetCompact(bool compact)
         {
             if (view.Layout.IsCompact == compact) return;
+            // Restore the opaque surface before WPF changes the native frame.
+            if (!compact) opacity.SetCompact(false);
             view.Layout.SetCompact(compact);
             placement.SetCompact(compact, view.Layout.TextScale);
+            if (compact) opacity.SetCompact(true);
             placement.Save();
             Draw();
             (compact ? view.SwitchPacing : view.CompactMode).Focus();
@@ -288,7 +293,8 @@ namespace Pacer
         {
             if (closing) return;
             refreshItem.Enabled = task == null;
-            string warning = (budget.Warning + " " + placement.Warning + " " + trayChoice.Warning + " " + stacking.Warning).Trim();
+            string warning = string.Join(" ", budget.Warning, placement.Warning, trayChoice.Warning,
+                stacking.Warning, view.Layout.IsCompact ? null : opacity.Notice).Trim();
             if (!mode.Weekly && budget.TimeWarning != null) warning = (warning + " " + budget.TimeWarning).Trim();
             string hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
             UpdateIcon();
@@ -344,6 +350,7 @@ namespace Pacer
         public void Dispose()
         {
             closing = true;
+            opacity.Flush();
             timer.Stop();
             SystemEvents.UserPreferenceChanged -= PreferenceChanged;
             SystemEvents.DisplaySettingsChanged -= PreferenceChanged;

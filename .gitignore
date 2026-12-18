@@ -20,6 +20,7 @@ mode.txt
 sleep.txt
 tray-icon.txt
 always-on-top.txt
+opacity.txt
 windows.json
 
 /build/

@@ -7,6 +7,7 @@ BASE = """
 .caption { font-size: 92%; }
 .card { border-radius: 12px; padding: 10px; }
 .card:focus { outline-offset: -4px; }
+.compact-opacity { padding: 8px 10px; }
 .return-button { min-width: 24px; min-height: 24px; padding: 0; }
 .appearance-button { min-width: 24px; padding: 4px; font-size: 125%; }
 .theme-name { font-weight: bold; font-size: 108%; }
@@ -26,6 +27,11 @@ entry {
  background: %(inputBackground)s; color: %(inputText)s; caret-color: %(inputText)s;
  border-color: %(inputBorder)s; box-shadow: none;
 }
+.compact-opacity trough { background: %(inputBackground)s; border-color: %(controlBorder)s; }
+.compact-opacity highlight { background: %(primaryAction)s; border-color: %(controlBorder)s; }
+.compact-opacity slider { background: %(primaryAction)s; border-color: %(controlBorder)s; }
+.compact-opacity slider:hover { background: %(primaryHover)s; }
+.compact-opacity slider:active { background: %(primaryPressed)s; }
 entry:hover, entry:focus { border-color: %(focusIndicator)s; }
 .themes row { background: %(surface)s; color: %(primaryText)s; border-color: %(controlBorder)s; }
 .themes row:hover { border-color: %(focusIndicator)s; }
