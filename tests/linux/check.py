@@ -641,16 +641,33 @@ def run():
         adjustment = slider.get_adjustment()
         assert (adjustment.get_lower(), adjustment.get_upper(), slider.get_value()) == (50, 100, 100)
         assert not opacity.preference.path.exists()
-        x, y = slider.translate_coordinates(w, 0, 0)
-        right, bottom = icon.translate_coordinates(w, icon.get_allocated_width(), icon.get_allocated_height())
-        assert x > 0 and y >= w.card.detail.translate_coordinates(w, 0, w.card.detail.get_allocated_height())[1]
-        assert x + slider.get_allocated_width() < right < w.get_size().width and bottom < w.get_size().height
-        w.back.grab_focus()
-        if w.back.has_focus():
-            w.child_focus(Gtk.DirectionType.TAB_FORWARD)
-        else:
-            # A headless X server may have no active window.
-            slider.grab_focus()
+
+        def check_compact_layout():
+            # The original compact card wrapped the meter in equal vertical insets.
+            meter = w.card.meter
+            top = meter.translate_coordinates(w, 0, 0)[1]
+            assert abs(w.get_size().height - meter.get_allocated_height() - 2 * top) <= 1
+            style = w.switch.get_style_context()
+            flags = w.switch.get_state_flags()
+            assert top == style.get_padding(flags).top + style.get_border(flags).top
+            x, y = slider.translate_coordinates(w, 0, 0)
+            right, bottom = icon.translate_coordinates(w, icon.get_allocated_width(), icon.get_allocated_height())
+            assert x > meter.translate_coordinates(w, meter.get_allocated_width(), 0)[0]
+            for item in (w.card.status, w.card.advice, w.card.goal, w.card.detail, w.notice):
+                if item.get_visible():
+                    assert y >= item.translate_coordinates(w, 0, item.get_allocated_height())[1]
+                    assert item.get_layout().get_pixel_size().height <= item.get_allocated_height()
+            assert x + slider.get_allocated_width() < right < w.get_size().width and bottom < w.get_size().height
+            assert y + slider.get_allocated_height() < w.get_size().height
+
+        check_compact_layout()
+        w.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        assert w.get_focus() == w.back
+        w.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        assert w.get_focus() == slider
+        w.child_focus(Gtk.DirectionType.TAB_BACKWARD)
+        assert w.get_focus() == w.back
+        w.child_focus(Gtk.DirectionType.TAB_FORWARD)
         assert w.get_focus() == slider
         app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
         for percent in (50, 100, 75):
@@ -695,6 +712,7 @@ def run():
         yield
         assert moves and not app.data["Weekly"]
         check_return_position()
+        check_compact_layout()
         w.back.grab_focus()
         app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
         yield

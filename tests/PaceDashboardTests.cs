@@ -109,7 +109,7 @@ namespace Pacer
             capture(screen, "behind");
             view.Layout.SetCompact(true);
             var pause = new Plan(new Reading(45, now.AddMinutes(4731)), now, TimeZoneInfo.Utc, 65);
-            foreach (double scale in new[] { 1.0, 1.5 })
+            foreach (double scale in new[] { 1.0, 1.25, 1.5, 2.0 })
             {
                 view.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, scale);
                 placement.SetCompact(true, scale);
@@ -119,7 +119,21 @@ namespace Pacer
                 var scroll = (ScrollViewer)screen.Content;
                 Check(goal.Text.Contains("3h 15m to reach\u00a0zero.") && scroll.ScrollableWidth < 1 &&
                     scroll.ScrollableHeight < 1, "compact pause fits at " + scale);
-                capture(screen, scale == 1 ? "pause" : "pause-large");
+                Check(Math.Abs(screen.ActualWidth - Math.Ceiling(322 * scale)) < 1 &&
+                    Math.Abs(screen.ActualHeight - Math.Ceiling(134 * scale)) < 1, "original compact bounds");
+                CompactTests.CheckSlider(screen);
+                capture(screen, "pause-" + (int)(scale * 100));
+                view.Draw(sample(0), now, false, null, null);
+                await Task.Delay(100);
+                CompactTests.CheckSlider(screen);
+                Check(scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "compact reset fits at " + scale);
+                capture(screen, "reset-" + (int)(scale * 100));
+                // A date with a long local time can wrap below a two-line message.
+                ((TextBlock)screen.FindName("CompactSummary")).Text = "Reset Wednesday, September 30  ·  11:59 PM";
+                screen.UpdateLayout();
+                CompactTests.CheckSlider(screen);
+                Check(scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "two-line reset fits at " + scale);
+                capture(screen, "long-reset-" + (int)(scale * 100));
                 placement.SetCompact(false, scale);
             }
             view.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);

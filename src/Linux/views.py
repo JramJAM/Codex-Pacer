@@ -70,9 +70,11 @@ class Card:
         self.advice = label("", "title-value")
         self.goal = label()
         self.detail = label("", "caption")
-        content = column(4)
+        content = column(1 if compact else 4)
         content.set_valign(Gtk.Align.CENTER)
         if compact:
+            # Keep the original meter inset while reusing the lower card padding.
+            wheel.set_margin_bottom(7)
             content.add(self.status)
         for item in (self.advice, self.goal, self.detail):
             item.set_max_width_chars(22 if compact else 30)
@@ -149,11 +151,11 @@ class Widget(Gtk.ApplicationWindow):
         self.card = Card(True)
         self.card.box.set_size_request(300, -1)
         self.notice = label()
-        box = column(4)
-        box.add(self.card.box)
-        box.add(self.notice)
+        self.notice.set_max_width_chars(22)
+        content = self.card.detail.get_parent()
+        content.add(self.notice)
         self.switch = Gtk.Button()
-        self.switch.add(box)
+        self.switch.add(self.card.box)
         self.switch.get_style_context().add_class("card")
         self.switch.get_accessible().set_description(
             "Drag to move. Press Escape for the full dashboard or F5 to refresh.")
@@ -171,15 +173,16 @@ class Widget(Gtk.ApplicationWindow):
         arrow.connect("draw", draw_return)
         self.back.add(arrow)
         overlay.add_overlay(self.back)
-        # Keep the slider outside the drag target and reserve its themed height.
+        # Keep slider input outside the switch, reserving room only beside the meter.
         self.transparency = CompactOpacity(self)
         spacer = Gtk.Box()
         group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
         group.add_widget(self.transparency.scale)
         group.add_widget(spacer)
-        box.add(spacer)
+        content.add(spacer)
         overlay.add_overlay(self.transparency)
         overlay.connect("get-child-position", self.position_return)
+        overlay.connect("focus", self.focus_control)
         self.start = None
         self.switch.connect("clicked", lambda _: app.change_mode(not app.data["Weekly"]))
         self.switch.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
@@ -189,6 +192,18 @@ class Widget(Gtk.ApplicationWindow):
         self.connect("size-allocate", self.shape)
         self.connect("map", lambda w: self.shape(w, w.get_allocation()))
         overlay.show_all()
+
+    def focus_control(self, overlay, direction):
+        # GTK's spatial order varies with the height of the status text.
+        if direction not in (Gtk.DirectionType.TAB_FORWARD, Gtk.DirectionType.TAB_BACKWARD):
+            return False
+        controls = (self.switch, self.back, self.transparency.scale)
+        current = self.get_focus()
+        if current not in controls:
+            return False
+        step = 1 if direction == Gtk.DirectionType.TAB_FORWARD else -1
+        controls[(controls.index(current) + step) % len(controls)].grab_focus()
+        return True
 
     def position_return(self, overlay, button, area):
         if button != self.back:

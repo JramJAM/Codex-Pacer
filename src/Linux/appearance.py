@@ -83,7 +83,7 @@ def draw_transparency(widget, ctx):
 class CompactOpacity(Gtk.Box):
     def __init__(self, owner):
         super().__init__(spacing=2, halign=Gtk.Align.END, valign=Gtk.Align.END,
-                         margin_end=12, margin_bottom=7)
+                         margin_end=12, margin_bottom=4)
         self.owner = owner
         self.preference = OpacityPreference(directory("XDG_CONFIG_HOME", ".config"))
         self.pending = 0

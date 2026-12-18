@@ -65,7 +65,7 @@ namespace Pacer
             return element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize));
         }
 
-        static void CheckSlider(Window window)
+        internal static void CheckSlider(Window window)
         {
             var slider = (Slider)window.FindName("CompactOpacity");
             var icon = (System.Windows.Shapes.Path)window.FindName("OpacityIcon");
@@ -74,6 +74,10 @@ namespace Pacer
             var area = new Rect(window.RenderSize);
             var bar = Bounds(window, slider);
             var glyph = Bounds(window, icon);
+            var summary = Bounds(window, (TextBlock)window.FindName("CompactSummary"));
+            Check(summary.Bottom <= bar.Top + .5 && glyph.Left > bar.Right && glyph.Left - bar.Right < 14 &&
+                bar.Left > area.Width / 2 && area.Height - bar.Bottom < 12,
+                "text clears bottom-right slider " + summary + " / " + bar + " / " + glyph);
             Check(slider.IsVisible && slider.IsEnabled && slider.IsTabStop && slider.TabIndex == 2 &&
                 slider.Minimum == 50 && slider.Maximum == 100 &&
                 new SliderAutomationPeer(slider).GetName() == "Compact window opacity (percent)",
@@ -290,7 +294,7 @@ namespace Pacer
                 CheckCorners(w, true);
                 SettingsTests.CheckTopmost(w, pinned);
                 Check(w.ShowInTaskbar && w.WindowStyle == WindowStyle.None && w.ResizeMode == ResizeMode.NoResize &&
-                    Math.Abs(w.ActualWidth - 322) < 1 && w.ActualHeight < 156 && !daily.IsVisible &&
+                    Math.Abs(w.ActualWidth - 322) < 1 && Math.Abs(w.ActualHeight - 134) < 1 && !daily.IsVisible &&
                     summary.IsVisible && ((Grid)w.FindName("Dial")).IsVisible &&
                     !((TextBlock)w.FindName("Forecast")).IsVisible &&
                     !toggle.IsVisible && !refresh.IsVisible && !footerStatus.IsVisible &&
@@ -384,7 +388,8 @@ namespace Pacer
             Click(toggle);
             await Task.Delay(220);
             CheckCorners(w, true);
-            Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 483) < 1 && !toggle.IsVisible && status.IsVisible &&
+            Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 483) < 1 &&
+                Math.Abs(w.ActualHeight - 201) < 1 && !toggle.IsVisible && status.IsVisible &&
                 scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "large text in compact mode");
             CheckSlider(w);
             CheckOpacity(w, 75);
