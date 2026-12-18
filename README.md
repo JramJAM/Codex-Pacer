@@ -19,7 +19,7 @@ You need an internet connection for fresh readings and a signed-in Codex account
 
 Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/Codex-Pacer/releases/latest). Under **Assets**, choose the package for your system. Skip the source code archives. Extract the entire package and keep the launcher beside the **app** folder. Both downloads include this guide in **app/README.md**.
 
-**Upgrading or moving Pacer?** First turn off **Start with Windows** or **Start at sign-in** in your old copy if enabled. Earlier versions have a checkbox on the dashboard. Press **Ctrl+Q** in Pacer to quit. Extract the new copy to a fresh folder and open it there. Pacer keeps your plan and preferences in your user profile on that system. Open the **Settings** gear to turn startup back on if desired.
+**Upgrading or moving Pacer?** First turn off **Start with Windows** or **Start at sign-in** in your old copy if enabled. Press **Ctrl+Q** in Pacer to quit. Extract the new copy to a fresh folder and open it there. Pacer keeps your plan and preferences in your user profile on that system. The dashboard now sizes itself, so it ignores older saved sizes and maximized states. Open the **Settings** gear to turn startup back on if desired.
 
 ### Windows
 
@@ -57,13 +57,13 @@ Open the [latest JAM Codex Pacer release](https://github.com/JramJAM/Codex-Pacer
 
 In **Daily Allowance**, read **points left** in the circle. Use **Stop at** as your target for the weekly meter. The small vertical line on the bar marks that target.
 
-Suppose it’s Thursday afternoon, your weekly balance is 66%, and your reset is Tuesday at 4 AM. Five shares cover Thursday through Monday. Today’s share is **13.2 points**, so aim to leave **52.8%**. If Codex shows whole percentages, stop at about **53%** to leave a little room.
+Suppose it’s Friday afternoon, your weekly balance is 66%, and your reset is Wednesday at 4 AM. Five shares cover Friday through Tuesday. Today’s share is **13.2 points**, so aim to leave **52.8%**. If Codex shows whole percentages, stop at about **53%** to leave a little room.
 
 After three points of use, the weekly balance is 63% and you have 10.2 points left today. The examples below use sample data.
 
 ![Dark mode with 10.2 points left today and the moon button beside the days remaining](docs/screenshots/allowance.png)
 
-- **Next allowance** shows when your next share begins. By default, Pacer uses the weekly reset’s local time. In this example, Thursday’s share lasts until Friday at 4 AM. Saturday and Sunday count whenever they fall within the plan.
+- **Next allowance** shows when your next share begins. By default, Pacer uses the weekly reset’s local time. In this example, Friday’s share lasts until Saturday at 4 AM. Saturday and Sunday count whenever they fall within the plan.
 - **Weekly reset** is the next reset reported by Codex. A new reset time starts a new plan.
 - The first successful check each day divides the current balance among the remaining days, even if you first open Pacer in the afternoon. Earlier use is already reflected in that balance. With the same schedule, your target stays fixed across checks and restarts until the next allowance. Usage on other devices counts when Codex reports it.
 - If you finish early, the savings are shared across the remaining days. If you go past the target, the next shares get smaller. In the final period you can use the remaining balance.
@@ -108,9 +108,13 @@ Pacer subtracts that target from your remaining weekly percentage. Halfway throu
 | 50% | 0.0 | The warning starts here. Pause to build a cushion. |
 | 45% | −5.0 | You’re below pace. Pause for about 8 hours and 24 minutes to reach zero. |
 
-![Weekly Pace showing 10 points ahead and a forecast that the allowance will last until reset](docs/screenshots/weekly.png)
+**Read the ring from the top.** It’s empty at zero and fills clockwise when you’re ahead or counterclockwise when you’re behind. At **+5** or **−5** the ring is half full. At **+10** or **−10** it’s full. Beyond that, read the signed number in the center to see how far ahead or behind you are.
 
-The ring grows clockwise for positive points and counterclockwise for negative points. The score can keep falling below zero. When you pause, it rises by about 0.595 points per hour. For example, a six-hour break takes −3.0 to about +0.6 if no other usage is reported. If the weekly balance is empty, wait for the reset.
+![Weekly Pace at +10 with a full ring and 60% remaining on the weekly balance bar](docs/screenshots/weekly.png)
+
+This scale applies only to the Weekly Pace ring on the dashboard and in Compact Mode. The horizontal bar still shows your weekly percentage. In Daily Allowance, the ring shows how much of today’s share remains.
+
+When you pause, your score rises by about 0.595 points per hour. For example, a six-hour break takes −3.0 to about +0.6 if no other usage is reported. If the weekly balance is empty, wait for the reset.
 
 ### Will your allowance last until reset?
 
@@ -118,7 +122,7 @@ In **Weekly Pace**, look for the forecast below the weekly balance bar on Window
 
 In this example, you have 45% left halfway through the week. **If you keep using Codex at the same average rate**, you’d run out about 15 hours and 16 minutes before reset. **If you pause instead**, it would take about 8 hours and 24 minutes to get back to zero.
 
-![Weekly Pace showing a forecast of running out Friday at 7:44 AM, about 15 hours and 16 minutes before reset](docs/screenshots/behind.png)
+![Weekly Pace at −5 with the left half of the ring filled and a forecast of running out about 15 hours and 16 minutes early](docs/screenshots/behind.png)
 
 The estimate changes as you work or take breaks. Pacer waits through the first minute of a new week before projecting a time. It also tells you when no usage has been reported or the allowance is empty. A failed or outdated reading hides the forecast until a fresh check succeeds.
 
@@ -130,24 +134,26 @@ While the dashboard is hidden, a check that takes you from above zero to zero or
 
 Select **Compact** on Windows or **Compact Mode** on Linux, just left of **Refresh**. The small card shows your points, the latest check status and guidance for the selected mode. Read the stop percentage in Daily Allowance or the suggested pause when you’re below Weekly Pace.
 
-![Windows compact widget showing Weekly Pace and guidance](docs/screenshots/compact.png)
+![Windows compact widget showing Weekly Pace and the opacity slider at the bottom right](docs/screenshots/compact.png)
 
 - **Click the points circle or the text** to switch between Daily Allowance and Weekly Pace. Hover to see which mode comes next. With the card focused, **Space** or **Enter** also switches modes.
 - **Drag the card** with the left mouse button to move it without switching modes.
 - **F5** checks usage immediately. Automatic checks continue while the widget is open.
-- **Select the curved arrow** beside the update time or press **Esc** to return to the dashboard at its previous size or maximized state. **Ctrl+Q** quits. Pacer remembers which view to open next time.
+- **Select the curved arrow** beside the update time or press **Esc** to return to the dashboard. **Ctrl+Q** quits. Pacer remembers which view to open next time.
+
+### Adjust the widget’s transparency
+
+Use the slider beside the checkerboard at the bottom right. Slide left to see more of the desktop through the widget, down to **50% opacity**. Slide right to make it fully opaque again at **100%**, the default. You can also press **Tab** to focus the slider and use the arrow keys to adjust it one percentage point at a time.
+
+The change takes effect immediately. Pacer remembers the setting when you switch views or restart. The dashboard stays fully opaque.
 
 ![Linux compact widget showing Weekly Pace](docs/screenshots/linux-compact.png)
 
-### Resize the dashboard
+### Dashboard size and position
 
-Drag a window edge or corner. At the minimum height, switching modes fits the dashboard to the new content. If you made the window taller, Pacer keeps that height when it fits.
+Pacer sets the width to fit the short Weekly Pace forecast on one line. It adjusts the height as you switch modes or when a longer forecast or warning needs more room. You can move the dashboard, but you can’t resize or maximize it. Choose Compact Mode for a smaller view.
 
-On Windows, the text, controls and spacing shrink together as you make the dashboard smaller. Pacer limits the width so the update time, **Compact**, **Refresh** and **Hide to tray** stay on one line. An older, narrower saved window may open a little wider. In a wide window, the reset time moves beside the meter. Scroll to reach the remaining controls in very small windows or with larger text.
-
-![A wide Windows Weekly Pace dashboard with the meter and forecast on the left and reset times on the right](docs/screenshots/wide.png)
-
-Pacer remembers the dashboard size and whether it was maximized. Windows and Linux X11 also remember the widget and dashboard positions separately. On Linux Wayland, your desktop chooses where windows open. If you use XWayland and want saved positions, quit Pacer, open a terminal in its folder and run `GDK_BACKEND=x11 ./jam-codex-pacer`.
+Windows and Linux X11 remember the widget and dashboard positions separately. On Linux Wayland, your desktop chooses where windows open. If you use XWayland and want saved positions, quit Pacer, open a terminal in its folder and run `GDK_BACKEND=x11 ./jam-codex-pacer`.
 
 ### Use the Linux dashboard
 
@@ -217,6 +223,7 @@ These examples use fictional readings. On small icons the decimal point sits jus
 
 ## Troubleshooting
 
+- **The widget stays opaque.** Check the slider in Compact Mode. On Linux, transparency requires desktop compositing. If it’s unavailable, Pacer keeps the widget opaque and remembers the value for later. If Pacer reports an invalid `opacity.txt`, adjust the slider to save a new value.
 - **Linux launcher won’t start.** Open a terminal in the extracted folder and run `./jam-codex-pacer` to see the message. If the file lost its execute permission, run `chmod +x jam-codex-pacer` and try again. Check the runtime packages above and keep the complete **app** folder beside the launcher.
 - **Codex can’t be found.** Check that you can open Codex and are signed in on the same system. On Linux, run `command -v codex` in a terminal. If it prints no path, install the Linux CLI or add its folder to your PATH. If it works only in a terminal, start Pacer there or make the folder available to your desktop session.
 - If Pacer doesn’t start at sign-in, check that the launcher is still in its original location. In Windows **Settings → Apps → Startup**, make sure Windows hasn’t disabled JAM Codex Pacer. If Pacer shows **Unavailable**, another copy may own the startup entry. Turn startup off in that copy first, then reopen **Settings** in the new copy.
