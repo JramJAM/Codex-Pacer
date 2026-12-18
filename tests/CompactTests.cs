@@ -160,14 +160,13 @@ namespace Pacer
             var summary = (TextBlock)w.FindName("CompactSummary");
             var weekly = (RadioButton)w.FindName("WeeklyMode");
             var daily = (RadioButton)w.FindName("DailyMode");
-            w.Width = 490;
-            w.Height = 710;
-            await Task.Delay(150);
             double dashboardMinimum = w.MinWidth;
             Check(actions.Children.IndexOf(toggle) + 1 == actions.Children.IndexOf(refresh), "button order");
             foreach (var mode in new[] { daily, weekly })
             {
                 mode.IsChecked = true;
+                await Task.Delay(150);
+                RestartTests.CheckFixedDashboard(w);
                 bool pinned = mode == weekly;
                 if (pinned) await SettingsTests.ToggleTopmost(w, true);
                 var full = w.RestoreBounds;
@@ -206,7 +205,7 @@ namespace Pacer
                 Click(back);
                 await Task.Delay(160);
                 CheckCorners(w, false);
-                Check(w.MinWidth == dashboardMinimum && w.WindowStyle == WindowStyle.SingleBorderWindow && w.ResizeMode == ResizeMode.CanResize &&
+                Check(w.MinWidth == dashboardMinimum && w.WindowStyle == WindowStyle.SingleBorderWindow && w.ResizeMode == ResizeMode.CanMinimize &&
                     w.IsVisible && toggle.IsVisible && refresh.IsVisible && footerStatus.IsVisible &&
                     !status.IsVisible && Math.Abs(w.Left - full.Left) < 1 && Math.Abs(w.Top - full.Top) < 1,
                     "arrow restores controls and position");
@@ -225,7 +224,8 @@ namespace Pacer
                 Check(!w.IsVisible, "compact minimize hides");
                 bool max;
                 var saved = WindowPlacement.Decode(File.ReadAllText(Path.Combine(directory, "window.txt")), out max);
-                Check(!max && saved.Width == 490 && saved.Height == 710, "saved full size");
+                Check(!max && Math.Abs(saved.Width - full.Width) < 1 && Math.Abs(saved.Height - full.Height) < 1,
+                    "saved full size");
                 TrayChoiceTests.RaiseClick(pacer, MouseButtons.Right, 2);
                 Check(!w.IsVisible, "right double-click leaves compact hidden");
                 TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 1);
@@ -250,32 +250,31 @@ namespace Pacer
                 await Task.Delay(120);
                 Press(card, Key.Escape);
                 await Task.Delay(160);
-                Check(Math.Abs(w.ActualWidth - 490) < 1 && Math.Abs(w.ActualHeight - 710) < 1 &&
+                RestartTests.CheckFixedDashboard(w);
+                Check(Math.Abs(w.ActualWidth - full.Width) < 1 && Math.Abs(w.ActualHeight - full.Height) < 1 &&
                     daily.IsVisible && mode.IsChecked == true && !summary.IsVisible &&
                     !((Button)w.FindName("SwitchPacing")).IsVisible, "restore full view");
                 if (pinned) await SettingsTests.ToggleTopmost(w, false);
             }
-            w.WindowState = WindowState.Maximized;
-            await Task.Delay(300);
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
+            await Task.Delay(200);
+            RestartTests.CheckFixedDashboard(w);
             Click(toggle);
             await Task.Delay(220);
             CheckCorners(w, true);
             Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 483) < 1 && !toggle.IsVisible && status.IsVisible &&
-                scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "large text from maximized");
+                scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "large text in compact mode");
             capture(w, "focused-contrast");
             Click(CheckReturn(w));
             await Task.Delay(240);
-            Check(w.WindowState == WindowState.Maximized, "restore maximized");
+            RestartTests.CheckFixedDashboard(w);
             Click(toggle);
             await Task.Delay(160);
             TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 1);
             TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 2);
             await Task.Delay(240);
-            Check(w.WindowState == WindowState.Maximized && toggle.IsVisible,
-                "tray double-click restores maximized dashboard " + w.WindowState);
-            Check(w.IsActive, "tray double-click activates maximized dashboard");
-            w.WindowState = WindowState.Normal;
+            RestartTests.CheckFixedDashboard(w);
+            Check(toggle.IsVisible && w.IsActive, "tray double-click activates scaled dashboard");
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             daily.IsChecked = true;
             await Task.Delay(240);

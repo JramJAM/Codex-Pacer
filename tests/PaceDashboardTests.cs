@@ -92,6 +92,7 @@ namespace Pacer
             CheckModeColors(screen);
             Check(text("Forecast").Contains("last until reset"), "ahead forecast");
             capture(screen, "weekly");
+            await ResizeTests.CheckForecast(view, capture);
             hint = view.Draw(even, now, false, null, null);
             Check(text("Advice") == "At zero" && hint.Contains("Pause") &&
                 text("Forecast").Contains("last until reset"), "zero warning and forecast");
@@ -102,6 +103,9 @@ namespace Pacer
             Check(text("Advice") == "Below pace" && text("Goal").Contains("8h 24m") &&
                 hint.Contains("Pause") && text("Left").StartsWith("\u2212"), "negative warning");
             await Task.Delay(120);
+            var forecast = (TextBlock)screen.FindName("Forecast");
+            Check(forecast.ActualHeight > forecast.LineHeight * 1.5, "long forecast wraps");
+            RestartTests.CheckFixedDashboard(screen);
             capture(screen, "behind");
             view.Layout.SetCompact(true);
             var pause = new Plan(new Reading(45, now.AddMinutes(4731)), now, TimeZoneInfo.Utc, 65);
@@ -142,6 +146,13 @@ namespace Pacer
             capture(screen, "forecast");
             view.Draw(sample(100), now, false, null, null);
             Check(text("Forecast").Contains("No usage"), "no usage");
+            await Task.Delay(120);
+            var track = (Canvas)screen.FindName("BalanceTrack");
+            var marker = (Border)screen.FindName("Marker");
+            var bar = (Border)screen.FindName("Bar");
+            Check(track.ActualWidth > 0 && Math.Abs(bar.ActualWidth - track.ActualWidth) < 1 &&
+                Canvas.GetLeft(marker) + marker.ActualWidth <= track.ActualWidth + 1,
+                "full balance and marker fit");
             view.Draw(sample(49.999m), now, false, null, null);
             Check(text("Forecast").Contains("less than a minute"), "very close to reset pace");
             view.Draw(sample(0), now, false, null, null);

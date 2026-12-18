@@ -7,6 +7,8 @@ namespace Pacer
     // One snapshot for the dashboard, compact widget and tray on both desktops.
     internal sealed class PacingDisplay
     {
+        internal const string ResetLead = "At this week’s average, your allowance should ";
+        internal const string ResetResult = "last until reset.";
         internal static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(3);
         internal readonly Dictionary<string, string> Texts = new Dictionary<string, string>();
         internal double Fraction { get; private set; }
@@ -151,8 +153,8 @@ namespace Pacer
             }
             else
             {
-                lead = "At this week’s average, your allowance should ";
-                result = "last until reset.";
+                lead = ResetLead;
+                result = ResetResult;
             }
             SetForecast(lead, result);
         }

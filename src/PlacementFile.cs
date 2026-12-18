@@ -32,7 +32,7 @@ namespace Pacer
             {
                 Warning = "Invalid " + name + " settings. " + (name == "widget" ?
                     "Switch to compact mode to save a new position." :
-                    "Move or resize the window to save a new position.");
+                    "Move the window to save a new position.");
             }
             catch (Exception ex)
             {

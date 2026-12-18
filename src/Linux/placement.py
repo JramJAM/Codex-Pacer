@@ -22,7 +22,8 @@ class Placement:
         self.path = state / "windows.json"
         self.warning = ""
         self.damaged = False
-        self.compact = self.maximized = False
+        self.compact = False
+        # Retain size for older v1 readers. The dashboard now measures its content.
         self.size = [510, 623]
         self.positions = {}
         try:
@@ -44,7 +45,6 @@ class Placement:
                 else:
                     self.positions[key] = pair
             self.compact = data.get("compact") is True
-            self.maximized = data.get("maximized") is True
         except FileNotFoundError:
             pass
         except (ValueError, RecursionError):
@@ -59,10 +59,7 @@ class Placement:
     def remember(self, window, compact):
         if not window.get_mapped():
             return
-        if not compact:
-            self.maximized = window.is_maximized()
-            if self.maximized:
-                return
+        if not compact and not window.is_maximized():
             self.size = list(window.get_size())
         if "X11" in type(window.get_display()).__name__:
             x, y = window.get_position()
@@ -79,14 +76,10 @@ class Placement:
         x, y = position or self.positions.get("dashboard", (0, 0))
         monitor = display.get_monitor_at_point(x, y) if position else display.get_primary_monitor()
         area = (monitor or display.get_monitor(0)).get_workarea()
-        if compact:
-            request = window.get_preferred_size()[1]
-            width, height = request.width, request.height
-        else:
-            width, height = min(self.size[0], area.width), min(self.size[1], area.height)
-            window.resize(width, height)
-            if self.maximized:
-                window.maximize()
+        if not compact:
+            window.fit_content(area)
+        request = window.get_preferred_size()[1]
+        width, height = request.width, request.height
         if "X11" in type(display).__name__:
             if not position:
                 x, y = area.x + (area.width-width)//2, area.y + (area.height-height)//2
@@ -100,7 +93,7 @@ class Placement:
             with tempfile.NamedTemporaryFile(dir=self.path.parent, mode="w", delete=False) as stream:
                 try:
                     json.dump(dict(self.positions, version=1, compact=self.compact,
-                                   maximized=self.maximized, size=self.size), stream)
+                                   maximized=False, size=self.size), stream)
                     stream.flush()
                     if self.damaged:
                         os.link(self.path, stream.name + ".damaged")

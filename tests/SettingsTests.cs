@@ -99,8 +99,8 @@ namespace Pacer
         internal static async Task Run(Controller pacer, WindowsStartup startup, string keyPath)
         {
             var window = pacer.Window;
-            Check(window.Width == 480 && window.Height < 645 && ((ScrollViewer)window.Content).ScrollableHeight < 1,
-                "smaller daily default fits");
+            RestartTests.CheckFixedDashboard(window);
+            Check(((ScrollViewer)window.Content).ScrollableHeight < 1, "daily default fits");
             Check(!((StackPanel)window.FindName("Details")).Children.OfType<CheckBox>().Any(),
                 "no startup row on dashboard");
             await Toggle(window, false);

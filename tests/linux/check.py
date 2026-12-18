@@ -22,7 +22,8 @@ for line in sys.stdin:
     assert method in ('initialize', 'account/rateLimits/read')
     while method != 'initialize' and os.path.exists(os.path.join(os.environ['HOME'], 'hold')):
         time.sleep(.05)
-    window = dict(usedPercent=55, windowDurationMins=10080, resetsAt=int(time.time())+4731*60)
+    used = 40 if os.path.exists(os.path.join(os.environ['HOME'], 'ahead')) else 55
+    window = dict(usedPercent=used, windowDurationMins=10080, resetsAt=int(time.time())+4731*60)
     if method != 'initialize' and os.path.exists(os.path.join(os.environ['HOME'], 'offline')):
         print(json.dumps(dict(id=request['id'], error=dict(message='private diagnostic'))), flush=True)
         continue
@@ -70,11 +71,9 @@ def check_close():
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, GLib
     from datetime import datetime, timedelta, timezone
-    from placement import Placement
     state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"
-    placement = Placement(state)
-    placement.size = [100, 100]
-    placement.save()
+    state.mkdir(parents=True, exist_ok=True)
+    (state / "windows.json").write_text(json.dumps(dict(version=1, size=[2400, 1800], maximized=True)))
     now = datetime.now(timezone.utc)
     reset = (now + timedelta(minutes=4731)).strftime("%Y-%m-%dT%H:%M:%S.0000000+00:00")
     checked = (now - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S.0000000+00:00")
@@ -106,7 +105,9 @@ def check_close():
     assert checking[0] and checking[1] == 46 and checking[2].startswith("Checking Codex")
     assert not fresh[0] and fresh[1] == 45 and fresh[2].startswith("Updated ")
     assert not any(sample[3] for sample in samples)
-    assert checking[4] == fresh[4] == Placement(state).size[1], samples
+    assert checking[4] == fresh[4] < 1800, samples
+    assert not app.full.is_maximized() and not app.full.get_resizable()
+    assert not json.loads(app.place.path.read_text())["maximized"]
     assert checking[5] == fresh[5], samples
 
 
@@ -387,7 +388,6 @@ def run():
         snapshot("daily")
         sample = Path.home() / "new-state"
         placement = Placement(sample)
-        assert placement.size == [510, 623]
         placement.size = [510, 655]
         placement.positions["dashboard"] = [130, 85]
         placement.save()
@@ -400,22 +400,22 @@ def run():
         yield from toggle_topmost(True)
         yield from toggle_topmost(False)
         yield from check_allowance()
-        original = app.full.get_size()
-        width = app.full.get_preferred_width()[0]
-        app.place.size = [width, 100]
-        app.place.restore(app.full, False)
+        width = app.full.get_size().width
 
         def check_height():
             scroll = app.full.get_child()
             adjustment = scroll.get_vadjustment()
             area = app.full.get_display().get_monitor_at_window(app.full.get_window()).get_workarea()
-            assert app.full.get_preferred_width()[0] == width
+            assert not app.full.get_resizable() and not app.full.is_maximized()
+            assert app.full.get_size().width == width
+            assert scroll.get_hadjustment().get_upper() <= scroll.get_hadjustment().get_page_size()
             if adjustment.get_upper() > adjustment.get_page_size():
                 assert app.full.get_window().get_frame_extents().height >= area.height
             else:
                 main = scroll.get_child().get_child()
-                required = main.get_preferred_height_for_width(main.get_allocated_width())[0]
-                assert scroll.get_min_content_height() == required <= adjustment.get_page_size()
+                # GTK includes the container border in preferred sizes and excludes it from the allocation.
+                required = main.get_preferred_height_for_width(scroll.get_child().get_allocated_width())[0]
+                assert scroll.get_min_content_height() == required == adjustment.get_page_size()
 
         for _ in range(3):
             yield
@@ -443,36 +443,32 @@ def run():
 
         yield from switch(False, daily_size)
         yield from switch(True, weekly_size)
-        if abs(weekly_size.height - daily_size.height) > 1:
-            # The larger minimum must only override a user's height temporarily.
-            taller_weekly = weekly_size.height > daily_size.height
-            taller = weekly_size if taller_weekly else daily_size
-            if taller_weekly:
-                yield from switch(False, daily_size)
-            app.full.resize(width, taller.height - 1)
+        forecast = app.full.labels["Forecast"]
+        assert forecast.get_layout().get_line_count() > 1
+        ahead = Path.home() / "ahead"
+        ahead.touch()
+        app.refresh()
+        while "refresh" in app.pending or app.data["Checking"]:
             yield
-            preferred = app.full.get_size()
-            yield from switch(taller_weekly, taller)
-            yield from switch(not taller_weekly, preferred)
-        app.full.resize(width, max(weekly_size.height, daily_size.height) + 35)
         yield
-        larger = app.full.get_size()
-        yield from switch(True, larger)
-        yield from switch(False, larger)
-        yield from switch(True, larger)
-        app.full.resize(*original)
-        yield
+        check_height()
+        assert forecast.get_text() == "At this week’s average, your allowance should last until reset."
+        layout = forecast.get_layout()
+        assert layout.get_line_count() == 1
+        assert layout.get_pixel_size().width == forecast.get_allocated_width()
+        assert forecast.get_allocated_width() + 2 * main.get_border_width() == width
+        print("Daily", daily_size, "Weekly", app.full.get_size(), "Forecast", layout.get_pixel_size(), flush=True)
+        snapshot("weekly-fit")
+        ahead.unlink()
         offline = Path.home() / "offline"
         offline.touch()
         app.refresh()
-        yield
-        while app.data["Checking"]:
+        while "refresh" in app.pending or app.data["Checking"]:
             yield
         assert app.data["TrayLabel"] == "?" and "private diagnostic" not in app.data["Texts"]["Notice"]
         offline.unlink()
         app.refresh()
-        yield
-        while app.data["Checking"]:
+        while "refresh" in app.pending or app.data["Checking"]:
             yield
         assert app.data["Remaining"] == 45
         snapshot("weekly")
@@ -623,6 +619,7 @@ def run():
         yield
         assert app.full.get_mapped() and not app.place.compact and app.data["Weekly"]
         assert not w.get_visible() and not Placement(state).compact
+        check_height()
         yield from toggle_topmost(False)
         app.full.compact.clicked()
         yield

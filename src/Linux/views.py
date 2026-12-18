@@ -244,6 +244,7 @@ class Widget(Gtk.ApplicationWindow):
 class Dashboard(Gtk.ApplicationWindow):
     def __init__(self, app, themes):
         super().__init__(application=app, title=TITLE)
+        self.set_resizable(False)
         scroll = Gtk.ScrolledWindow()
         self.add(scroll)
         main = column(12)
@@ -288,56 +289,55 @@ class Dashboard(Gtk.ApplicationWindow):
         self.card.status.set_line_wrap(False)
         self.card.status.set_ellipsize(Pango.EllipsizeMode.END)
         main.add(row(self.card.status, self.hide_button, button("_Quit", app.quit)))
-        self.height_pending = False
-        self.last_weekly = None
-        self.mode_changed = False
-        self.forced_size = None
-        scroll.connect("size-allocate", self.schedule_height, main)
-        main.connect("size-allocate", self.schedule_height, main)
+        self.fit_pending = False
+        scroll.connect("size-allocate", self.schedule_fit)
+        main.connect("size-allocate", self.schedule_fit)
+        self.labels["Days"].connect("style-updated", self.schedule_fit)
         scroll.show_all()
 
-    def schedule_height(self, widget, allocation, main):
-        # GTK must finish allocating the viewport before requesting a resize.
-        if not self.height_pending:
-            self.height_pending = True
-            GLib.idle_add(self.fit_height, main)
+    def schedule_fit(self, *_):
+        # Let GTK finish allocating the viewport before updating its request.
+        if not self.fit_pending:
+            self.fit_pending = True
+            GLib.idle_add(self.fit_content)
 
-    def fit_height(self, main):
-        self.height_pending = False
-        if not self.get_realized():
-            return
+    def fit_content(self, area=None):
+        self.fit_pending = False
         scroll = self.get_child()
-        height = main.get_preferred_height_for_width(main.get_allocated_width())[0]
-        monitor = self.get_display().get_monitor_at_window(self.get_window())
-        frame = self.get_window().get_frame_extents().height - self.get_size().height
-        extra = scroll.get_allocated_height() - scroll.get_child().get_allocated_height()
-        area = monitor.get_workarea()
-        overhead = max(0, frame) + extra
-        available = area.height - overhead
-        minimum = min(height, max(1, available))
-        previous = scroll.get_min_content_height()
-        if self.mode_changed and self.get_mapped() and not self.is_maximized():
-            # Compare against the old minimum before GTK applies the new one.
-            # Remember extra height even if the taller mode temporarily exceeds it.
-            width, current = self.get_size()
-            preferred = current if current > previous + extra else 0
-            if self.forced_size and self.forced_size[:2] == (width, current):
-                preferred = self.forced_size[2]
-            self.forced_size = None
-            if preferred and preferred < minimum + extra:
-                self.forced_size = (width, minimum + extra, preferred)
-            target = max(minimum + extra, preferred)
-            if target < current:
-                self.resize(width, target)
-        self.mode_changed = False
-        if minimum != previous:
-            scroll.set_min_content_height(minimum)
-            # An old, short window may have been saved near the bottom edge.
-            if minimum > scroll.get_child().get_allocated_height() and "X11" in type(self.get_display()).__name__:
-                x, y = self.get_position()
-                _, top = clamp(x, y, self.get_size().width, minimum + overhead, area)
-                if top != y:
-                    self.move(x, top)
+        viewport = scroll.get_child()
+        main = viewport.get_child()
+        frame = extra = gutter = 0
+        if area is None:
+            if not self.get_mapped():
+                return
+            area = self.get_display().get_monitor_at_window(self.get_window()).get_workarea()
+            frame = max(0, self.get_window().get_frame_extents().height - self.get_size().height)
+            extra = scroll.get_allocated_height() - viewport.get_allocated_height()
+            gutter = scroll.get_allocated_width() - viewport.get_allocated_width()
+
+        # These labels share a font. Hidden labels miss GTK font changes in Daily Allowance.
+        forecast = self.labels["Forecast"]
+        sample = forecast if forecast.get_visible() else self.labels["Days"]
+        layout = sample.create_pango_layout(self.forecast_sample)
+        width = layout.get_pixel_size().width + 2 * main.get_border_width()
+        minimum = main.get_preferred_width()[0]
+        width = min(max(1, area.width - gutter), max(width, minimum))
+        required = main.get_preferred_height_for_width(width)[0]
+        height = min(required, max(1, area.height - frame - extra))
+        # Without overlay scrolling GTK reserves both scrollbar gutters even
+        # when nothing scrolls. Only request bars for axes that overflow.
+        horizontal = width < minimum
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC if horizontal else Gtk.PolicyType.EXTERNAL,
+                          Gtk.PolicyType.AUTOMATIC if height < required else Gtk.PolicyType.EXTERNAL)
+        if (width, height) == (scroll.get_min_content_width(), scroll.get_min_content_height()):
+            return
+        scroll.set_min_content_width(width)
+        scroll.set_min_content_height(height)
+        if self.get_mapped() and "X11" in type(self.get_display()).__name__:
+            position = self.get_position()
+            target = clamp(*position, width + gutter, height + frame + extra, area)
+            if target != position:
+                self.move(*target)
 
     def bar(self, widget, ctx):
         width, height = widget.get_allocated_width(), widget.get_allocated_height()
@@ -355,9 +355,7 @@ class Dashboard(Gtk.ApplicationWindow):
             ctx.fill()
 
     def update(self, data, roles, notice):
-        if self.last_weekly is not None and self.last_weekly != data["Weekly"]:
-            self.mode_changed = True
-        self.last_weekly = data["Weekly"]
+        self.forecast_sample = data["ForecastSample"]
         self.card.update(data, roles)
         self.card.status.set_tooltip_text(data["Texts"]["Status"])
         self.remaining, self.target = data["Remaining"], data["Target"]

@@ -88,6 +88,7 @@ namespace Pacer
             var view = new PacingDisplay(budget.Last, DateTimeOffset.Now, reading != null, error,
                 notices, mode, compact, budget.AllowanceTime);
             return new {
+                ForecastSample = PacingDisplay.ResetLead + PacingDisplay.ResetResult,
                 view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, view.Hint,
                 mode.Weekly, tray.ShowPoints, stacking.AlwaysOnTop, budget.AllowanceTime, budget.TimeWarning,
                 ResetMinute = budget.Last == null ? (int?)null : (int)budget.Last.Reset.LocalDateTime.TimeOfDay.TotalMinutes,

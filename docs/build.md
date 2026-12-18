@@ -39,7 +39,9 @@ Verify that **Save** updates **Next allowance** immediately in Daily Allowance a
 
 Use **Hide to tray** or Escape on the dashboard to keep Pacer running. Restore it from the tray, then close the dashboard with **X** and verify that the process exits and the tray icon disappears. Closing the color picker should leave the dashboard open.
 
-In Compact Mode, use the curved arrow beside the update time or press Escape to restore the dashboard. Check that the saved size and position return and the rest of the card still switches modes and supports dragging.
+In Compact Mode, use the curved arrow beside the update time or press Escape to restore the dashboard. Check that the saved position returns and the rest of the card still switches modes and supports dragging.
+
+The dashboard uses the minimum height for its current contents. Check that it cannot be resized or maximized, even after restarting with older window settings. With an ahead-of-pace reading, the forecast ending in **last until reset** should fit on one line. Longer forecasts can wrap. Verify that Daily Allowance keeps the same width and that the footer stays reachable with enlarged text.
 
 Launch the executable with `--tray` to test the hidden sign-in path. A second `--tray` launch should exit quietly, while a normal launch should open the existing dashboard.
 

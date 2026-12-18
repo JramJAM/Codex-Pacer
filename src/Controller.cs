@@ -26,7 +26,6 @@ namespace Pacer
         readonly Dashboard view;
         readonly ModeChoice mode;
         readonly WindowPlacement placement;
-        WindowState restoreState = WindowState.Normal;
         internal Appearance Appearance { get { return view.Appearance; } }
         internal Window Window { get { return view.Window; } }
         DateTimeOffset due;
@@ -41,7 +40,6 @@ namespace Pacer
             view = new Dashboard(choice);
             this.mode = mode;
             view.SetMode(mode);
-            if (!mode.Weekly) Window.Height = 610;
             placement = new WindowPlacement(Window, directory);
             WidgetDrag.Attach(Window, view.SwitchPacing, placement);
             view.Layout.TextScaleChanged += placement.ResizeWidget;
@@ -72,7 +70,7 @@ namespace Pacer
             };
             Window.StateChanged += delegate {
                 if (Window.WindowState == WindowState.Minimized) Hide();
-                else restoreState = Window.WindowState;
+                else if (Window.WindowState == WindowState.Maximized) Window.WindowState = WindowState.Normal;
             };
             Window.PreviewKeyDown += (s, e) =>
             {
@@ -166,7 +164,6 @@ namespace Pacer
             mode.Set(weekly);
             view.SetMode(mode);
             Draw();
-            view.Layout.FitAfterModeChange();
         }
 
         bool SaveAllowanceTime(int? minutes)
@@ -273,7 +270,7 @@ namespace Pacer
             }
             // Changing WindowState while hidden can leave the native window minimized.
             Window.Show();
-            if (Window.WindowState == WindowState.Minimized) Window.WindowState = restoreState;
+            if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
             if (dashboard) SetCompact(false);
             if (reopening) placement.EnsureVisible();
             Window.Activate();

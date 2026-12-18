@@ -13,13 +13,11 @@ namespace Pacer
     {
         readonly Window window;
         readonly PlacementFile dashboard, widget;
-        readonly bool startMaximized;
         internal bool StartCompact { get; private set; }
-        bool maximized, ready;
+        bool ready;
         Rectangle fullBounds, widgetBounds;
         WindowStyle fullStyle;
         ResizeMode fullResize;
-        bool fullMaximized;
         Size fullMinimum;
         internal string Warning
         {
@@ -33,19 +31,20 @@ namespace Pacer
             this.window = window;
             dashboard = new PlacementFile(directory, "window");
             widget = new PlacementFile(directory, "widget");
-            var saved = dashboard.Load(out startMaximized);
+            bool ignored;
+            var saved = dashboard.Load(out ignored);
             bool compact;
             widgetBounds = widget.Load(out compact);
             StartCompact = compact;
             window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.SourceInitialized += delegate { Place(saved); };
-            window.StateChanged += delegate {
-                if (window.WindowState != WindowState.Minimized)
-                    maximized = window.WindowState == WindowState.Maximized;
+            window.SourceInitialized += delegate {
+                // Older files include a user-selected size and maximize flag. Keep only the position.
+                if (!saved.IsEmpty)
+                    saved = new Rectangle(saved.X, saved.Y, (int)window.Width, (int)window.Height);
+                Place(saved);
             };
             window.Loaded += delegate {
                 if (ready) return;
-                if (startMaximized && fullBounds.IsEmpty) window.WindowState = WindowState.Maximized;
                 if (!saved.IsEmpty || dashboard.Warning != null) dashboard.Baseline = Current();
                 ready = true;
             };
@@ -128,7 +127,6 @@ namespace Pacer
             if (compact)
             {
                 fullBounds = NormalBounds();
-                fullMaximized = ready ? maximized : startMaximized;
                 fullMinimum = new Size(window.MinWidth, window.MinHeight);
                 fullStyle = window.WindowStyle;
                 fullResize = window.ResizeMode;
@@ -150,7 +148,6 @@ namespace Pacer
                 window.MinWidth = fullMinimum.Width;
                 window.MinHeight = fullMinimum.Height;
                 Place(fullBounds);
-                if (fullMaximized) window.WindowState = WindowState.Maximized;
                 fullBounds = Rectangle.Empty;
             }
         }
@@ -183,9 +180,9 @@ namespace Pacer
 
         string Current()
         {
-            if (!fullBounds.IsEmpty) return Encode(fullBounds, fullMaximized);
+            if (!fullBounds.IsEmpty) return Encode(fullBounds, false);
             var bounds = NormalBounds();
-            return bounds.IsEmpty ? null : Encode(bounds, maximized);
+            return bounds.IsEmpty ? null : Encode(bounds, false);
         }
 
         internal static string Encode(Rectangle bounds, bool maximized)
