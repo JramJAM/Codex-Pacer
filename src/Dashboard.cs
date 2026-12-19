@@ -46,6 +46,31 @@ namespace Pacer
             AlwaysOnTop.IsChecked = enabled;
         }
 
+        internal void ConfigureForecastRefresh(int seconds, Action<int> selected)
+        {
+            var menu = Get<MenuItem>("ForecastRefresh");
+            const string format = "_Forecast refresh ({0} seconds)";
+            menu.Header = string.Format(format, seconds);
+            foreach (int interval in ForecastInterval.Options)
+            {
+                var option = new MenuItem {
+                    Header = "_" + interval + " seconds", IsCheckable = true, IsChecked = interval == seconds
+                };
+                // Accessible toggles can change IsChecked directly, without a Click.
+                option.Checked += delegate {
+                    seconds = interval;
+                    foreach (MenuItem other in menu.Items)
+                        if (other != option) other.IsChecked = false;
+                    menu.Header = string.Format(format, seconds);
+                    selected(seconds);
+                };
+                option.Unchecked += delegate {
+                    if (seconds == interval) option.IsChecked = true;
+                };
+                menu.Items.Add(option);
+            }
+        }
+
         public void ShowStartup(bool? enabled, string message)
         {
             string state = !enabled.HasValue ? "Unavailable" : enabled.Value ? "On" : "Off";
@@ -118,7 +143,7 @@ namespace Pacer
                 Canvas.SetLeft(marker, Math.Max(0, Math.Min(width - 4, width * shown.Target / 100 - 2)));
         }
 
-        public string Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning, int? allowanceTime = null)
+        public TrayHint Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning, int? allowanceTime = null)
         {
             shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact, allowanceTime);
             AllowanceTime.ToolTip = "Set daily allowance time (" + (allowanceTime.HasValue ?
@@ -135,7 +160,7 @@ namespace Pacer
             Refresh.IsEnabled = !checking;
             TrayLabel = shown.TrayLabel;
             ResizeBar();
-            return shown.Hint;
+            return shown.Tip;
         }
 
         void SetForecast(string lead, string result)

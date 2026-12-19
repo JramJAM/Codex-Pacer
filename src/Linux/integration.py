@@ -151,10 +151,11 @@ class Tray:
             self.icon.connect("button-press-event", self._press)
             self.icon.connect("popup-menu", lambda *args: self._popup())
             self.icon.connect("notify::embedded", self._check)
-            self.icon.set_visible(True)
         self.submitted = False
         self.subscription = None
-        self.update("?", TITLE, True)
+        self.update("?", "Daily Allowance · Checking…\nWeekly Pace · Checking…\nForecast unavailable", True)
+        if self.icon:
+            self.icon.set_visible(True)
         self.watch = Gio.bus_watch_name(Gio.BusType.SESSION, WATCHER,
                                         Gio.BusNameWatcherFlags.NONE, self._found, self._lost)
 
@@ -287,7 +288,8 @@ class Tray:
         self.values = values
         if self.icon:
             self.icon.set_from_pixbuf(pixbuf)
-            self.icon.set_tooltip_text(hint)
+            # StatusNotifier has a separate title field. GTK needs the full plain text.
+            self.icon.set_tooltip_text(TITLE + "\n" + hint)
         if self.registered:
             for signal in ("NewIcon", "NewToolTip"):
                 self.bus.emit_signal(None, PATH, ITEM, signal, None)

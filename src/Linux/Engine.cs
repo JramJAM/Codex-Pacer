@@ -13,6 +13,7 @@ namespace Pacer
         readonly ModeChoice mode;
         readonly TrayIconChoice tray;
         readonly AlwaysOnTopChoice stacking;
+        readonly ForecastInterval forecast;
         readonly AppearanceChoice appearance;
         readonly ThemeCatalog catalog = ThemeCatalog.Load();
         readonly CancellationTokenSource stop = new CancellationTokenSource();
@@ -26,6 +27,7 @@ namespace Pacer
             mode = new ModeChoice(config);
             tray = new TrayIconChoice(config);
             stacking = new AlwaysOnTopChoice(config);
+            forecast = new ForecastInterval(config);
             appearance = new AppearanceChoice(config);
         }
 
@@ -38,6 +40,11 @@ namespace Pacer
                 case "weekly": case "daily": mode.Set(command[1] == "weekly"); break;
                 case "points": case "clock": tray.Set(command[1] == "points"); break;
                 case "topmost": case "normal": stacking.Set(command[1] == "topmost"); break;
+                case "interval":
+                    int seconds;
+                    if (command.Length == 3 && int.TryParse(command[2], NumberStyles.None,
+                        CultureInfo.InvariantCulture, out seconds)) forecast.Select(seconds);
+                    break;
                 case "allowance":
                     if (command.Length != 3) break;
                     int? minutes = null;
@@ -83,18 +90,18 @@ namespace Pacer
             }
             var theme = catalog.Find(appearance.ThemeId);
             string notices = string.Join(" ", budget.Warning, mode.Weekly ? null : budget.TimeWarning,
-                tray.Warning, stacking.Warning, appearance.Warning, catalog.Warning, appearance.ThemeId != null && theme == null ?
+                tray.Warning, stacking.Warning, forecast.Warning, appearance.Warning, catalog.Warning, appearance.ThemeId != null && theme == null ?
                 "Saved theme unavailable. Using System Default." : null).Trim();
             var view = new PacingDisplay(budget.Last, DateTimeOffset.Now, reading != null, error,
                 notices, mode, compact, budget.AllowanceTime);
             return new {
                 ForecastSample = PacingDisplay.ResetLead + PacingDisplay.ResetResult,
-                view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, view.Hint,
+                view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, Hint = view.Tip.Text,
                 mode.Weekly, tray.ShowPoints, stacking.AlwaysOnTop, budget.AllowanceTime, budget.TimeWarning,
                 ResetMinute = budget.Last == null ? (int?)null : (int)budget.Last.Reset.LocalDateTime.TimeOfDay.TotalMinutes,
-                // Keep normal display ticks, waking sooner at an upcoming cutoff.
-                TickDelay = reading != null ? 200 : Math.Max(1, Math.Min(5000, (int)Math.Ceiling(
-                    (due - DateTimeOffset.Now).TotalMilliseconds))),
+                // Check pending work promptly, then return to the normal display cadence.
+                ForecastSeconds = forecast.Seconds,
+                TickDelay = reading != null ? 200 : forecast.Delay(DateTimeOffset.Now, due),
                 Checking = reading != null, Alert = alert,
                 Theme = theme != null ? theme.Id : appearance.Dark == null ? "system" : appearance.Dark.Value ? "dark" : "light"
             };

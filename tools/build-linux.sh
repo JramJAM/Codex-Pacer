@@ -16,7 +16,7 @@ set -- -warnaserror -define:LINUX -r:System.Web.Extensions -r:System.Drawing \
     -resource:src/modern-color-schemes.json,modern-color-schemes.json \
     src/AllowanceTime.cs src/AppearanceChoice.cs src/Budget.cs src/CodexReader.cs \
     src/ModeChoice.cs src/PacingDisplay.cs src/Reading.cs src/RefreshPolicy.cs \
-    src/ThemeCatalog.cs src/WeeklyPace.cs
+    src/ThemeCatalog.cs src/TrayHint.cs src/WeeklyPace.cs
 mcs "$@" -out:"$tmp/Pacer.Engine.dll" src/Linux/Engine.cs
 mkdir -p "$runtime" "$out/app/docs/screenshots"
 for module in allowance appearance integration pacer placement style views; do

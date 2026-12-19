@@ -15,7 +15,8 @@ namespace Pacer
         readonly WindowsStartup startup;
         readonly Func<CancellationToken, Reading> read;
         readonly CancellationTokenSource quit = new CancellationTokenSource();
-        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        readonly DispatcherTimer timer = new DispatcherTimer();
+        readonly ForecastInterval forecast;
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
         readonly PointsIcon pointsIcon;
         readonly TrayIconChoice trayChoice;
@@ -39,6 +40,13 @@ namespace Pacer
             AppearanceChoice choice, ModeChoice mode, string directory)
         {
             view = new Dashboard(choice);
+            forecast = new ForecastInterval(directory);
+            timer.Interval = TimeSpan.FromSeconds(forecast.Seconds);
+            view.ConfigureForecastRefresh(forecast.Seconds, seconds => {
+                forecast.Select(seconds);
+                ScheduleTick();
+                Draw();
+            });
             this.mode = mode;
             view.SetMode(mode);
             placement = new WindowPlacement(Window, directory);
@@ -131,16 +139,15 @@ namespace Pacer
             Appearance.Changed += UpdateIcon;
             timer.Tick += delegate {
                 if (DateTimeOffset.Now >= due && task == null) Refresh();
-                else if (mode.Weekly || task != null) Draw();
+                else Draw();
                 ScheduleTick();
             };
         }
 
-        // Keep the usual display cadence, but wake at a nearer allowance or reset.
         void ScheduleTick()
         {
-            double ms = task == null ? Math.Ceiling((due - DateTimeOffset.Now).TotalMilliseconds) : 5000;
-            timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Math.Min(5000, ms)));
+            timer.Interval = task == null ? TimeSpan.FromMilliseconds(forecast.Delay(DateTimeOffset.Now, due)) :
+                TimeSpan.FromSeconds(forecast.Seconds);
         }
 
         void UpdateIcon()
@@ -221,6 +228,7 @@ namespace Pacer
             // Route menu accelerators and arrow keys through the WPF message loop.
             Forms.Integration.WindowsFormsHost.EnableWindowsFormsInterop();
             Appearance.Apply();
+            TrayToolTip.Set(tray, new TrayHint(null, null, false, true));
             tray.Visible = true;
             SystemEvents.UserPreferenceChanged += PreferenceChanged;
             SystemEvents.DisplaySettingsChanged += PreferenceChanged;
@@ -294,13 +302,11 @@ namespace Pacer
             if (closing) return;
             refreshItem.Enabled = task == null;
             string warning = string.Join(" ", budget.Warning, placement.Warning, trayChoice.Warning,
-                stacking.Warning, view.Layout.IsCompact ? null : opacity.Notice).Trim();
+                stacking.Warning, forecast.Warning, view.Layout.IsCompact ? null : opacity.Notice).Trim();
             if (!mode.Weekly && budget.TimeWarning != null) warning = (warning + " " + budget.TimeWarning).Trim();
-            string hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
+            var hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
             UpdateIcon();
-            string tooltip = Program.Title + "\n" + hint;
-            tooltip = tooltip.Substring(0, Math.Min(tooltip.Length, 63));
-            if (tray.Text != tooltip) tray.Text = tooltip;
+            TrayToolTip.Set(tray, hint);
         }
 
         internal static string Alert(Plan previous, Plan plan, bool weekly)

@@ -120,6 +120,8 @@ namespace Pacer
             Check(p.Left == 1 && p.Opening == 70, "before cutoff");
             var display = new PacingDisplay(p, boundary, true, null, null, null, false, 960);
             Check(display.TrayLabel == "?", "no automatic grant on stale data");
+            Check(display.Tip.Text.StartsWith("Daily Allowance · Checking…\nWeekly Pace −") &&
+                display.Tip.Text.EndsWith("before reset"), "daily cutoff retains a fresh weekly forecast");
             budget = new Budget(directory, utc);
             p = budget.Update(new Reading(65, reset), boundary);
             Check(p.Allowance == 10 && p.NextDay == boundary.AddDays(1), "first full day");

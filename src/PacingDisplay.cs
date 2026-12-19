@@ -15,7 +15,7 @@ namespace Pacer
         internal double Remaining { get; private set; }
         internal double Target { get; private set; }
         internal string TrayLabel { get; private set; }
-        internal string Hint { get; private set; }
+        internal TrayHint Tip { get; private set; }
         readonly bool compact;
 
         internal PacingDisplay(Plan last, DateTimeOffset now, bool checking, string error,
@@ -26,9 +26,12 @@ namespace Pacer
             string modeWarning = mode == null ? null : mode.Warning;
             Text("Heading", Heading(weekly));
             Text("NextLabel", NextLabel(weekly));
-            bool expired = last != null && (now >= (weekly ? last.Reset : last.NextDay) || now < last.Checked);
+            bool expired = last == null || now < last.Checked || now >= last.Reset;
             bool stale = error != null || (last != null && now - last.Checked >= MaxAge);
-            var p = expired || (weekly && stale) ? null : last;
+            var pace = expired || stale ? null : new WeeklyPace(last, now);
+            var daily = expired || now >= last.NextDay ? null : last;
+            var p = weekly ? (pace == null ? null : last) : daily;
+            Tip = new TrayHint(last, pace, daily != null, checking);
             Remaining = p == null ? 0 : (double)p.Remaining;
             if (!weekly || p == null) SetForecast("", "");
             // The existing status line covers an in-flight check. A temporary
@@ -57,7 +60,8 @@ namespace Pacer
                 }
                 else Text("Next", p == null ? "\u2014" : When(p.NextDay));
             }
-            Hint = weekly ? DrawPace(p, now, checking) : DrawDaily(p, checking, stale);
+            if (weekly) DrawPace(p, pace, now, checking);
+            else DrawDaily(p, checking, stale);
         }
 
         internal static string Heading(bool weekly)
@@ -77,7 +81,7 @@ namespace Pacer
             Text("Left", label);
             TrayLabel = current ? label : "?";
         }
-        static string Points(decimal value)
+        internal static string Points(decimal value)
         {
             return value > 0 && value < .05m ? "<0.1" : value.ToString("0.#");
         }
@@ -140,13 +144,8 @@ namespace Pacer
             }
             else if (pace.RunOut.HasValue)
             {
-                // Round the instant before converting to local time, including
-                // when a daylight-saving change falls between now and run-out.
                 var estimate = pace.RunOut.Value;
-                long remainder = estimate.UtcTicks % TimeSpan.TicksPerMinute;
-                var nearest = estimate.AddTicks((remainder >= TimeSpan.TicksPerMinute / 2 ?
-                    TimeSpan.TicksPerMinute : 0) - remainder);
-                var local = (nearest < plan.Reset ? nearest : estimate).LocalDateTime;
+                var local = pace.LocalRunOut(plan.Reset);
                 lead = "At this week’s average, you’d run out around " +
                     local.ToString("dddd", CultureInfo.CurrentCulture) + " at " + local.ToShortTimeString() + ", ";
                 result = EarlyBy(plan.Reset - estimate) + " before reset.";
@@ -159,9 +158,8 @@ namespace Pacer
             SetForecast(lead, result);
         }
 
-        string DrawPace(Plan p, DateTimeOffset now, bool checking)
+        void DrawPace(Plan p, WeeklyPace pace, DateTimeOffset now, bool checking)
         {
-            var pace = p == null ? null : new WeeklyPace(p, now);
             Target = pace == null ? 0 : (double)pace.Target;
             Text("Unit", "pace points");
             ShowPoints(pace == null ? "—" : pace.Signed, pace != null);
@@ -175,15 +173,13 @@ namespace Pacer
                 Text("Advice", checking ? "Checking…" : "Unavailable");
                 Text("Goal", "Waiting for Codex");
                 Text("Spent", "");
-                return checking ? "Weekly Pace · Checking…" : "Weekly Pace · No current reading";
+                return;
             }
 
             ShowForecast(p, pace);
             Text("Advice", pace.Points > 0 ? "Ahead of pace" : pace.Points < 0 ? "Below pace" : "At zero");
             Text("Goal", Guidance(p, pace));
             Text("Spent", "Pace target  " + Points(pace.Target) + "%");
-            return "Weekly Pace " + pace.Signed + " pts · " + (pace.Warning ? "Pause" : "Ahead") +
-                " · " + Points(p.Remaining) + "% left";
         }
 
         string Guidance(Plan plan, WeeklyPace pace)
@@ -196,7 +192,7 @@ namespace Pacer
             return "Pause for about " + Duration(pace.UntilEven) + ending;
         }
 
-        string DrawDaily(Plan p, bool checking, bool stale)
+        void DrawDaily(Plan p, bool checking, bool stale)
         {
             Target = p == null ? 0 : (double)p.Target;
             bool stop = p != null && p.Left == 0;
@@ -213,9 +209,6 @@ namespace Pacer
                 " of " + Points(p.Allowance) + " points used");
             Text("CompactSummary", p == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :
                 stop ? "Next allowance " + When(p.NextDay) : Points(p.Remaining) + "% left this week");
-            if (p == null || stale) return checking ? "Daily Allowance · Checking…" : "Daily Allowance · No current reading";
-            if (stop) return "Daily Allowance 0 pts · Stop for today";
-            return "Daily Allowance " + TrayLabel + " pts left · " + Points(p.Remaining) + "% weekly";
         }
     }
 }

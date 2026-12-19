@@ -37,6 +37,10 @@ Verify that **Save** updates **Next allowance** immediately in Daily Allowance a
 
 ## Live checks
 
+In **Settings → Forecast refresh**, choose 5, 15, 30 or 60 seconds. A new profile starts at 60 seconds. Check that the selection applies immediately and survives a restart in `forecast-interval.txt`. The timer recalculates the forecast from the last reading. It does not increase the frequency of Codex usage checks.
+
+With either tray icon selected, check the four tooltip lines in both modes. Expect the app name, Daily Allowance, Weekly Pace and a weekly forecast. A projected shortfall shows the local weekday and 24-hour time plus the gap before reset. Windows may abbreviate labels to fit. Check that a failed reading clears the projection.
+
 Use **Hide to tray** or Escape on the dashboard to keep Pacer running. Restore it from the tray, then close the dashboard with **X** and verify that the process exits and the tray icon disappears. Closing the color picker should leave the dashboard open.
 
 In Compact Mode, use the curved arrow beside the update time or press Escape to restore the dashboard. Check that the saved position returns and the rest of the card still switches modes and supports dragging.

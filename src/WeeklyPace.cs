@@ -42,6 +42,17 @@ namespace Pacer
             }
         }
 
+        internal DateTime LocalRunOut(DateTimeOffset reset)
+        {
+            // Round the instant before converting across any daylight-saving change.
+            // Never round an early depletion up to the reset itself.
+            var estimate = RunOut.Value;
+            long remainder = estimate.UtcTicks % TimeSpan.TicksPerMinute;
+            var nearest = estimate.AddTicks((remainder >= TimeSpan.TicksPerMinute / 2 ?
+                TimeSpan.TicksPerMinute : 0) - remainder);
+            return (nearest < reset ? nearest : estimate).LocalDateTime;
+        }
+
         internal string Signed
         {
             get

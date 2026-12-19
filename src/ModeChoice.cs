@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 
 namespace Pacer
@@ -25,6 +26,37 @@ namespace Pacer
 
         public AlwaysOnTopChoice(string directory) : base(Path.Combine(directory, "always-on-top.txt"), "on", "off",
             false, "Always on top setting", "Invalid Always on top setting. Using Off. Toggle it in Settings to repair it.") { }
+    }
+
+    internal sealed class ForecastInterval : SavedPreference<int>
+    {
+        internal static readonly System.Collections.ObjectModel.ReadOnlyCollection<int> Options =
+            Array.AsReadOnly(new[] { 5, 15, 30, 60 });
+        internal int Seconds { get { return Value; } }
+
+        internal ForecastInterval(string directory)
+            : base(Path.Combine(directory, "forecast-interval.txt"), 60, "forecast refresh interval",
+                "Invalid forecast interval. Using 60 seconds. Choose Forecast refresh in Settings to repair it.",
+                Parse, value => value.ToString(CultureInfo.InvariantCulture)) { }
+
+        static int Parse(string text)
+        {
+            int value;
+            if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) ||
+                !Options.Contains(value)) throw new FormatException();
+            return value;
+        }
+
+        internal void Select(int seconds)
+        {
+            if (Options.Contains(seconds)) Set(seconds);
+        }
+
+        // The display interval never moves a usage check or an earlier cutoff.
+        internal int Delay(DateTimeOffset now, DateTimeOffset due)
+        {
+            return (int)Math.Max(1, Math.Min(Seconds * 1000, Math.Ceiling((due - now).TotalMilliseconds)));
+        }
     }
 
     // Each two-way preference has its own file and recovery copy.

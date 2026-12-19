@@ -57,11 +57,35 @@ class SettingsButton(Gtk.MenuButton):
         self.topmost.set_tooltip_text(hint)
         self.topmost.get_accessible().set_description(hint)
         self.topmost.connect("toggled", lambda item: app.command("topmost" if item.get_active() else "normal"))
-        for item in (self.allowance, self.startup, self.topmost):
+        self.forecast = Gtk.MenuItem.new_with_mnemonic("_Forecast refresh")
+        hint = "Update the forecast from the latest reading without checking Codex more often."
+        self.forecast.set_tooltip_text(hint)
+        self.forecast.get_accessible().set_description(hint)
+        submenu = Gtk.Menu()
+        submenu.get_accessible().set_name("Forecast refresh")
+        self.forecast.set_submenu(submenu)
+        self.intervals = {}
+        group = None
+        for seconds in (5, 15, 30, 60):
+            label = f"_{seconds} seconds"
+            choice = (Gtk.RadioMenuItem.new_with_mnemonic(None, label) if group is None else
+                      Gtk.RadioMenuItem.new_with_mnemonic_from_widget(group, label))
+            group = choice
+            choice.get_accessible().set_name(label[1:])
+            # Allow reselecting the current value to repair a failed or invalid save.
+            choice.connect_after("activate", self.select_interval, seconds)
+            self.intervals[seconds] = choice
+            submenu.append(choice)
+            choice.show()
+        for item in (self.allowance, self.startup, self.topmost, self.forecast):
             menu.append(item)
             item.show()
         menu.connect("show", lambda _: app.startup())
         self.set_popup(menu)
+
+    def select_interval(self, item, seconds):
+        if item.get_active():
+            self.app.command("interval", str(seconds))
 
     @staticmethod
     def update_toggle(item, name, enabled):
@@ -81,6 +105,12 @@ class SettingsButton(Gtk.MenuButton):
 
     def update(self, data):
         self.update_toggle(self.topmost, "Always on top", data["AlwaysOnTop"])
+        seconds = data["ForecastSeconds"]
+        label = f"Forecast refresh ({seconds} seconds)"
+        if self.forecast.get_label() != "_" + label:
+            self.forecast.set_label("_" + label)
+            self.forecast.get_accessible().set_name(label)
+        self.intervals[seconds].set_active(True)
         value = data["AllowanceTime"]
         current = "Automatic" if value is None else format_time(value)
         self.allowance.get_accessible().set_description(current)

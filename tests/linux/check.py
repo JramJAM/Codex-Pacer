@@ -67,6 +67,36 @@ def check_signal_watcher():
         assert signal_watcher() is legacy
 
 
+def check_tray_tip(tray, hint):
+    from integration import GLib, ITEM, PATH, TITLE
+    daily, weekly, forecast = hint.splitlines()
+    assert daily.startswith("Daily Allowance") and weekly.startswith("Weekly Pace") and forecast
+    assert TITLE not in hint and "private diagnostic" not in hint
+    tip = tray._get(None, None, PATH, ITEM, "ToolTip").unpack()
+    assert tip[2:] == (TITLE, GLib.markup_escape_text(hint))
+    if tray.icon is not None:
+        assert tray.icon.get_property("tooltip-text") == TITLE + "\n" + hint
+    return forecast
+
+
+def check_tray_startup():
+    from integration import Tray, ITEM, PATH
+    from unittest.mock import Mock
+    tray = Tray(Mock(), Mock(), Mock(), Mock(), Mock())
+    try:
+        check_tray_tip(tray, "Daily Allowance · Checking…\nWeekly Pace · Checking…\nForecast unavailable")
+        tray.registered = True
+        tray.bus = Mock()
+        hint = "Daily Allowance <0.1 pts left\nWeekly Pace −<0.1 pts\nExpected depletion Mon 11:43, <1m before reset"
+        tray.update("?", hint, True)
+        check_tray_tip(tray, hint)
+        tray.bus.emit_signal.assert_any_call(None, PATH, ITEM, "NewToolTip", None)
+        tray.update("?", hint, False)
+        check_tray_tip(tray, hint)
+    finally:
+        tray.close()
+
+
 def check_close():
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, GLib
@@ -181,6 +211,7 @@ def run():
     from types import SimpleNamespace
     from unittest.mock import patch
     check_signal_watcher()
+    check_tray_startup()
     sample = Path.home() / "opacity-tests"
     pref = OpacityPreference(sample)
     assert pref.percent == 100 and not pref.path.exists()
@@ -222,7 +253,7 @@ def run():
         button = app.full.settings
         menu = button.get_popup()
         item = button.startup
-        assert menu.get_children() == [button.allowance, item, button.topmost]
+        assert menu.get_children() == [button.allowance, item, button.topmost, button.forecast]
         assert isinstance(item, Gtk.CheckMenuItem)
         assert button.get_accessible().get_name() == button.get_tooltip_text() == "Settings"
 
@@ -276,6 +307,57 @@ def run():
             menu.deactivate()
             assert not app.startup_warning
             write.assert_not_called()
+
+    def check_intervals():
+        button = app.full.settings
+        menu = button.get_popup()
+        submenu = button.forecast.get_submenu()
+        items = submenu.get_children()
+        seconds = (5, 15, 30, 60)
+        assert len(items) == len(seconds)
+        for item, value in zip(items, seconds):
+            assert isinstance(item, Gtk.RadioMenuItem) and item.get_use_underline()
+            assert item.get_child().get_text() == item.get_accessible().get_name() == f"{value} seconds"
+        assert button.forecast.get_use_underline()
+        assert button.forecast.get_accessible().get_description() == button.forecast.get_tooltip_text()
+
+        def selected(value):
+            assert app.data["ForecastSeconds"] == value
+            assert [s for s, item in zip(seconds, items) if item.get_active()] == [value]
+            label = f"Forecast refresh ({value} seconds)"
+            assert button.forecast.get_child().get_text() == button.forecast.get_accessible().get_name() == label
+
+        selected(60)
+        for value, item in zip(seconds, items):
+            button.grab_focus()
+            button.clicked()
+            menu.select_item(button.forecast)
+            menu.emit("move-current", Gtk.MenuDirectionType.CHILD)
+            # GTK can defer opening a submenu until the desktop's popup delay.
+            deadline = time.monotonic() + 2
+            while not submenu.get_mapped() and time.monotonic() < deadline:
+                yield
+            assert submenu.get_mapped()
+            submenu.select_item(item)
+            assert submenu.get_selected_item() == item
+            submenu.activate_item(item, True)
+            assert app.pending.count("interval") == 1
+            while "interval" in app.pending:
+                yield
+            selected(value)
+            assert not app.data["Checking"] and not menu.get_visible()
+            assert 0 < app.data["TickDelay"] <= value * 1000
+            if value == 5:
+                assert app.data["TickDelay"] == 5000
+                timer = app.timer
+                deadline = time.monotonic() + 7
+                while app.timer == timer or "tick" in app.pending:
+                    assert time.monotonic() < deadline
+                    yield
+                assert not app.data["Checking"] and app.data["TickDelay"] == 5000
+                result = subprocess.run(["mono", str(ENGINE), str(legacy.parent), str(Path.home() / "empty-state")],
+                                        input='["full","tick"]\n', text=True, capture_output=True, check=True, timeout=5)
+                assert json.loads(result.stdout.splitlines()[1])["ForecastSeconds"] == 5
 
     def check_topmost(enabled):
         item = app.full.settings.topmost
@@ -403,6 +485,8 @@ def run():
             yield
         assert app.data["Remaining"] == 45, app.data["Texts"]["Notice"]
         assert app.full.get_mapped() and not app.place.compact
+        assert 55000 <= app.data["TickDelay"] <= 60000
+        assert "before reset" in check_tray_tip(app.tray, app.data["Hint"])
         yield
         snapshot("daily")
         sample = Path.home() / "new-state"
@@ -415,6 +499,7 @@ def run():
         main = app.full.get_child().get_child().get_child()
         assert [item for item in main if isinstance(item, Gtk.CheckButton)] == [app.full.points]
         yield from check_startup()
+        yield from check_intervals()
         check_topmost(False)
         yield from toggle_topmost(True)
         yield from toggle_topmost(False)
@@ -472,6 +557,7 @@ def run():
         yield
         check_height()
         assert forecast.get_text() == "At this week’s average, your allowance should last until reset."
+        assert check_tray_tip(app.tray, app.data["Hint"]) == "Should last until reset"
         layout = forecast.get_layout()
         assert layout.get_line_count() == 1
         assert layout.get_pixel_size().width == forecast.get_allocated_width()
@@ -485,11 +571,15 @@ def run():
         while "refresh" in app.pending or app.data["Checking"]:
             yield
         assert app.data["TrayLabel"] == "?" and "private diagnostic" not in app.data["Texts"]["Notice"]
+        assert app.data["Hint"].count("No current reading") == 2
+        assert app.data["TickDelay"] == 60000
+        assert check_tray_tip(app.tray, app.data["Hint"]) == "Forecast unavailable"
         offline.unlink()
         app.refresh()
         while "refresh" in app.pending or app.data["Checking"]:
             yield
         assert app.data["Remaining"] == 45
+        assert "before reset" in check_tray_tip(app.tray, app.data["Hint"])
         snapshot("weekly")
         tests = Path(__file__).resolve().parents[1]
         raw = (tests.parent / "src/modern-color-schemes.json").read_bytes()
@@ -566,11 +656,17 @@ def run():
             app.full.compact.grab_focus()
             app.full.compact.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             app.full.settings.startup.set_sensitive(False)
+            app.full.settings.forecast.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            app.full.settings.intervals[5].set_sensitive(False)
+            app.full.settings.intervals[15].set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             app.full.settings.allowance.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             app.full.settings.topmost.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             yield
             app.full.settings.topmost.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.settings.allowance.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+            app.full.settings.intervals[15].unset_state_flags(Gtk.StateFlags.PRELIGHT)
+            app.full.settings.intervals[5].set_sensitive(True)
+            app.full.settings.forecast.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.settings.startup.set_sensitive(True)
             app.full.compact.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.refresh.set_sensitive(True)
@@ -703,6 +799,7 @@ def run():
         w.release(w.switch, event)
         yield
         assert not app.data["Weekly"] and w.switch.get_tooltip_text() == "Switch to Weekly Pace"
+        assert "before reset" in check_tray_tip(app.tray, app.data["Hint"])
         w.press(w.switch, event)
         event.x_root += 80
         moves = []

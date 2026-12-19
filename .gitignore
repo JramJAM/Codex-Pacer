@@ -21,6 +21,7 @@ sleep.txt
 tray-icon.txt
 always-on-top.txt
 opacity.txt
+forecast-interval.txt
 windows.json
 
 /build/

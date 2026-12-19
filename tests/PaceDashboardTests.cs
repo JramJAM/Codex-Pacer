@@ -83,23 +83,23 @@ namespace Pacer
             var even = sample(50);
             var behind = sample(45);
             view.Appearance.Style(Colors.Black, Colors.White, Colors.DodgerBlue, false, 1);
-            string hint = view.Draw(ahead, now, false, null, null);
+            string hint = view.Draw(ahead, now, false, null, null).Text;
             await Task.Delay(120);
             Check(view.WeeklyMode.IsChecked == true && text("Left") == "+" + 10m.ToString("0.0") &&
                 text("Advice") == "Ahead of pace" && text("NextLabel") == "Time to reset" &&
-                hint.Contains("Weekly Pace " + text("Left")) && hint.Length + Program.Title.Length < 63,
+                hint.Contains("Weekly Pace " + text("Left")) && hint.EndsWith("Should last until reset"),
                 "restored positive pace and tooltip");
             CheckModeColors(screen);
             Check(text("Forecast").Contains("last until reset"), "ahead forecast");
             capture(screen, "weekly");
             await ResizeTests.CheckForecast(view, capture);
-            hint = view.Draw(even, now, false, null, null);
+            hint = view.Draw(even, now, false, null, null).Text;
             Check(text("Advice") == "At zero" && hint.Contains("Pause") &&
                 text("Forecast").Contains("last until reset"), "zero warning and forecast");
             view.Draw(even, now.AddSeconds(5), false, null, null);
             Check(text("Left").StartsWith("+") && text("Advice") == "Ahead of pace", "live recovery");
             view.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
-            hint = view.Draw(behind, now, false, null, null);
+            hint = view.Draw(behind, now, false, null, null).Text;
             Check(text("Advice") == "Below pace" && text("Goal").Contains("8h 24m") &&
                 hint.Contains("Pause") && text("Left").StartsWith("\u2212"), "negative warning");
             await Task.Delay(120);
@@ -179,7 +179,7 @@ namespace Pacer
             capture(screen, "weekly-contrast");
             foreach (var check in new[] { now.AddMinutes(3), now.AddMinutes(-1), reset })
             {
-                hint = view.Draw(ahead, check, false, null, null);
+                hint = view.Draw(ahead, check, false, null, null).Text;
                 Check(text("Left") == "—" && !hint.Contains("pts") && text("Forecast") == "", "withhold invalid score");
             }
             view.Draw(ahead, now, false, "Offline", null);

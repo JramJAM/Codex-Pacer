@@ -6,7 +6,6 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
 using System.Reflection;
-using System.Threading.Tasks;
 using System.Windows.Controls;
 using Forms = System.Windows.Forms;
 
@@ -68,8 +67,10 @@ namespace Pacer
         {
             var field = typeof(Controller).GetField("tray", BindingFlags.Instance | BindingFlags.NonPublic);
             var tray = (Forms.NotifyIcon)field.GetValue(pacer);
-            if (!tray.Visible || !tray.Text.Contains(hint) ||
-                (label != "?" && !tray.Text.Contains(label)) || tray.Text.Length > 63)
+            string[] lines = tray.Text.Split('\n');
+            if (!tray.Visible || !tray.Text.Contains(hint) || lines.Length != 4 || lines[0] != Program.Title ||
+                !lines[1].StartsWith("Daily Allowance") || !lines[2].StartsWith("Weekly Pace") ||
+                lines[3].Length == 0 || (label != "?" && !tray.Text.Contains(label)) || tray.Text.Length > 127)
                 throw new Exception("Missing or incorrect tray status for " + hint);
             int size = PointsIcon.TraySize();
             string digits = label.Replace(System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator, ".");
@@ -86,7 +87,7 @@ namespace Pacer
             return tray.Icon;
         }
 
-        internal static async Task HiddenPace(Controller pacer, Budget budget)
+        internal static void HiddenPace(Controller pacer, Budget budget)
         {
             var window = pacer.Window;
             window.Hide();
@@ -95,11 +96,10 @@ namespace Pacer
             budget.Update(new Reading(50, reset), now);
             ((RadioButton)window.FindName("WeeklyMode")).IsChecked = true;
             CheckTray(pacer, "\u2212<0.1", "Weekly Pace");
-            // Wait for the actual five-second UI timer to move through zero
-            // with the dashboard hidden, without issuing another read.
+            // Advance one display interval without reading or waiting a real minute.
             var left = (TextBlock)window.FindName("Left");
-            for (int i = 0; i < 90 && left.Text != "+<0.1"; ++i) await Task.Delay(100);
-            CheckTray(pacer, "+<0.1", "Ahead");
+            pacer.DrawAt(now.AddMinutes(1));
+            CheckTray(pacer, "+<0.1", "Should last until reset");
             pacer.DrawAt(now.AddSeconds(2));
             CheckTray(pacer, 0m.ToString("0.0"), "Pause");
             pacer.DrawAt(now.AddSeconds(10));
@@ -109,7 +109,10 @@ namespace Pacer
             pacer.DrawAt(reset);
             CheckTray(pacer, "?", "Weekly Pace");
             ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
-            CheckTray(pacer, left.Text, "Daily Allowance");
+            pacer.DrawAt(now);
+            CheckTray(pacer, left.Text, "<1m before reset");
+            pacer.DrawAt(now.AddMinutes(1));
+            CheckTray(pacer, left.Text, "Should last until reset");
             pacer.DrawAt(budget.Last.NextDay);
             CheckTray(pacer, "?", "No current reading");
             if (window.IsVisible) throw new Exception("Updating tray icon reopened dashboard.");

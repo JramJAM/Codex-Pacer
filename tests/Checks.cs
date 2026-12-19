@@ -68,7 +68,7 @@ namespace Pacer
                                 throw new Exception("Tray start should refresh without showing the dashboard.");
                             Menu(pacer).Items[0].PerformClick();
                             await Inspect(pacer, startup, keyPath, directory, allowRead);
-                            await TrayIconTests.HiddenPace(pacer, budget);
+                            TrayIconTests.HiddenPace(pacer, budget);
                             await TrayChoiceTests.Run(pacer, directory, startup);
                             Console.WriteLine("Dashboard checks passed.");
                             Menu(pacer).Items[4].PerformClick();
@@ -179,7 +179,7 @@ namespace Pacer
             pacer.Refresh();
             await Ready(window);
             if (text("Advice") != "Stop for today" || text("Notice") != "") throw new Exception("Stop");
-            TrayIconTests.CheckTray(pacer, "0", "Stop for today");
+            TrayIconTests.CheckTray(pacer, "0", "Daily Allowance 0 pts · Stop");
             await Task.Delay(150);
             Capture(window, "stop");
             await CompactTests.Run(pacer, directory, Capture, Ready);

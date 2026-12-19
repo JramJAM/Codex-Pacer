@@ -28,7 +28,7 @@ namespace Pacer
             await Task.Delay(100);
             var menu = gear.ContextMenu;
             var time = (MenuItem)menu.Items[0];
-            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 3 &&
+            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 4 &&
                 time.IsKeyboardFocused && new MenuItemAutomationPeer(time).GetName() == "Daily allowance time…",
                 "open at gear with editor focused, open " + menu.IsOpen + ", visible " + menu.IsVisible +
                 ", focus " + Keyboard.FocusedElement);
@@ -37,11 +37,68 @@ namespace Pacer
 
         internal static void Enter(MenuItem item)
         {
+            Press(item, Key.Enter);
+        }
+
+        static void Press(MenuItem item, Key command)
+        {
             // Exercise WPF's menu command routing without sending input to the desktop.
-            var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(item), 0, Key.Enter)
+            var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(item), 0, command)
                 { RoutedEvent = Keyboard.KeyDownEvent };
             item.RaiseEvent(key);
-            Check(key.Handled, "Enter activates the menu item");
+            Check(key.Handled, "menu handles " + command);
+        }
+
+        static void CheckInterval(MenuItem menu, int seconds)
+        {
+            var options = menu.Items.Cast<MenuItem>().ToArray();
+            Check(new MenuItemAutomationPeer(menu).GetName() == "Forecast refresh (" + seconds + " seconds)" &&
+                options.Length == 4, "forecast refresh header and choices");
+            int index = 0;
+            foreach (int value in new[] { 5, 15, 30, 60 })
+            {
+                var item = options[index++];
+                var peer = new MenuItemAutomationPeer(item);
+                Check(peer.GetName() == value + " seconds" && item.IsCheckable && item.IsChecked == (value == seconds),
+                    "exclusive accessible refresh choice " + value);
+            }
+        }
+
+        static async Task ForecastRefresh(Controller pacer)
+        {
+            var settings = await Open(pacer.Window);
+            var menu = (MenuItem)settings.Items[3];
+            CheckInterval(menu, 60);
+            Check(((MenuItem)settings.Items[2]).Focus() &&
+                ((MenuItem)settings.Items[2]).MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
+                menu.IsKeyboardFocused, "navigate to forecast refresh");
+            Press(menu, Key.Right);
+            await Task.Delay(100);
+            var first = (MenuItem)menu.Items[0];
+            Check(menu.IsSubmenuOpen && first.IsVisible && first.Focus(), "open forecast submenu");
+            Enter(first);
+            await Task.Delay(100);
+            CheckInterval(menu, 5);
+            var field = typeof(Controller).GetField("timer",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var timer = (System.Windows.Threading.DispatcherTimer)field.GetValue(pacer);
+            Check(timer.Interval == TimeSpan.FromSeconds(5), "immediate five-second forecast cadence");
+            settings.IsOpen = false;
+            await Task.Delay(80);
+            settings = await Open(pacer.Window);
+            menu.IsSubmenuOpen = true;
+            await Task.Delay(100);
+            CheckInterval(menu, 5);
+            foreach (int seconds in new[] { 5, 15, 30, 60 })
+            {
+                var choice = menu.Items.Cast<MenuItem>().Single(i =>
+                    new MenuItemAutomationPeer(i).GetName() == seconds + " seconds");
+                var toggle = (IToggleProvider)new MenuItemAutomationPeer(choice).GetPattern(PatternInterface.Toggle);
+                toggle.Toggle();
+                CheckInterval(menu, seconds);
+            }
+            settings.IsOpen = false;
+            await Task.Delay(80);
         }
 
         static void CheckState(MenuItem item, bool? enabled)
@@ -103,6 +160,7 @@ namespace Pacer
             Check(((ScrollViewer)window.Content).ScrollableHeight < 1, "daily default fits");
             Check(!((StackPanel)window.FindName("Details")).Children.OfType<CheckBox>().Any(),
                 "no startup row on dashboard");
+            await ForecastRefresh(pacer);
             await Toggle(window, false);
             Check(startup.Enabled, "enable persisted");
             using (var key = Registry.CurrentUser.OpenSubKey(keyPath, true))
@@ -131,12 +189,18 @@ namespace Pacer
             await Task.Delay(100);
             Check(startup.Enabled, "accessible toggle enables startup");
             CheckState(item, true);
+            var forecast = (MenuItem)settings.Items[3];
+            forecast.IsSubmenuOpen = true;
+            await Task.Delay(100);
+            var minute = (MenuItem)forecast.Items[3];
             var themes = ThemeCatalog.Load().Themes;
             foreach (var theme in themes.Concat(new Theme[] { null }))
             {
                 pacer.Appearance.Select(theme);
                 settings.UpdateLayout();
                 Check(settings.Background == window.FindResource("Elevated") &&
+                    minute.Foreground == window.FindResource("Ink") &&
+                    ((FrameworkElement)minute.Template.FindName("Tick", minute)).IsVisible &&
                     top.Foreground == window.FindResource("Ink") &&
                     ((FrameworkElement)top.Template.FindName("Tick", top)).IsVisible &&
                     item.Foreground == window.FindResource("Ink") &&
@@ -152,6 +216,7 @@ namespace Pacer
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             await Task.Delay(120);
             Check(settings.FontSize == window.FontSize * 1.5 && item.Foreground == window.FindResource("Ink") &&
+                minute.FontSize == settings.FontSize && minute.ActualWidth >= minute.DesiredSize.Width &&
                 top.ActualWidth >= top.DesiredSize.Width && top.ActualHeight >= top.DesiredSize.Height &&
                 item.ActualWidth >= item.DesiredSize.Width && item.ActualHeight >= item.DesiredSize.Height,
                 "contrast and text scaling");
