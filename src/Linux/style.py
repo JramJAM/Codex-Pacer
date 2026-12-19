@@ -7,7 +7,7 @@ BASE = """
 .caption { font-size: 92%; }
 .card { border-radius: 12px; padding: 10px 10px 3px; }
 .card:focus { outline-offset: -4px; }
-.compact-opacity { padding: 6px 10px; }
+.compact-opacity { padding: 5px 10px; }
 .return-button { min-width: 24px; min-height: 24px; padding: 0; }
 .appearance-button { min-width: 24px; padding: 4px; font-size: 125%; }
 .theme-name { font-weight: bold; font-size: 108%; }
