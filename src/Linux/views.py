@@ -35,18 +35,45 @@ def button(text, callback):
     return item
 
 
-def color(widget, ctx):
+def meter_colors(widget, accent):
     style = widget.get_style_context()
-    found, accent = style.lookup_color("theme_selected_bg_color")
     ink = style.get_color(widget.get_state_flags())
-    Gdk.cairo_set_source_rgba(ctx, accent if found else ink)
-    return ink
+    if accent is None:
+        found, accent = style.lookup_color("theme_selected_bg_color")
+        if not found:
+            accent = ink
+    return ink, accent
+
+
+def sign_color(widget, accent, ink, palette):
+    if not palette:
+        # System Default and High Contrast follow the active GTK theme.
+        style = widget.get_style_context()
+        palette = [ink]
+        for name in ("theme_selected_fg_color", "theme_bg_color", "theme_fg_color", "theme_base_color"):
+            found, value = style.lookup_color(name)
+            if found:
+                palette.append(value)
+
+    def luminance(c):
+        def linear(v):
+            return v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+        return .2126 * linear(c.red) + .7152 * linear(c.green) + .0722 * linear(c.blue)
+
+    background = luminance(accent) + .05
+
+    def contrast(c):
+        value = luminance(c) + .05
+        return max(value, background) / min(value, background)
+
+    return max(palette, key=contrast)
 
 
 class Card:
     def __init__(self, compact):
         self.compact = compact
         self.accent = None
+        self.palette = None
         self.fraction = 0
         self.left = label("", "points")
         self.unit = label("", "caption")
@@ -90,31 +117,57 @@ class Card:
 
     def draw(self, widget, ctx):
         radius = min(widget.get_allocated_width(), widget.get_allocated_height()) / 2
+        tip = max(5, radius / 11)
+        track = radius - tip - 1
+        if track <= 0:
+            return
         ctx.translate(radius, radius)
-        ink = color(widget, ctx)
+        ink, accent = meter_colors(widget, self.accent)
         ctx.set_source_rgba(ink.red, ink.green, ink.blue, .25)
         ctx.set_line_width(radius * .08)
-        ctx.arc(0, 0, radius * .94, 0, math.tau)
+        ctx.arc(0, 0, track, 0, math.tau)
         ctx.stroke()
-        color(widget, ctx)
-        if self.accent:
-            Gdk.cairo_set_source_rgba(ctx, self.accent)
-        ctx.rotate(-math.pi / 2)
-        if self.fraction < 0:
-            ctx.scale(1, -1)
-        ctx.arc(0, 0, radius * .94, 0, math.tau * min(1, abs(self.fraction)))
+        if not self.fraction:
+            return
+        start = -math.pi / 2
+        end = start + math.tau * max(-1, min(1, self.fraction))
+        arc = ctx.arc_negative if self.fraction < 0 else ctx.arc
+        arc(0, 0, track, start, end)
+        Gdk.cairo_set_source_rgba(ctx, accent)
         ctx.stroke_preserve()
         ctx.set_line_width(1)
         Gdk.cairo_set_source_rgba(ctx, ink)
+        ctx.stroke()
+
+        # Translate without rotating so both signs stay upright at any angle.
+        ctx.translate(track * math.cos(end), track * math.sin(end))
+        ctx.arc(0, 0, tip, 0, math.tau)
+        Gdk.cairo_set_source_rgba(ctx, accent)
+        ctx.fill_preserve()
+        Gdk.cairo_set_source_rgba(ctx, ink)
+        ctx.stroke()
+        Gdk.cairo_set_source_rgba(ctx, sign_color(widget, accent, ink, self.palette))
+        ctx.set_line_width(tip / 3)
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        ctx.move_to(-tip / 2, 0)
+        ctx.line_to(tip / 2, 0)
+        if self.fraction > 0:
+            ctx.move_to(0, -tip / 2)
+            ctx.line_to(0, tip / 2)
         ctx.stroke()
 
     def update(self, data, roles):
         t = data["Texts"]
         self.fraction = data["Fraction"]
         self.accent = None
+        self.palette = None
         if roles:
-            self.accent = Gdk.RGBA()
-            self.accent.parse(roles["graphicAccent"])
+            palette = dict.fromkeys(roles.values())
+            for value in palette:
+                palette[value] = Gdk.RGBA()
+                palette[value].parse(value)
+            self.accent = palette[roles["graphicAccent"]]
+            self.palette = palette.values()
         self.meter.queue_draw()
         for item, key in ((self.left, "Left"), (self.unit, "Unit"), (self.status, "Status"),
                           (self.advice, "Advice"), (self.goal, "Goal"),
@@ -367,12 +420,10 @@ class Dashboard(Gtk.ApplicationWindow):
 
     def bar(self, widget, ctx):
         width, height = widget.get_allocated_width(), widget.get_allocated_height()
-        ink = color(widget, ctx)
+        ink, accent = meter_colors(widget, self.card.accent)
         ctx.set_source_rgba(ink.red, ink.green, ink.blue, .22)
         ctx.paint()
-        color(widget, ctx)
-        if self.card.accent:
-            Gdk.cairo_set_source_rgba(ctx, self.card.accent)
+        Gdk.cairo_set_source_rgba(ctx, accent)
         ctx.rectangle(0, 2, self.remaining * width / 100, height-4)
         ctx.fill()
         if self.target:

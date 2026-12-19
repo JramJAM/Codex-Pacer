@@ -30,6 +30,7 @@ For live readings, sign in separately with the Linux Codex CLI. Its executable m
 ## Desktop behavior
 
 - Choose Daily Allowance or Weekly Pace. Weekly Pace uses the time remaining in the full seven-day window.
+- Check both cards for an upright **+** or **−** at the moving end of the ring. The sign disappears at zero or without a reading. Daily Allowance runs counterclockwise after the stop point, reaching a full ring at one daily share over budget. Points left stay at zero. Weekly Pace continues to fill at ±10.
 - Open **Settings** with the gear beside the color palette. **Start at sign-in** shows the current setting. Select it to turn it on or off. If Pacer cannot verify the autostart entry, it shows **Unavailable** and leaves the entry alone.
 - Select **Always on top** in **Settings** to ask the desktop to keep both the dashboard and Compact Mode above ordinary windows. It starts off and Pacer remembers your choice across restarts. Some window managers and Wayland compositors may ignore this request.
 - Choose **Forecast refresh** in **Settings** to recalculate the forecast every 5, 15, 30 or 60 seconds from the last reading. The default is 60 seconds. The interval is saved in `forecast-interval.txt` independently of the Codex usage check schedule.

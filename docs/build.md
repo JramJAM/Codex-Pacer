@@ -37,6 +37,8 @@ Verify that **Save** updates **Next allowance** immediately in Daily Allowance a
 
 ## Live checks
 
+Check the ring in the dashboard and Compact Mode. The moving end should show an upright **+** clockwise or **−** counterclockwise. At exactly zero or without a reading, expect an empty track. In Daily Allowance the reverse arc shows the overage as a fraction of today’s share, capped at one turn. The center still reads zero points left. Weekly Pace continues to fill at ±10.
+
 In **Settings → Forecast refresh**, choose 5, 15, 30 or 60 seconds. A new profile starts at 60 seconds. Check that the selection applies immediately and survives a restart in `forecast-interval.txt`. The timer recalculates the forecast from the last reading. It does not increase the frequency of Codex usage checks.
 
 With either tray icon selected, check the four tooltip lines in both modes. Expect the app name, Daily Allowance, Weekly Pace and a weekly forecast. A projected shortfall shows the local weekday and 24-hour time plus the gap before reset. Windows may abbreviate labels to fit. Check that a failed reading clears the projection.

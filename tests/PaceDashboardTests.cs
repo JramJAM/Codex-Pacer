@@ -16,6 +16,18 @@ namespace Pacer
             if (!ok) throw new Exception("Pace dashboard failed at " + step);
         }
 
+        static void CheckTip(Window window, int sign, double x = 0, double y = 0)
+        {
+            var tip = (Grid)window.FindName("MeterTip");
+            Check(!tip.IsHitTestVisible && tip.Visibility == (sign == 0 ? Visibility.Collapsed : Visibility.Visible),
+                "decorative tip visibility");
+            if (sign == 0) return;
+            var vertical = (System.Windows.Shapes.Path)window.FindName("MeterPlus");
+            Check((vertical.Visibility == Visibility.Visible) == (sign > 0), "tip sign");
+            Check(Math.Abs(Canvas.GetLeft(tip) + tip.Width / 2 - x) < .01 &&
+                Math.Abs(Canvas.GetTop(tip) + tip.Height / 2 - y) < .01, "tip at moving endpoint");
+        }
+
         static void Select(RadioButton button)
         {
             var peer = new RadioButtonAutomationPeer(button);
@@ -91,9 +103,21 @@ namespace Pacer
                 "restored positive pace and tooltip");
             CheckModeColors(screen);
             Check(text("Forecast").Contains("last until reset"), "ahead forecast");
+            CheckTip(screen, 1, 66, 5);
             capture(screen, "weekly");
             await ResizeTests.CheckForecast(view, capture);
+            view.Draw(sample(52.5m), now, false, null, null);
+            CheckTip(screen, 1, 127, 66);
+            await Task.Delay(120);
+            capture(screen, "ring-right");
+            view.Draw(sample(47.5m), now, false, null, null);
+            CheckTip(screen, -1, 5, 66);
+            await Task.Delay(120);
+            capture(screen, "ring-left");
             hint = view.Draw(even, now, false, null, null).Text;
+            CheckTip(screen, 0);
+            await Task.Delay(120);
+            capture(screen, "ring-zero");
             Check(text("Advice") == "At zero" && hint.Contains("Pause") &&
                 text("Forecast").Contains("last until reset"), "zero warning and forecast");
             view.Draw(even, now.AddSeconds(5), false, null, null);
@@ -106,6 +130,7 @@ namespace Pacer
             var forecast = (TextBlock)screen.FindName("Forecast");
             Check(forecast.ActualHeight > forecast.LineHeight * 1.5, "long forecast wraps");
             RestartTests.CheckFixedDashboard(screen);
+            CheckTip(screen, -1, 66, 127);
             capture(screen, "behind");
             view.Layout.SetCompact(true);
             var pause = new Plan(new Reading(45, now.AddMinutes(4731)), now, TimeZoneInfo.Utc, 65);
@@ -125,6 +150,7 @@ namespace Pacer
                 capture(screen, "pause-" + (int)(scale * 100));
                 view.Draw(sample(0), now, false, null, null);
                 await Task.Delay(100);
+                CheckTip(screen, -1, 66, 5);
                 CompactTests.CheckSlider(screen);
                 Check(scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "compact reset fits at " + scale);
                 capture(screen, "reset-" + (int)(scale * 100));
@@ -141,6 +167,7 @@ namespace Pacer
             Check(text("CompactSummary").Contains("50%") && text("Goal").Contains("8h 24m"),
                 "compact target and pause");
             view.Draw(behind, now.AddMinutes(4), false, "Offline", null);
+            CheckTip(screen, 0);
             Check(text("CompactSummary") == "" && !text("Goal").Contains("8h") &&
                 text("Notice").Contains("fresh"), "compact stale reading");
             view.Draw(sample(0), now, false, null, null);
@@ -168,6 +195,9 @@ namespace Pacer
                 Canvas.GetLeft(marker) + marker.ActualWidth <= track.ActualWidth + 1,
                 "full balance and marker fit");
             view.Draw(sample(49.999m), now, false, null, null);
+            CheckTip(screen, -1, 65.962, 5);
+            await Task.Delay(120);
+            capture(screen, "ring-tiny");
             Check(text("Forecast").Contains("less than a minute"), "very close to reset pace");
             view.Draw(sample(0), now, false, null, null);
             Check(text("Goal").Contains("reset") && text("Forecast").Contains("used your full"), "empty balance");
@@ -197,6 +227,33 @@ namespace Pacer
             Check(text("Forecast").Contains("too early"), "avoid projecting first seconds of a new week");
             view.Draw(fresh, reset.AddMinutes(1), false, null, null);
             Check(text("Forecast").Contains("about 6 days and 23 hours"), "multi-day shortfall");
+            view.SetMode(new ModeChoice(Path.Combine(directory, "daily")));
+            Func<decimal, Plan> dailyPlan = amount => new Plan(new Reading(amount, reset), now, TimeZoneInfo.Utc, 80);
+            view.Draw(dailyPlan(70), now, false, null, null);
+            CheckTip(screen, 1, 66, 127);
+            view.Draw(dailyPlan(90), now, false, null, null);
+            CheckTip(screen, 1, 66, 5);
+            view.Draw(dailyPlan(55), now, false, null, null);
+            CheckTip(screen, -1, 5, 66);
+            Check(text("Left") == "0" && text("Spent") == "5 points over", "daily overage keeps zero left");
+            await Task.Delay(120);
+            capture(screen, "daily-over");
+            view.Layout.SetCompact(true);
+            placement.SetCompact(true, 1.5);
+            view.Draw(dailyPlan(55), now, false, null, null);
+            await Task.Delay(120);
+            CheckTip(screen, -1, 5, 66);
+            capture(screen, "compact-daily-over");
+            view.Draw(dailyPlan(60), now, false, null, null);
+            CheckTip(screen, 0);
+            view.Draw(dailyPlan(65), now, false, null, null);
+            await Task.Delay(120);
+            CheckTip(screen, 1, 127, 66);
+            capture(screen, "compact-daily-left");
+            view.Draw(null, now, true, null, null);
+            CheckTip(screen, 0);
+            placement.SetCompact(false, 1.5);
+            view.Layout.SetCompact(false);
             view.Window.Close();
 
             Check(Controller.Alert(ahead, even, true) != null && Controller.Alert(ahead, behind, true) != null &&

@@ -152,6 +152,13 @@
                         StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                   <Path Data="{Binding Data, ElementName=Meter}" Stroke="{DynamicResource Graphic}" StrokeThickness="6"
                         StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                  <Canvas IsHitTestVisible="False" UseLayoutRounding="False">
+                    <Grid Name="MeterTip" Width="12" Height="12" Visibility="Collapsed">
+                      <Ellipse Fill="{DynamicResource Graphic}" Stroke="{DynamicResource MeterColor}"/>
+                      <Path Data="M2,6 H10" Stroke="{DynamicResource OnGraphic}" StrokeThickness="2"/>
+                      <Path Name="MeterPlus" Data="M6,2 V10" Stroke="{DynamicResource OnGraphic}" StrokeThickness="2"/>
+                    </Grid>
+                  </Canvas>
                   <StackPanel VerticalAlignment="Center">
                     <Viewbox StretchDirection="DownOnly" MaxWidth="106">
                       <TextBlock Name="Left" TextWrapping="NoWrap" FontSize="34" FontWeight="SemiBold"/>

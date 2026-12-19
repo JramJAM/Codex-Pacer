@@ -249,6 +249,50 @@ def run():
             win.draw(cairo.Context(surface))
             surface.write_to_png(str(Path(path) / (name + ".png")))
 
+    def check_meter(card, name=None):
+        import cairo
+        import math
+        meter = card.meter
+        side = min(meter.get_allocated_width(), meter.get_allocated_height())
+        assert side >= 100
+        # Sample inside each stroke at 3x to avoid anti-aliased edge pixels.
+        size = 3 * side
+        tip = max(5, side / 22)
+        original = card.fraction
+        cases = {"positive": .25, "negative": -.25}
+        if name:
+            cases.update(zero=0, small=.000001, tiny_minus=-.000001, half=-.5, full=1, over=-1.5)
+        try:
+            for case, fraction in cases.items():
+                surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+                ctx = cairo.Context(surface)
+                ctx.scale(3, 3)
+                card.fraction = fraction
+                card.draw(meter, ctx)
+                if name and os.environ.get("PACER_LINUX_IMAGES"):
+                    surface.write_to_png(str(Path(os.environ["PACER_LINUX_IMAGES"]) / f"{name}-{case}.png"))
+                image = Gdk.pixbuf_get_from_surface(surface, 0, 0, size, size)
+                rgba = image.get_pixels()
+                assert image.get_n_channels() == 4 and image.get_rowstride() == size * 4
+                if not fraction:
+                    assert max(rgba[3::4]) <= 65  # Only the translucent track.
+                    continue
+                angle = math.tau * max(-1, min(1, fraction))
+                x = side / 2 + (side / 2 - tip - 1) * math.sin(angle)
+                y = side / 2 - (side / 2 - tip - 1) * math.cos(angle)
+
+                def pixel(dx, dy):
+                    i = int((y + dy * tip) * 3) * size + int((x + dx * tip) * 3)
+                    return rgba[i*4:i*4+4]
+
+                ink, accent = pixel(0, 0), pixel(.4, .4)
+                assert ink[3] == accent[3] == 255 and ink != accent, case
+                assert pixel(.4, 0) == pixel(-.4, 0) == ink, case
+                assert pixel(0, .4) == pixel(0, -.4) == (ink if fraction > 0 else accent), case
+                assert not any(rgba[3:size*4:4] + rgba[-size*4+3::4] + rgba[3::size*4] + rgba[size*4-1::size*4])
+        finally:
+            card.fraction = original
+
     def check_startup():
         button = app.full.settings
         menu = button.get_popup()
@@ -489,6 +533,7 @@ def run():
         assert "before reset" in check_tray_tip(app.tray, app.data["Hint"])
         yield
         snapshot("daily")
+        check_meter(app.full.card, "dashboard-ring")
         sample = Path.home() / "new-state"
         placement = Placement(sample)
         placement.size = [510, 655]
@@ -634,6 +679,7 @@ def run():
             while "theme" in app.pending:
                 yield
             assert app.style.current == name, (name, app.style.current)
+            check_meter(app.full.card)
             if name in app.style.themes:
                 assert toolbar.current_dark == app.style.themes[name]["Dark"]
                 target = "light" if app.style.themes[name]["Dark"] else "dark"
@@ -649,6 +695,7 @@ def run():
                 assert toolbar.toggle.get_sensitive() and toolbar.toggle.get_tooltip_text() == "Use system default"
                 assert toolbar.next_mode == "system"
                 assert app.style.roles is None and not choices.get_selected_row().preview.get_visible()
+                check_meter(app.full.card)
                 settings.props.gtk_theme_name = original
                 yield
                 assert app.style.roles
@@ -715,6 +762,7 @@ def run():
         assert w.switch.get_tooltip_text() == "Switch to Daily Allowance"
         print("Dashboard", app.full.get_size(), "Widget", w.get_size(), flush=True)
         snapshot("widget")
+        check_meter(w.card, "compact-ring")
         assert w.back.get_accessible().get_name() == "Return to dashboard"
         assert w.back.get_tooltip_text() == "Return to dashboard (Esc)"
         assert w.get_focus() == w.switch and w.back.get_can_focus()

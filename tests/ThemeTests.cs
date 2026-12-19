@@ -109,12 +109,16 @@ namespace Pacer
                         Check(theme.Swatches.Contains(Token(window, value.Key)), "palette-only colors");
                     Check(Appearance.Contrast(Token(window, "MeterColor"), Token(window, "Track")) >= 3,
                         "meter contrast");
+                    Check(Appearance.Contrast(Token(window, "OnGraphic"), Token(window, "Graphic")) >= 3,
+                        "ring sign contrast");
                     appearance.Style(Colors.White, Colors.Black, Colors.Green, false, 1);
                     Check(Token(window, "Accent") == theme.Roles["primaryAction"], "Windows changes ignored");
                     appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
                     CheckBadge(window, theme.Name, true);
                     TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
                     Check(Token(window, "Ink") == Colors.White && appearance.Active == theme, "contrast override");
+                    Check(Token(window, "OnGraphic") == Colors.Black && Token(window, "Graphic") == Colors.White,
+                        "high contrast ring sign");
                     appearance.Apply();
                     CheckAppearanceButton(window, theme.Dark);
                     CheckBadge(window, theme.Name);

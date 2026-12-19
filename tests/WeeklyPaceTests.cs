@@ -40,6 +40,21 @@ namespace Pacer
                     }
                     var daily = new PacingDisplay(midweek(70), now, false, null, null, null, compact);
                     Check(daily.Fraction == .5 && daily.Target == 60 && daily.Remaining == 70, "daily gauges");
+                    // An opening of 80 across four days leaves a stop target of 60 and a share of 20.
+                    foreach (decimal balance in new[] { 0m, .001m, -.001m, -5m, -20m, -35m, 30m })
+                    {
+                        var plan = midweek(60 + balance);
+                        var display = new PacingDisplay(plan, now, false, null, null, null, compact);
+                        Check(display.Fraction == (double)Math.Max(-1m, Math.Min(1m, balance / 20m)) &&
+                            plan.Left == Math.Max(0m, balance) && display.Target == 60 &&
+                            display.Remaining == (double)plan.Remaining, "signed daily ring at " + balance);
+                        if (balance <= 0)
+                            Check(display.Texts["Left"] == "0" && display.TrayLabel == "0" &&
+                                display.Texts["Advice"] == "Stop for today", "daily stop unchanged");
+                    }
+                    var empty = new Plan(new Reading(0, midweek(0).Reset), now, TimeZoneInfo.Utc, 0);
+                    Check(new PacingDisplay(empty, now, false, null, null, null, compact).Fraction == 0,
+                        "no daily arc without a share");
                 }
             }
             finally { Directory.Delete(dir, true); }

@@ -9,7 +9,8 @@ namespace Pacer
         public decimal Remaining { get; private set; }
         public decimal Target { get; private set; }
         public decimal Allowance { get; private set; }
-        public decimal Left { get { return Math.Max(0m, Remaining - Target); } }
+        internal decimal DailyBalance { get { return Remaining - Target; } }
+        public decimal Left { get { return Math.Max(0m, DailyBalance); } }
         public int Days { get; private set; }
         public DateTimeOffset Reset { get; private set; }
         public DateTimeOffset NextDay { get; private set; }

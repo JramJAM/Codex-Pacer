@@ -198,13 +198,15 @@ namespace Pacer
             bool stop = p != null && p.Left == 0;
             ShowPoints(p == null ? "—" : Points(p.Left), p != null && !stale);
             Text("Unit", p != null && p.Left == 1 ? "point left" : "points left");
-            Fraction = p == null || p.Allowance == 0 ? 0 : (double)(p.Left / p.Allowance);
+            // The ring can run backwards after today's stop point. Spendable points still stop at zero.
+            Fraction = p == null || p.Allowance == 0 ? 0 :
+                Math.Max(-1, Math.Min(1, (double)p.DailyBalance / (double)p.Allowance));
             Text("Advice", p == null ? (checking ? "Checking…" : "Unavailable") :
                 stop ? "Stop for today" : "Stop at " + Points(p.Target) + "%");
             Text("Goal", p == null ? "Waiting for Codex" : stop ?
                 "Daily target  " + Points(p.Target) + "%" : "on the weekly meter");
             Text("Spent", p == null ? "" : p.Left > p.Allowance ? "Balance increased" :
-                p.Remaining < p.Target ? Points(p.Target - p.Remaining) + " points over" :
+                p.DailyBalance < 0 ? Points(-p.DailyBalance) + " points over" :
                 Points(p.Allowance - p.Left) +
                 " of " + Points(p.Allowance) + " points used");
             Text("CompactSummary", p == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :

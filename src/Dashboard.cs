@@ -112,22 +112,36 @@ namespace Pacer
         T Get<T>(string name) { return (T)Window.FindName(name); }
         void Text(string name, string value) { Get<TextBlock>(name).Text = value; }
 
-        static Geometry Ring(double fraction)
+        void DrawRing(double fraction)
         {
-            bool negative = fraction < 0;
-            fraction = Math.Abs(fraction);
-            if (fraction >= 1) return new EllipseGeometry(new Point(66, 66), 61, 61);
-            if (fraction <= 0) return Geometry.Empty;
-            double angle = 2 * Math.PI * fraction * (negative ? -1 : 1);
+            var meter = Get<Path>("Meter");
+            var tip = Get<Grid>("MeterTip");
+            tip.Visibility = fraction == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (fraction == 0)
+            {
+                meter.Data = Geometry.Empty;
+                return;
+            }
+
+            // Share the arc endpoint and keep the sign upright, even for a tiny arc.
+            double angle = 2 * Math.PI * Math.Max(-1, Math.Min(1, fraction));
             var end = new Point(66 + 61 * Math.Sin(angle), 66 - 61 * Math.Cos(angle));
+            Canvas.SetLeft(tip, end.X - tip.Width / 2);
+            Canvas.SetTop(tip, end.Y - tip.Height / 2);
+            Get<Path>("MeterPlus").Visibility = fraction > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (Math.Abs(fraction) >= 1)
+            {
+                meter.Data = new EllipseGeometry(new Point(66, 66), 61, 61);
+                return;
+            }
             var path = new StreamGeometry();
             using (var context = path.Open())
             {
                 context.BeginFigure(new Point(66, 5), false, false);
-                context.ArcTo(end, new Size(61, 61), 0, fraction > .5,
-                    negative ? SweepDirection.Counterclockwise : SweepDirection.Clockwise, true, false);
+                context.ArcTo(end, new Size(61, 61), 0, Math.Abs(fraction) > .5,
+                    fraction < 0 ? SweepDirection.Counterclockwise : SweepDirection.Clockwise, true, false);
             }
-            return path;
+            meter.Data = path;
         }
 
         PacingDisplay shown;
@@ -156,7 +170,7 @@ namespace Pacer
             }
             SetForecast(texts["ForecastLead"], texts["ForecastResult"]);
             Get<TextBlock>("Notice").Visibility = texts["Notice"].Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Get<Path>("Meter").Data = Ring(shown.Fraction);
+            DrawRing(shown.Fraction);
             Refresh.IsEnabled = !checking;
             TrayLabel = shown.TrayLabel;
             ResizeBar();
