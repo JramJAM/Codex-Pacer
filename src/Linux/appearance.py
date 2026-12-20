@@ -50,20 +50,108 @@ def text(value, style=None):
     return item
 
 
-def swatches(widget, ctx, colors):
-    style = widget.get_style_context()
-    ink = style.get_color(widget.get_state_flags())
+def rounded(ctx, x, y, w, h, r):
+    ctx.new_sub_path()
+    for i, (cx, cy) in enumerate(((x+w-r, y+r), (x+w-r, y+h-r), (x+r, y+h-r), (x+r, y+r))):
+        ctx.arc(cx, cy, r, (i-1) * math.pi/2, i * math.pi/2)
+    ctx.close_path()
+
+
+class ThemeSample(Gtk.DrawingArea):
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_get_preferred_height_for_width(self, width):
+        height = math.ceil(width * 116 / 288) + 24
+        return height, height
+
+
+def draw_preview(widget, ctx, theme):
+    """A fictional dashboard. Never depend on the running account or selected theme."""
+    roles = theme["Roles"]
+
+    def color(key):
+        value = Gdk.RGBA()
+        value.parse(roles.get(key, key))
+        Gdk.cairo_set_source_rgba(ctx, value)
+
+    def panel(x, y, width, height, r, key):
+        rounded(ctx, x, y, width, height, r)
+        color(key)
+        ctx.fill()
+
+    def caption(value, x, baseline, size, key="primaryText", bold=False):
+        color(key)
+        ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL,
+                             cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+        ctx.set_font_size(size)
+        ctx.move_to(x, baseline)
+        ctx.show_text(value)
+
+    w = widget.get_allocated_width()
+    ctx.save()
+    ctx.scale(w / 288, w / 288)
+    rounded(ctx, .5, .5, 287, 115, 6)
+    ctx.clip()
+    color("appBackground")
+    ctx.paint()
+    caption("Today's allowance", 10, 17, 12, bold=True)
+    panel(210, 5, 70, 16, 8, "primaryAction")
+    caption("5 days left", 218, 16, 9, "onPrimaryAction", True)
+    panel(146, 26, 134, 19, 4, "secondaryAction")
+    rounded(ctx, 146.5, 26.5, 133, 18, 4)
+    color("controlBorder")
     ctx.set_line_width(1)
+    ctx.stroke()
+    panel(8, 26, 136, 19, 4, "selectedBackground")
+    caption("Daily Allowance", 35, 39, 9, "selectedForeground", True)
+    caption("Weekly Pace", 179, 39, 9, "onSecondaryAction")
+    panel(8, 49, 272, 60, 5, "surface")
+    ctx.set_line_width(4)
+    ctx.arc(44, 79, 25, 0, math.tau)
+    color("decorativeBorder")
+    ctx.stroke()
+    start = -math.pi / 2
+    ctx.arc(44, 79, 25, start, start + .77 * math.tau)
+    x, y = ctx.get_current_point()
+    color("primaryText")
+    ctx.set_line_width(6)
+    ctx.stroke_preserve()
+    color("graphicAccent")
+    ctx.set_line_width(4)
+    ctx.stroke()
+    ctx.arc(x, y, 5, 0, math.tau)
+    color("primaryAction")
+    ctx.fill()
+    color("onPrimaryAction")
+    ctx.set_line_width(1.5)
+    ctx.move_to(x-3, y)
+    ctx.rel_line_to(6, 0)
+    ctx.move_to(x, y-3)
+    ctx.rel_line_to(0, 6)
+    ctx.stroke()
+    caption("10.2", 28, 79, 12, bold=True)
+    caption("points left", 26, 89, 7)
+    caption("Stop at 52.8%", 86, 69, 13, bold=True)
+    caption("Weekly limit remaining", 86, 86, 9, "secondaryText")
+    caption("63%", 241, 86, 9, "secondaryText", True)
+    panel(85, 92, 183, 8, 4, "primaryText")
+    panel(86, 93, 181, 6, 3, "surface")
+    panel(86, 93, 181 * .63, 6, 3, "primaryAction")
+    ctx.restore()
+
+    height = 116 * w / 288
+    color("controlBorder")
+    ctx.set_line_width(1)
+    rounded(ctx, .5, .5, w-1, height-1, 6)
+    ctx.stroke()
+    colors = theme["Swatches"]
+    step = (w + 3) / len(colors)
     for i, value in enumerate(colors):
-        color = Gdk.RGBA()
-        color.parse(value)
-        Gdk.cairo_set_source_rgba(ctx, color)
-        x = 1 + i * 22
-        for j, (cx, cy) in enumerate(((x+15, 5), (x+15, 25), (x+5, 25), (x+5, 5))):
-            ctx.arc(cx, cy, 5, (j-1) * math.pi/2, j * math.pi/2)
-        ctx.close_path()
+        rounded(ctx, i * step + .5, height+9.5, step-4, 13, 3)
+        color(value)
         ctx.fill_preserve()
-        ctx.set_source_rgba(ink.red, ink.green, ink.blue, .35)
+        color("controlBorder")
         ctx.stroke()
 
 
@@ -195,14 +283,14 @@ class Appearance(Gtk.Box):
         self.toggle.set_tooltip_text(action)
         self.toggle.get_accessible().set_name(action)
         if self.picker:
-            current = None
-            for card in self.choices.get_children():
-                card.check.set_opacity(1 if card.key == name else 0)
+            for card in self.choices:
+                selected = card.key == name
                 card.preview.set_visible(card.key != "system" and not self.app.style.contrast)
-                if card.key == name:
-                    current = card
-            if "theme" not in self.app.pending:
-                self.choices.select_row(current)
+                card.check.set_text("✓" if selected else "")
+                with card.handler_block(card.handler):
+                    card.set_active(selected)
+            label = next((theme["Name"] for theme in self.themes if theme["Id"] == name), name.title())
+            self.status.set_text(label + " selected.")
 
     def closed(self, dialog):
         self.picker = None
@@ -217,80 +305,113 @@ class Appearance(Gtk.Box):
         self.picker = dialog
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
         monitor = self.owner.get_display().get_monitor_at_window(self.owner.get_window()).get_workarea()
-        dialog.set_default_size(min(680, int(monitor.width * .95)), min(620, int(monitor.height * .9)))
-        dialog.add_button("_Done", Gtk.ResponseType.CLOSE)
+        dialog.set_default_size(min(1040, int(monitor.width * .95)), min(820, int(monitor.height * .9)))
+        done = Gtk.Button.new_with_mnemonic("_Done")
+        done.connect("clicked", lambda _: dialog.response(Gtk.ResponseType.CLOSE))
         dialog.connect("response", lambda *_: dialog.destroy())
         dialog.connect("destroy", self.closed)
         dialog.connect("key-press-event", self.key)
         box = dialog.get_content_area()
         box.set_border_width(16)
         box.set_spacing(6)
-        box.add(text("Color themes", "title-value"))
-        box.add(text("Choose a theme to apply it immediately."))
+        heading = Gtk.Box(spacing=16)
+        heading.add(text("Color themes", "title-value"))
+        heading.add(text("Choose a theme to apply it immediately.", "caption"))
+        box.add(heading)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         box.pack_start(scroll, True, True, 6)
-        self.choices = Gtk.ListBox()
-        self.choices.get_accessible().set_name("Color themes")
-        self.choices.get_style_context().add_class("themes")
-        scroll.add(self.choices)
-        for theme in self.themes:
-            self.choices.add(self.card(theme))
+        self.grid = Gtk.Grid(column_homogeneous=True, column_spacing=14, row_spacing=14,
+                             margin_start=4, margin_end=10)
+        self.grid.get_accessible().set_name("Color themes")
+        self.grid.get_style_context().add_class("themes")
+        scroll.add(self.grid)
+        self.columns = 1
+        self.choices = [self.card(theme) for theme in self.themes]
+        for i, card in enumerate(self.choices):
+            self.grid.attach(card, 0, i, 1, 1)
+        self.grid.connect("size-allocate", self.arrange)
+        self.status = text("", "caption")
+        footer = Gtk.Box(spacing=8)
+        footer.pack_start(self.status, True, True, 0)
+        footer.add(done)
+        box.add(footer)
         box.show_all()
         self.update(self.app.style.current)
-        # Initial keyboard focus can select the first row when GTK maps the dialog.
-        # Bind after focusing so opening from a manual mode never saves System Default.
+        current = next((item for item in self.choices if item.get_active()), self.choices[0])
+        dialog.set_focus(current)
         dialog.show()
-        (self.choices.get_selected_row() or self.choices.get_row_at_index(0)).grab_focus()
-        self.update(self.app.style.current)
-        self.choices.connect("row-selected", self.changed)
+
+    def arrange(self, grid, rect):
+        # Change cell coordinates in place so focus survives resizing and font changes.
+        em = grid.create_pango_layout("M").get_pixel_size()[0]
+        columns = max(1, min(3, (rect.width + 14) // max(300, 20 * em)))
+        if columns == self.columns:
+            return
+        self.columns = columns
+        grid.child_set_property(self.choices[0], "width", columns)
+        for i, card in enumerate(self.choices[1:]):
+            grid.child_set_property(card, "left-attach", i % columns)
+            grid.child_set_property(card, "top-attach", 1 + i // columns)
 
     def card(self, theme):
-        card = Gtk.ListBoxRow()
+        card = Gtk.ToggleButton()
         card.key = theme["Id"]
-        mode = "Automatic" if card.key == "system" else "Dark" if theme["Dark"] else "Light"
+        system = card.key == "system"
+        mode = "Automatic" if system else "Dark" if theme["Dark"] else "Light"
         card.get_accessible().set_name(theme["Name"] + ", " + mode)
         card.get_accessible().set_description(theme["Description"])
-        line = Gtk.Box(spacing=10)
-        card.add(line)
-        content = Gtk.Box(spacing=8)
-        line.pack_start(content, True, True, 0)
-        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-        details.set_valign(Gtk.Align.CENTER)
-        title = Gtk.Box(spacing=10)
-        title.add(text(theme["Name"], "theme-name"))
-        title.add(text(mode, "caption"))
+        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        card.add(details)
+        card.preview = ThemeSample(margin_bottom=4)
+        card.preview.set_has_window(False)
+        if not system:
+            card.preview.connect("draw", draw_preview, theme)
+        details.add(card.preview)
+        title = Gtk.Box(spacing=8)
         details.add(title)
-        details.add(text(theme["Description"], "caption"))
-        content.pack_start(details, True, True, 0)
-        card.preview = Gtk.DrawingArea(width_request=110, height_request=30,
-                                       valign=Gtk.Align.CENTER, halign=Gtk.Align.START)
-        if theme["Swatches"]:
-            card.preview.connect("draw", swatches, theme["Swatches"])
-        content.add(card.preview)
-        content.connect("size-allocate", lambda box, rect: box.set_orientation(
-            Gtk.Orientation.VERTICAL if rect.width < 440 else Gtk.Orientation.HORIZONTAL))
-        card.check = text("✓", "title-value")
-        line.add(card.check)
+        if system:
+            title.add(Gtk.Image.new_from_icon_name("computer-symbolic", Gtk.IconSize.BUTTON))
+        title.add(text(theme["Name"], "theme-name"))
+        description = text(theme["Description"], "caption")
+        if system:
+            title.pack_start(description, True, True, 0)
+        else:
+            badge = text(mode, "theme-badge")
+            badge.set_valign(Gtk.Align.CENTER)
+            title.add(badge)
+            details.add(description)
+        card.check = Gtk.Label(width_request=22, height_request=22, valign=Gtk.Align.CENTER)
+        card.check.get_style_context().add_class("theme-check")
+        title.pack_end(card.check, False, False, 0)
+        card.handler = card.connect("clicked", self.changed)
         return card
 
-    def changed(self, choices, card):
-        if card and (card.key != self.app.style.current or "theme" in self.app.pending):
+    def changed(self, card):
+        if card.key != self.app.style.current or "theme" in self.app.pending:
             self.app.command("theme", card.key)
+        else:
+            self.update(card.key)
 
     def key(self, dialog, event):
         if event.keyval == Gdk.KEY_Escape:
             dialog.destroy()
             return True
-        card = self.choices.get_focus_child() or self.choices.get_selected_row() or self.choices.get_row_at_index(0)
-        if card:
-            i = card.get_index()
-            last = len(self.themes) - 1
-            target = {Gdk.KEY_Home: 0, Gdk.KEY_End: last, Gdk.KEY_Up: i-1, Gdk.KEY_Down: i+1,
+        card = dialog.get_focus()
+        if card in self.choices:
+            if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+                card.clicked()
+                return True
+            i = self.choices.index(card)
+            last = len(self.choices) - 1
+            if event.keyval == Gdk.KEY_Down and i and (i-1)//self.columns == (last-1)//self.columns:
+                return True
+            target = {Gdk.KEY_Home: 0, Gdk.KEY_End: last, Gdk.KEY_Up: i-self.columns,
+                      Gdk.KEY_Down: i+self.columns if i else 1,
                       Gdk.KEY_Left: i-1, Gdk.KEY_Right: i+1}.get(event.keyval)
             if target is not None:
-                item = self.choices.get_row_at_index(max(0, min(last, target)))
+                item = self.choices[max(0, min(last, target))]
                 item.grab_focus()
-                self.choices.select_row(item)
+                item.clicked()
                 return True
         return self.app.key(dialog, event)

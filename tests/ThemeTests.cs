@@ -72,14 +72,25 @@ namespace Pacer
             Check(((ItemsControl)cards[0].Template.FindName("Colors", cards[0])).Visibility == Visibility.Collapsed,
                 "no custom swatches for system");
             Check(System.Windows.Automation.AutomationProperties.GetName(palette) == "Color themes", "palette button");
-            foreach (Key key in new[] { Key.End, Key.Home, Key.Down, Key.Up })
+            int columns = picker.Choices.ColumnDefinitions.Count;
+            Check(columns >= 1 && columns <= 3 && Grid.GetColumnSpan(cards[0]) == columns &&
+                Grid.GetRow(cards[1 + columns]) == 2, "system row and custom grid");
+            Action<Key, int> move = (key, index) =>
             {
                 var press = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(picker.Window), 0, key)
                     { RoutedEvent = Keyboard.PreviewKeyDownEvent };
                 cards.Single(c => c.IsChecked == true).RaiseEvent(press);
-                var target = key == Key.End ? cards.Last() : key == Key.Down ? cards[1] : cards[0];
-                Check(press.Handled && target.IsChecked == true && appearance.Active == target.Tag, "keyboard " + key);
-            }
+                Check(press.Handled && cards[index].IsChecked == true && appearance.Active == cards[index].Tag,
+                    "keyboard " + key);
+            };
+            move(Key.End, cards.Length - 1);
+            move(Key.Home, 0);
+            move(Key.Down, 1);
+            move(Key.Down, 1 + columns);
+            move(Key.Up, 1);
+            move(Key.Right, 2);
+            move(Key.Left, 1);
+            move(Key.Up, 0);
             await Task.Delay(100);
             capture(picker.Window, "themes");
             if (!SystemParameters.HighContrast)
@@ -105,8 +116,22 @@ namespace Pacer
                     var preview = (ItemsControl)card.Template.FindName("Colors", card);
                     Check(preview.Items.Cast<SolidColorBrush>().Select(b => b.Color).SequenceEqual(theme.Swatches) &&
                         ((TextBlock)card.Template.FindName("Description", card)).Text == theme.Description, "preview");
+                    var miniature = (Viewbox)card.Content;
+                    var mark = (FrameworkElement)card.Template.FindName("Check", card);
+                    Check(miniature.IsVisible && !miniature.IsHitTestVisible && mark.IsVisible &&
+                        ((TextBlock)picker.Window.FindName("Selection")).Text == theme.Name + " selected." &&
+                        System.Windows.Automation.AutomationProperties.GetName(card) == theme.Name, "selected card");
                     foreach (var value in ThemeColors.Custom(theme))
+                    {
+                        Check(((SolidColorBrush)miniature.Resources[value.Key]).Color == value.Value, "local sample colors");
                         Check(theme.Swatches.Contains(Token(window, value.Key)), "palette-only colors");
+                    }
+                    Check(card.Template.Triggers.OfType<Trigger>().Any(t => t.Property == UIElement.IsMouseOverProperty &&
+                        t.Setters.OfType<Setter>().Any(v => v.Property == TextBlock.TextDecorationsProperty)), "hover cue");
+                    cards[0].IsEnabled = false;
+                    var label = (TextBlock)cards[0].Template.FindName("Label", cards[0]);
+                    Check(((SolidColorBrush)label.Foreground).Color == Token(window, "Disabled"), "disabled label");
+                    cards[0].IsEnabled = true;
                     Check(Appearance.Contrast(Token(window, "MeterColor"), Token(window, "Track")) >= 3,
                         "meter contrast");
                     Check(Appearance.Contrast(Token(window, "OnGraphic"), Token(window, "Graphic")) >= 3,
@@ -115,6 +140,7 @@ namespace Pacer
                     Check(Token(window, "Accent") == theme.Roles["primaryAction"], "Windows changes ignored");
                     appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1);
                     CheckBadge(window, theme.Name, true);
+                    Check(!miniature.IsVisible && !preview.IsVisible && mark.IsVisible, "contrast hides decorative samples");
                     TrayIconTests.CheckTray(pacer, ((TextBlock)window.FindName("Left")).Text, "Daily Allowance");
                     Check(Token(window, "Ink") == Colors.White && appearance.Active == theme, "contrast override");
                     Check(Token(window, "OnGraphic") == Colors.Black && Token(window, "Graphic") == Colors.White,
@@ -149,6 +175,14 @@ namespace Pacer
                 cards.Last().BringIntoView();
                 await Task.Delay(180);
                 capture(picker.Window, "themes-scaled");
+                double previousWidth = picker.Window.Width;
+                picker.Window.Width = 460;
+                await Task.Delay(160);
+                Check(picker.Choices.ColumnDefinitions.Count == 1 &&
+                    cards.Last().ActualWidth <= picker.Choices.ActualWidth && cards.Last().IsChecked == true,
+                    "narrow single column keeps selection");
+                capture(picker.Window, "themes-narrow");
+                picker.Window.Width = previousWidth;
             }
             Click(cards[0]);
             Check(appearance.Active == null && new AppearanceChoice(directory).ThemeId == null, "restore system");

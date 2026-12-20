@@ -12,12 +12,14 @@ BASE = """
 .appearance-button { min-width: 24px; padding: 4px; font-size: 125%; }
 .theme-name { font-weight: bold; font-size: 108%; }
 .themes { background: transparent; }
-.themes row {
- margin: 3px 5px; padding: 10px 12px; border-radius: 9px;
- border: 1px solid alpha(currentColor, .35);
+.themes button {
+ transition: none; padding: 11px; border-radius: 12px; border: 1px solid alpha(currentColor, .35);
 }
-.themes row:selected { padding: 9px 11px; border: 2px solid currentColor; }
-.themes row:focus { outline-offset: -4px; }
+.themes button:hover { border-color: currentColor; }
+.themes button:checked { padding: 9px; border: 3px solid currentColor; }
+.themes button:focus { outline: 1px dashed currentColor; outline-offset: -6px; }
+.theme-badge { font-size: 85%; padding: 1px 6px; border-radius: 5px; border: 1px solid alpha(currentColor, .35); }
+.theme-check { border-radius: 50%; border: 1px solid currentColor; font-weight: bold; }
 """
 
 CUSTOM = """
@@ -33,9 +35,6 @@ entry {
 .compact-opacity slider:hover { background: %(primaryHover)s; }
 .compact-opacity slider:active { background: %(primaryPressed)s; }
 entry:hover, entry:focus { border-color: %(focusIndicator)s; }
-.themes row { background: %(surface)s; color: %(primaryText)s; border-color: %(controlBorder)s; }
-.themes row:hover { border-color: %(focusIndicator)s; }
-.themes row:selected { border-color: %(selectedBorder)s; }
 button, checkbutton, radiobutton, modelbutton, menuitem {
  background-image: none; background-color: %(secondaryAction)s; color: %(onSecondaryAction)s;
  border-color: %(controlBorder)s; box-shadow: none; text-shadow: none;
@@ -48,6 +47,14 @@ button:active { background-color: %(primaryPressed)s; color: %(onPrimaryPressed)
 button:checked, check:checked, radio:checked, selection {
  background-image: none; background-color: %(selectedBackground)s; color: %(selectedForeground)s;
 }
+.themes button, .themes button:checked {
+ background: %(surface)s; color: %(primaryText)s; border-color: %(decorativeBorder)s;
+}
+.themes button .caption, .themes .theme-badge { color: %(secondaryText)s; }
+.themes button:hover { border-color: %(focusIndicator)s; }
+.themes button:checked { border-color: %(selectedBorder)s; }
+.themes button:checked .theme-check { background: %(selectedBackground)s; color: %(selectedForeground)s; }
+.themes button:disabled { color: %(disabledText)s; border-style: dashed; }
 *:focus { outline: 2px solid %(focusIndicator)s; outline-offset: -2px; }
 *:disabled { color: %(disabledText)s; }
 """

@@ -249,6 +249,18 @@ def run():
             win.draw(cairo.Context(surface))
             surface.write_to_png(str(Path(path) / (name + ".png")))
 
+    def check_sample(sample, theme):
+        import cairo
+        width, height = sample.get_allocated_width(), sample.get_allocated_height()
+        assert abs(height - (width * 116 / 288 + 24)) <= 1, (width, height)
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+        sample.draw(cairo.Context(surface))
+        image = Gdk.pixbuf_get_from_surface(surface, 0, 0, width, height)
+        pixels = image.get_pixels()
+        for i, color in enumerate(theme["Swatches"]):
+            offset = (height - 8) * image.get_rowstride() + int((i + .5) * width / 5) * 4
+            assert pixels[offset:offset+3] == bytes.fromhex(color[1:]), (theme["Name"], i)
+
     def check_meter(card, name=None):
         import cairo
         import math
@@ -664,7 +676,7 @@ def run():
         assert toolbar.picker.get_modal() and toolbar.picker.get_visible()
         choices = toolbar.choices
         assert app.style.current in ("light", "dark"), "Opening the picker changed the manual preference"
-        assert not choices.get_row_at_index(0).preview.get_visible()
+        assert not choices[0].preview.get_visible()
         for key, target in ((Gdk.KEY_End, expected[-1][0]), (Gdk.KEY_Home, "system"),
                             (Gdk.KEY_Down, expected[0][0]), (Gdk.KEY_Up, "system")):
             assert toolbar.key(toolbar.picker, SimpleNamespace(keyval=key, state=0))
@@ -672,18 +684,62 @@ def run():
             while "theme" in app.pending:
                 yield
             assert app.style.current == target, (key, target, app.style.current)
+        size = toolbar.picker.get_size()
+        toolbar.picker.resize(470, size.height)
+        yield
+        yield
+        assert toolbar.columns == 1, (toolbar.columns, toolbar.picker.get_size())
+        assert choices[0].get_active() and toolbar.picker.get_focus() == choices[0]
+        toolbar.picker.resize(*size)
+        yield
+        yield
+        assert 1 <= toolbar.columns <= 3
+        assert choices[0].get_allocated_width() >= choices[1].get_allocated_width()
+        for key, target in ((Gdk.KEY_Right, 1), (Gdk.KEY_Down, 1 + toolbar.columns),
+                            (Gdk.KEY_Up, 1), (Gdk.KEY_Left, 0)):
+            assert toolbar.key(toolbar.picker, SimpleNamespace(keyval=key, state=0))
+            yield
+            while "theme" in app.pending:
+                yield
+            assert toolbar.picker.get_focus() == choices[target]
+            assert choices[target].get_active()
+        for key, index in ((Gdk.KEY_Return, 1), (Gdk.KEY_space, 0)):
+            choices[index].grab_focus()
+            assert toolbar.key(toolbar.picker, SimpleNamespace(keyval=key, state=0))
+            yield
+            while "theme" in app.pending:
+                yield
+            assert choices[index].get_active()
         assert [card.key for card in choices] == ["system", *app.style.themes]
         for i, name in enumerate([*app.style.themes, "system"]):
-            choices.select_row(choices.get_row_at_index((i+1) % len(choices)))
+            card = choices[(i+1) % len(choices)]
+            card.grab_focus()
+            card.clicked()
             yield
             while "theme" in app.pending:
                 yield
             assert app.style.current == name, (name, app.style.current)
             check_meter(app.full.card)
+            assert [c for c in choices if c.get_active()] == [card]
+            assert [c for c in choices if c.check.get_text() == "✓"] == [card]
+            assert card.get_accessible().get_name().startswith(toolbar.themes[i+1 if name != "system" else 0]["Name"])
+            assert card.preview.get_visible() == (name != "system")
             if name in app.style.themes:
+                check_sample(card.preview, app.style.themes[name])
                 assert toolbar.current_dark == app.style.themes[name]["Dark"]
                 target = "light" if app.style.themes[name]["Dark"] else "dark"
                 assert toolbar.next_mode == ("system" if target == desktop else target)
+            if name in ("concrete-sage", "graphite-blush"):
+                yield
+                yield  # Allow the desktop theme transition to finish.
+                snapshot("picker-" + name, toolbar.picker)
+            neighbor = choices[i]
+            card.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            neighbor.set_sensitive(False)
+            yield
+            assert card.get_active() and not neighbor.get_sensitive()
+            card.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+            neighbor.set_sensitive(True)
             if name == next(iter(app.style.themes)):
                 yield
                 snapshot("scheme")
@@ -694,7 +750,7 @@ def run():
                 yield
                 assert toolbar.toggle.get_sensitive() and toolbar.toggle.get_tooltip_text() == "Use system default"
                 assert toolbar.next_mode == "system"
-                assert app.style.roles is None and not choices.get_selected_row().preview.get_visible()
+                assert app.style.roles is None and not card.preview.get_visible()
                 check_meter(app.full.card)
                 settings.props.gtk_theme_name = original
                 yield
@@ -725,8 +781,8 @@ def run():
                 continue
             toolbar.palette.clicked()
             yield
-            row = next(r for r in toolbar.choices.get_children() if r.key == theme_id)
-            toolbar.choices.select_row(row)
+            row = next(r for r in toolbar.choices if r.key == theme_id)
+            row.clicked()
             yield
             while "theme" in app.pending:
                 yield

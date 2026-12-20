@@ -12,7 +12,7 @@ namespace Pacer
     internal sealed class ThemePicker
     {
         internal readonly Window Window;
-        internal readonly StackPanel Choices;
+        internal readonly Grid Choices;
         readonly ScrollViewer viewport;
         readonly Action<Theme> select;
 
@@ -23,9 +23,12 @@ namespace Pacer
                 Window = (Window)XamlReader.Load(stream);
             Window.Resources.MergedDictionaries.Add(owner.Resources);
             Window.Owner = owner;
-            Choices = (StackPanel)Window.FindName("Choices");
+            Choices = (Grid)Window.FindName("Choices");
             viewport = (ScrollViewer)Window.FindName("Viewport");
-            viewport.SizeChanged += delegate { Reflow(); };
+            viewport.ScrollChanged += delegate(object sender, ScrollChangedEventArgs e)
+            {
+                if (e.ViewportWidthChange != 0) Reflow();
+            };
             ((Button)Window.FindName("Done")).Click += delegate { Window.Close(); };
             Window.PreviewKeyDown += KeyDown;
             Window.Loaded += delegate
@@ -48,13 +51,14 @@ namespace Pacer
                 Style = (Style)Window.FindResource("Choice"),
                 GroupName = "Themes", Tag = theme, TabIndex = 0
             };
-            Preview(option, theme);
-            option.Click += delegate { select(theme); };
-            Choices.Children.Add(option);
-        }
-
-        static void Preview(RadioButton option, Theme theme)
-        {
+            // Keep the sample independent of both the live account and the active palette.
+            if (theme != null)
+            {
+                var preview = (FrameworkElement)((DataTemplate)Window.FindResource("Miniature")).LoadContent();
+                foreach (var token in ThemeColors.Custom(theme))
+                    preview.Resources[token.Key] = ThemeColors.Brush(token.Value);
+                option.Content = preview;
+            }
             option.DataContext = new
             {
                 Name = theme == null ? "System Default" : theme.Name,
@@ -62,6 +66,8 @@ namespace Pacer
                 Mode = theme == null ? "Automatic" : theme.Dark ? "Dark" : "Light",
                 Swatches = theme == null ? null : theme.Swatches.Select(ThemeColors.Brush).ToArray()
             };
+            option.Click += delegate { select(theme); };
+            Choices.Children.Add(option);
         }
 
         internal void Update(Theme selected, bool? manual, bool contrast, double scale, string message)
@@ -74,6 +80,7 @@ namespace Pacer
                 "Windows contrast is active. Your selection will apply when it ends." :
                 manual.HasValue ? current + "  ·  Choose System Default to follow Windows." :
                 "Choose a theme to apply it immediately.";
+            ((TextBlock)Window.FindName("Selection")).Text = current + " selected.";
             var notice = (TextBlock)Window.FindName("Message");
             notice.Text = message;
             notice.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
@@ -81,12 +88,29 @@ namespace Pacer
             page.LayoutTransform = new ScaleTransform(scale, scale);
             Window.MaxWidth = SystemParameters.WorkArea.Width;
             Window.MaxHeight = SystemParameters.WorkArea.Height;
+            Window.MinWidth = Math.Min(Window.MaxWidth, 330 * scale);
+            Window.MinHeight = Math.Min(Window.MaxHeight, 310 * scale);
             Reflow();
         }
 
         void Reflow()
         {
-            Choices.Tag = viewport.ActualWidth < 480 ? "Compact" : "Wide";
+            int columns = Math.Max(1, Math.Min(3, (int)(viewport.ViewportWidth / 300)));
+            if (Choices.ColumnDefinitions.Count == columns) return;
+            Choices.ColumnDefinitions.Clear();
+            Choices.RowDefinitions.Clear();
+            for (int i = 0; i < columns; ++i) Choices.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid.SetColumnSpan(Choices.Children[0], columns);
+            Choices.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (int i = 1; i < Choices.Children.Count; ++i)
+            {
+                int column = (i - 1) % columns;
+                if (column == 0) Choices.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(Choices.Children[i], 1 + (i - 1) / columns);
+                Grid.SetColumn(Choices.Children[i], column);
+            }
+            var focused = Keyboard.FocusedElement as RadioButton;
+            if (focused != null && Choices.Children.Contains(focused)) focused.BringIntoView();
         }
 
         void KeyDown(object sender, KeyEventArgs e)
@@ -101,11 +125,17 @@ namespace Pacer
             var option = e.OriginalSource as RadioButton;
             if (option == null) return;
             int index = Choices.Children.IndexOf(option);
+            int columns = Choices.ColumnDefinitions.Count;
             switch (e.Key)
             {
-                case Key.Up:
+                case Key.Up: index = Math.Max(0, index - columns); break;
                 case Key.Left: --index; break;
                 case Key.Down:
+                    if (index == 0) index = 1;
+                    else if (Grid.GetRow(option) < Choices.RowDefinitions.Count - 1)
+                        index = Math.Min(Choices.Children.Count - 1, index + columns);
+                    else { e.Handled = true; return; }
+                    break;
                 case Key.Right: ++index; break;
                 case Key.Home: index = 0; break;
                 case Key.End: index = Choices.Children.Count - 1; break;
