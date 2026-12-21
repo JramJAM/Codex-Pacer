@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
 """Linux desktop startup and notification area integration."""
 import os
 from pathlib import Path

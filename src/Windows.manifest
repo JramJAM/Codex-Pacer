@@ -1,4 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 JramJAM -->
+<!-- SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause -->
+
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity name="JAM.CodexPacer" version="1.0.0.0" />
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">

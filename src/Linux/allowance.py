@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
 """Dashboard settings menu and local daily allowance time editor."""
 from datetime import datetime
 import math

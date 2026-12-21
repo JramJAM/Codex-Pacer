@@ -246,3 +246,17 @@ These examples use fictional readings. On small icons the decimal point sits jus
 - Pacer saves your forecast interval in `forecast-interval.txt`. If the value is invalid, Pacer uses 60 seconds. Choose **Settings → Forecast refresh** to save a new interval.
 - Pacer stores your daily time in `allowance-time.txt`. If the time cannot be saved, check folder permissions and try again. If the file is damaged, Pacer uses Automatic and keeps a recovery copy when you save a replacement.
 - The budget file contains only the opening and latest weekly balances and the check and reset times. Pacer uses one plan per user on each system. If you switch Codex accounts with identical reset times, the previous target can carry over. To start fresh, quit Pacer, rename `budget.txt` to an unused backup name and reopen the app.
+
+## License
+
+Copyright (C) 2026 JramJAM.
+
+JAM Codex Pacer is source-available under [MIT + Commons Clause](LICENSE). The MIT License is subject to the Commons Clause v1.0.
+
+You can use Pacer personally or internally at work, study and modify the source, and share original or modified copies, forks and derivative works free of charge. Keep the copyright notice, MIT permission notice and Commons Clause together when you redistribute the software.
+
+The license excludes the right to sell Pacer as defined by the Commons Clause. This includes offering a product or service for a fee or other consideration when its value comes entirely or substantially from Pacer's functionality. See the full terms in `LICENSE` or `app/LICENSE` in portable builds.
+
+This change leaves the rights granted under earlier versions' licenses intact.
+
+To get the matching source code and build instructions, open the [latest release](https://github.com/JramJAM/Codex-Pacer/releases/latest) and choose **Source code (zip)** or **Source code (tar.gz)** under **Assets**. For an older download, choose the release with the date tag from your package name first.

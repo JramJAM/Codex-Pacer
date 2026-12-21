@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
 """The GTK theme chooser shares the desktop catalog and saved appearance."""
 import math
 import cairo

@@ -1,4 +1,7 @@
-﻿# Draw a clock with an open progress arc. The icon is embedded by the compiler.
+﻿# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
+# Draw a clock with an open progress arc. The icon is embedded by the compiler.
 function New-PacerIcon([string]$Path) {
     Add-Type -AssemblyName System.Drawing
     $bitmap = [Drawing.Bitmap]::new(64, 64)

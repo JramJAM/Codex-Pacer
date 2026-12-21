@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
 set -eu
 cd "$(dirname "$0")/.."
 umask 077
@@ -13,7 +16,7 @@ mkdir -p build
 tmp=$(mktemp -d "build/linux.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 set -- -warnaserror -define:LINUX -r:System.Web.Extensions -r:System.Drawing \
-    src/AllowanceTime.cs src/AppearanceChoice.cs src/Budget.cs src/CodexReader.cs \
+    src/AssemblyInfo.cs src/AllowanceTime.cs src/AppearanceChoice.cs src/Budget.cs src/CodexReader.cs \
     src/ModeChoice.cs src/PacingDisplay.cs src/Reading.cs src/RefreshPolicy.cs \
     src/ThemeCatalog.cs src/ThemeLibrary.cs src/TrayHint.cs src/WeeklyPace.cs
 mcs "$@" -out:"$tmp/Pacer.Engine.dll" src/Linux/Engine.cs
@@ -21,7 +24,13 @@ mkdir -p "$runtime" "$out/app/docs/screenshots"
 for module in allowance appearance integration pacer placement style views; do
     cp "src/Linux/$module.py" "$runtime/"
 done
+cp LICENSE "$out/app/LICENSE"
 sed 's/\*\*App\>/**app/g' README.md > "$out/app/README.md"
+# Git archive expands the commit ID only for a committed snapshot.
+source_url=$(cat tools/source-url.txt)
+if printf '%s\n' "$source_url" | grep -Eq '/[0-9a-f]{40}\.zip$'; then
+    printf '\n[Download the source code for this build](%s)\n' "$source_url" >> "$out/app/README.md"
+fi
 images=$(grep -oE 'docs/screenshots/[A-Za-z0-9_-]+\.png' README.md)
 for image in $images; do
     cp "$image" "$out/app/docs/screenshots/"

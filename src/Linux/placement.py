@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
 """Keep dashboard geometry and widget position independent in GTK logical pixels."""
 import json
 import os

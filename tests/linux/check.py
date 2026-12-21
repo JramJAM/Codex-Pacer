@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
 """Run on an isolated D-Bus session with a fictional CLI and no user profile."""
 import json
 import os
@@ -201,8 +204,16 @@ def run():
     assert os.access(LAUNCHER, os.X_OK)
     assert (ROOT / "app/Linux/Pacer.Engine.dll").is_file()
     manual = ROOT / "app/README.md"
-    assert manual.is_file() and "app/README.md" in manual.read_text()
-    images = re.findall(r"docs/screenshots/[A-Za-z0-9_-]+\.png", manual.read_text())
+    guide = manual.read_text()
+    assert "app/README.md" in guide
+    repo = Path(__file__).resolve().parents[2]
+    assert (manual.parent / "LICENSE").read_bytes() == (repo / "LICENSE").read_bytes()
+    assert "[MIT + Commons Clause](LICENSE)" in guide and "source-available" in guide
+    source = (repo / "tools/source-url.txt").read_text().strip()
+    assert "$Format:" not in guide
+    if re.search(r"/[0-9a-f]{40}\.zip$", source):
+        assert source in guide
+    images = re.findall(r"docs/screenshots/[A-Za-z0-9_-]+\.png", guide)
     assert images and all((manual.parent / name).is_file() for name in images)
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE

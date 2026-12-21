@@ -1,4 +1,7 @@
-﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<!-- SPDX-FileCopyrightText: 2026 JramJAM -->
+<!-- SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause -->
+
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Style TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource OnButton}"/>

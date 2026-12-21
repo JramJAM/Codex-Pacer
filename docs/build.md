@@ -11,13 +11,21 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\Portable.p
 & '.\dist\windows\JAM Codex Pacer\JAM Codex Pacer.exe'
 ```
 
-The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable in `dist/windows/JAM Codex Pacer/` with its icon and dashboard embedded. Keep the accompanying `app/` folder for the illustrated manual. To refresh a legacy root executable as well, add `-RootCopy` to the build command. This replaces that executable. If the root executable starts at sign-in, keep it until you switch. Clear **Start with Windows** in the old copy, quit with **Ctrl+Q**, launch the new executable under `dist/windows/` and turn **Start with Windows** back on. A normal build leaves the old executable and startup entry untouched.
-
-When staging a reviewed commit from Git, run `git -c core.autocrlf=false archive -o pacer-source.zip HEAD -- .gitattributes tools src README.md docs/screenshots tests` with an unused output path. Extract into a fresh folder before building.
+The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable in `dist/windows/JAM Codex Pacer/` with its icon and dashboard embedded. Keep the accompanying `app/` folder for the license and illustrated manual. To refresh a legacy root executable as well, add `-RootCopy` to the build command. This replaces that executable. If the root executable starts at sign-in, keep it until you switch. Clear **Start with Windows** in the old copy, quit with **Ctrl+Q**, launch the new executable under `dist/windows/` and turn **Start with Windows** back on. A normal build leaves the old executable and startup entry untouched.
 
 The third command checks that the final executable includes the required views and no bundled JSON. It also checks the manual images without launching a live reader. Pass `-Directory` with the path of a relocated copy to repeat that check. The final command starts the actual application.
 
 The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard, switch between light and dark, reopen the dashboard with a saved preference, and simulate changes to contrast, scaling and connectivity. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
+
+## Source code and release packages
+
+Build both platforms from the same reviewed commit. Run `git -c core.autocrlf=false archive -o ../pacer-source.zip HEAD` with an unused output path outside the checkout. Extract into a fresh folder before building. Use the whole snapshot so it includes the launcher, build scripts, license, resources, tests and both build guides. Git expands the commit ID in `tools/source-url.txt` when archiving a commit. Both builders append the resulting source ZIP link to the packaged manual. Ordinary working copies omit this link because they can contain uncommitted edits.
+
+Use **MIT + Commons Clause** for the license and **source-available** for the distribution model. Keep both notices together in the license file. The source headers use `LicenseRef-MIT-Commons-Clause` for these combined terms.
+
+For each release, archive the entire freshly built `JAM Codex Pacer` folder. Verify that the Windows ZIP and Linux tar.gz each contain an unchanged `app/LICENSE` beside `app/README.md`. Check that each manual links to `https://github.com/JramJAM/Codex-Pacer/archive/<full-commit-id>.zip` for the exact build commit. Preserve the Linux launcher's executable bit.
+
+Tag that commit and place the same source link beside the binary downloads in the release notes. Verify the public source download includes all build inputs and matches the reviewed snapshot. Keep the corresponding source available at no charge for as long as the binaries are offered, including when replacing a same-day build. If distributing elsewhere, provide the matching source alongside the binaries there too. Keep old source snapshots available for earlier recipients.
 
 ## Theme resources
 

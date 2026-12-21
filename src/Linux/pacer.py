@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
 """JAM Codex Pacer for Linux. GTK runs on the main thread, Mono owns the plan."""
 import json
 from pathlib import Path

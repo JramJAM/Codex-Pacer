@@ -1,3 +1,5 @@
 *.sh text eol=lf
 jam-codex-pacer text eol=lf
 *.py text eol=lf
+LICENSE text eol=lf
+tools/source-url.txt text eol=lf export-subst

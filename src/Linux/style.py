@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
 """GTK owns the system appearance. Custom colors come from the shared catalog."""
 from gi.repository import Gtk, Gdk
 

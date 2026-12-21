@@ -1,4 +1,7 @@
-﻿param([switch]$Test, [switch]$RootCopy)
+﻿# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
+param([switch]$Test, [switch]$RootCopy)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 try {
@@ -16,7 +19,7 @@ try {
     $options = @("/win32icon:$icon",'/nologo','/optimize+','/warnaserror+','/win32manifest:src\Windows.manifest',
         '/resource:src\Dashboard.xaml,Dashboard.xaml', '/resource:src\Themes.xaml,Themes.xaml',
         '/resource:src\Controls.xaml,Controls.xaml', '/resource:src\AllowanceDialog.xaml,AllowanceDialog.xaml',
-        '/resource:src\ThemeManager.xaml,ThemeManager.xaml')
+        '/resource:src\ThemeManager.xaml,ThemeManager.xaml', '/resource:LICENSE,LICENSE')
     if ($Test) {
         $file = Join-Path ([IO.Path]::GetTempPath()) ("PacerChecks-" + [guid]::NewGuid() + ".exe")
         try {
@@ -41,6 +44,12 @@ try {
         if ($LASTEXITCODE) { throw "Build failed." }
         # Adapt the published manual for the new portable layout.
         $guide = [IO.File]::ReadAllText((Resolve-Path 'README.md').Path).Replace('**App**', '**app**').Replace('**App/', '**app/')
+        # Git archive expands the commit ID only for a committed snapshot.
+        $source = (Get-Content -Raw -LiteralPath 'tools\source-url.txt').Trim()
+        if ($source -cmatch '/[0-9a-f]{40}\.zip$') {
+            $guide += "`n[Download the source code for this build]($source)`n"
+        }
+        Copy-Item -LiteralPath 'LICENSE' -Destination $manual -Force
         [IO.File]::WriteAllText((Join-Path $manual 'README.md'), $guide)
         $paths = [regex]::Matches((Get-Content -Raw -LiteralPath 'README.md'), 'docs/screenshots/[A-Za-z0-9_-]+\.png')
         if (!$paths.Count) { throw "No manual screenshots found." }
