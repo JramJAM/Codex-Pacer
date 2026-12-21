@@ -14,7 +14,7 @@ if (!$guide.Contains('app/README.md')) { throw 'Incorrect manual path.' }
 $repo = Split-Path $PSScriptRoot
 $license = Join-Path $Directory 'app\LICENSE'
 $expected = (Get-FileHash -LiteralPath (Join-Path $repo 'LICENSE')).Hash
-if ((Get-FileHash -LiteralPath $license).Hash -ne $expected -or !$guide.Contains('[MIT + Commons Clause](LICENSE)') -or
+if ((Get-FileHash -LiteralPath $license).Hash -ne $expected -or !$guide.Contains('[MIT License with Commons Clause v1.0](LICENSE)') -or
     !$guide.Contains('source-available')) { throw 'Missing or changed portable license.' }
 $source = (Get-Content -Raw -LiteralPath (Join-Path $repo 'tools\source-url.txt')).Trim()
 if ($guide.Contains('$Format:') -or ($source -match '/[0-9a-f]{40}\.zip$' -and !$guide.Contains($source))) {

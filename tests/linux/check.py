@@ -208,7 +208,7 @@ def run():
     assert "app/README.md" in guide
     repo = Path(__file__).resolve().parents[2]
     assert (manual.parent / "LICENSE").read_bytes() == (repo / "LICENSE").read_bytes()
-    assert "[MIT + Commons Clause](LICENSE)" in guide and "source-available" in guide
+    assert "[MIT License with Commons Clause v1.0](LICENSE)" in guide and "source-available" in guide
     source = (repo / "tools/source-url.txt").read_text().strip()
     assert "$Format:" not in guide
     if re.search(r"/[0-9a-f]{40}\.zip$", source):

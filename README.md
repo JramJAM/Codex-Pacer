@@ -249,14 +249,4 @@ These examples use fictional readings. On small icons the decimal point sits jus
 
 ## License
 
-Copyright (C) 2026 JramJAM.
-
-JAM Codex Pacer is source-available under [MIT + Commons Clause](LICENSE). The MIT License is subject to the Commons Clause v1.0.
-
-You can use Pacer personally or internally at work, study and modify the source, and share original or modified copies, forks and derivative works free of charge. Keep the copyright notice, MIT permission notice and Commons Clause together when you redistribute the software.
-
-The license excludes the right to sell Pacer as defined by the Commons Clause. This includes offering a product or service for a fee or other consideration when its value comes entirely or substantially from Pacer's functionality. See the full terms in `LICENSE` or `app/LICENSE` in portable builds.
-
-This change leaves the rights granted under earlier versions' licenses intact.
-
-To get the matching source code and build instructions, open the [latest release](https://github.com/JramJAM/Codex-Pacer/releases/latest) and choose **Source code (zip)** or **Source code (tar.gz)** under **Assets**. For an older download, choose the release with the date tag from your package name first.
+This software is source-available under the [MIT License with Commons Clause v1.0](LICENSE).
