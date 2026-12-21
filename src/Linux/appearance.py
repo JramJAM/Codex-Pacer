@@ -220,11 +220,87 @@ class CompactOpacity(Gtk.Box):
             self.owner.get_application().redraw()
 
 
+class ThemeManager(Gtk.Dialog):
+    def __init__(self, toolbar):
+        super().__init__(title="Add/remove themes", transient_for=toolbar.picker,
+                         modal=True, destroy_with_parent=True)
+        self.app = toolbar.app
+        self.close_button = self.add_button("_Close", Gtk.ResponseType.CLOSE)
+        self.connect("response", lambda *_: self.destroy() if self.close_button.get_sensitive() else None)
+        box = self.get_content_area()
+        box.set_border_width(16)
+        box.set_spacing(10)
+        box.add(text("Add a theme or collection from a JSON file. Pacer skips existing IDs and leaves the original file unchanged."))
+        self.add_file = Gtk.Button.new_with_mnemonic("_Add themes…")
+        self.add_file.connect("clicked", self.choose)
+        box.add(self.add_file)
+        row = Gtk.Box(spacing=8)
+        self.listing = Gtk.ComboBoxText()
+        self.listing.get_accessible().set_name("Imported themes")
+        self.listing.get_cells()[0].set_property("ellipsize", Pango.EllipsizeMode.END)
+        row.pack_start(self.listing, True, True, 0)
+        self.remove_button = Gtk.Button.new_with_mnemonic("_Remove")
+        self.remove_button.connect("clicked", self.confirm)
+        row.add(self.remove_button)
+        box.add(row)
+        self.notice = text("")
+        box.add(self.notice)
+        self.refresh("")
+
+    def refresh(self, message):
+        themes = self.app.style.themes
+        selected = self.listing.get_active_id() or self.app.style.current
+        self.listing.remove_all()
+        for key, theme in themes.items():
+            self.listing.append(key, theme["Name"] + " (" + key + ")")
+        if themes and not self.listing.set_active_id(selected):
+            self.listing.set_active(0)
+        self.listing.set_sensitive(bool(themes))
+        self.remove_button.set_sensitive(bool(themes))
+        self.add_file.set_sensitive(True)
+        self.close_button.set_sensitive(True)
+        self.notice.set_text(message or ("" if themes else "No themes added yet."))
+
+    def submit(self, action, value):
+        self.add_file.set_sensitive(False)
+        self.close_button.set_sensitive(False)
+        self.remove_button.set_sensitive(False)
+        self.listing.set_sensitive(False)
+        self.notice.set_text("Updating themes…")
+        self.app.command(action, value)
+
+    def choose(self, button):
+        chooser = Gtk.FileChooserNative.new("Add themes", self, Gtk.FileChooserAction.OPEN, "_Add", "_Cancel")
+        files = Gtk.FileFilter()
+        files.set_name("JSON files")
+        files.add_pattern("*.[jJ][sS][oO][nN]")
+        chooser.add_filter(files)
+        if chooser.run() == Gtk.ResponseType.ACCEPT:
+            path = chooser.get_filename()
+            if path:
+                self.submit("import-themes", path)
+        chooser.destroy()
+
+    def confirm(self, button):
+        key = self.listing.get_active_id()
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, destroy_with_parent=True,
+                                   message_type=Gtk.MessageType.QUESTION,
+                                   text="Remove " + self.listing.get_active_text() + "?")
+        dialog.format_secondary_text("The original file stays unchanged." +
+                                     (" Pacer will use System Default." if key == self.app.style.current else ""))
+        dialog.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Remove", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        if dialog.run() == Gtk.ResponseType.OK:
+            self.submit("remove-theme", key)
+        dialog.destroy()
+
+
 class Appearance(Gtk.Box):
     def __init__(self, owner, app, themes):
         super().__init__(spacing=6)
         self.owner, self.app = owner, app
         self.picker = None
+        self.manager = None
         self.themes = [dict(Id="system", Name="System Default", Description="Follow desktop colors and appearance.",
                             Swatches=None)] + themes
         self.palette = IconButton("Color themes", self.open)
@@ -305,7 +381,9 @@ class Appearance(Gtk.Box):
         self.picker = dialog
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
         monitor = self.owner.get_display().get_monitor_at_window(self.owner.get_window()).get_workarea()
-        dialog.set_default_size(min(1040, int(monitor.width * .95)), min(820, int(monitor.height * .9)))
+        self.normal_size = min(1040, int(monitor.width * .95)), min(820, int(monitor.height * .9))
+        self.compact_picker = len(self.themes) == 1
+        dialog.set_default_size(*((640, 310) if self.compact_picker else self.normal_size))
         done = Gtk.Button.new_with_mnemonic("_Done")
         done.connect("clicked", lambda _: dialog.response(Gtk.ResponseType.CLOSE))
         dialog.connect("response", lambda *_: dialog.destroy())
@@ -316,7 +394,8 @@ class Appearance(Gtk.Box):
         box.set_spacing(6)
         heading = Gtk.Box(spacing=16)
         heading.add(text("Color themes", "title-value"))
-        heading.add(text("Choose a theme to apply it immediately.", "caption"))
+        self.hint = text("", "caption")
+        heading.add(self.hint)
         box.add(heading)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -326,14 +405,14 @@ class Appearance(Gtk.Box):
         self.grid.get_accessible().set_name("Color themes")
         self.grid.get_style_context().add_class("themes")
         scroll.add(self.grid)
-        self.columns = 1
-        self.choices = [self.card(theme) for theme in self.themes]
-        for i, card in enumerate(self.choices):
-            self.grid.attach(card, 0, i, 1, 1)
+        self.populate()
         self.grid.connect("size-allocate", self.arrange)
         self.status = text("", "caption")
         footer = Gtk.Box(spacing=8)
         footer.pack_start(self.status, True, True, 0)
+        self.manage = Gtk.Button.new_with_mnemonic("_Add/remove themes")
+        self.manage.connect("clicked", self.open_manager)
+        footer.add(self.manage)
         footer.add(done)
         box.add(footer)
         box.show_all()
@@ -341,6 +420,40 @@ class Appearance(Gtk.Box):
         current = next((item for item in self.choices if item.get_active()), self.choices[0])
         dialog.set_focus(current)
         dialog.show()
+
+    def populate(self):
+        self.hint.set_text("Use Add/remove themes to import a JSON theme or collection." if len(self.themes) == 1
+                           else "Choose a theme to apply it immediately.")
+        if self.compact_picker and len(self.themes) > 1:
+            self.compact_picker = False
+            self.picker.resize(*self.normal_size)
+        for card in self.grid.get_children():
+            card.destroy()
+        self.columns = 1
+        self.choices = [self.card(theme) for theme in self.themes]
+        for i, card in enumerate(self.choices):
+            self.grid.attach(card, 0, i, 1, 1)
+        self.grid.show_all()
+
+    def open_manager(self, button):
+        self.manager = ThemeManager(self)
+        self.manager.connect("destroy", lambda *_: setattr(self, "manager", None))
+        self.manager.show_all()
+
+    def catalog_changed(self, themes, error):
+        if themes is not None:
+            added = len(themes) - len(self.app.style.themes)
+            self.app.style.themes = {item["Id"]: item for item in themes}
+            self.themes[1:] = themes
+            if self.picker:
+                # Move focus off the card before replacing the grid.
+                self.picker.set_focus(self.manage)
+                self.populate()
+            message = "Theme removed." if added < 0 else "Added 1 theme." if added == 1 else f"Added {added} themes."
+        else:
+            message = error
+        if self.manager:
+            self.manager.refresh(message)
 
     def arrange(self, grid, rect):
         # Change cell coordinates in place so focus survives resizing and font changes.
@@ -388,7 +501,8 @@ class Appearance(Gtk.Box):
         return card
 
     def changed(self, card):
-        if card.key != self.app.style.current or "theme" in self.app.pending:
+        # System Default may be a fallback for a missing saved theme.
+        if card.key == "system" or card.key != self.app.style.current or "theme" in self.app.pending:
             self.app.command("theme", card.key)
         else:
             self.update(card.key)

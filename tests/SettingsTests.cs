@@ -193,7 +193,7 @@ namespace Pacer
             forecast.IsSubmenuOpen = true;
             await Task.Delay(100);
             var minute = (MenuItem)forecast.Items[3];
-            var themes = ThemeCatalog.Load().Themes;
+            var themes = pacer.Appearance.Catalog.Themes;
             foreach (var theme in themes.Concat(new Theme[] { null }))
             {
                 pacer.Appearance.Select(theme);

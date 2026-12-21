@@ -6,8 +6,8 @@ This repository contains the Windows and Linux tray application. Shared C# logic
 
 - On Windows, use Pacer’s shared semantic brush resources and control styles for every new screen, menu, dialog and interactive state. Preserve keyboard focus, contrast overrides, text scaling and live System Default updates.
 - On Linux, respect GTK system appearance, contrast, text settings and desktop conventions. Use the shared catalog for custom colors.
-- Keep `src/modern-color-schemes.json` as the only source of custom theme definitions. Embed the complete collection once and use the shared catalog and token mapping. Never split it up, copy palettes into code, generate custom shades or hardcode the selector list. Keep Windows settings separate.
-- Test new UI with System Default and every bundled scheme, including selection, hover, focus, disabled states and fallback. Verify previews and screenshots with isolated sample data.
+- Keep personal themes in the local profile. Use the shared catalog and role mapping on both platforms. Do not ship test palettes or user collections. Keep Windows settings separate.
+- Test new UI with System Default and imported light and dark themes, including selection, hover, focus, disabled states and fallback. Verify previews and screenshots with isolated sample data.
 
 ## GitHub synchronization
 
@@ -16,7 +16,3 @@ This repository contains the Windows and Linux tray application. Shared C# logic
 - Validate changes locally with the applicable checks in `docs/build.md`. Keep hosted tests and paid services out of this workflow.
 - After committing, fetch again. Review all outgoing commits, identities, files and images for sensitive or unrelated content. Use the verified GitHub noreply address. Exclude credentials, personal information, private paths and hostnames, actual usage data, local settings, executables, test output and unrelated work.
 - Automatically push only the reviewed `main` branch to `origin/main` after checks pass. Verify the local, upstream and GitHub tips match. Never force-push or include tags, other branches or releases in routine synchronization. If blocked, keep commits local and report pending synchronization.
-
-## Catalog updates
-
-Maintain the bundled theme catalog independently. Never synchronize it with another project. Only change it on explicit request and review the matching test-only approval in `tests/catalog.sha256`.

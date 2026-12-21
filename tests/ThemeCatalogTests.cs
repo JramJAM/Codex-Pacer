@@ -1,9 +1,11 @@
 using System;
 using System.IO;
-using System.Reflection;
-using System.Security.Cryptography;
 using System.Web.Script.Serialization;
+#if LINUX
+using Color = System.Drawing.Color;
+#else
 using System.Windows.Media;
+#endif
 using Json = System.Collections.Generic.Dictionary<string, object>;
 
 namespace Pacer
@@ -17,28 +19,37 @@ namespace Pacer
 
         static Color ColorOf(object hex)
         {
+#if LINUX
+            return Color.FromArgb(unchecked((int)0xff000000) | Convert.ToInt32(((string)hex).Substring(1), 16));
+#else
             return (Color)ColorConverter.ConvertFromString((string)hex);
+#endif
         }
 
         public static void Run()
         {
-            var catalog = ThemeCatalog.Load();
-            Check(catalog.Warning == null && catalog.Themes.Count > 0, "load embedded collection");
-            Check(ReferenceEquals(catalog, ThemeCatalog.Load()), "single load");
-            Check(catalog.Find(null) == null, "system appearance is separate");
+            string directory = Path.Combine(Path.GetTempPath(), "Pacer themes " + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try { Exercise(directory); }
+            finally { Directory.Delete(directory, true); }
+        }
 
+        static void Exercise(string directory)
+        {
+            string saved = Path.Combine(directory, "themes.json");
+            string single = Path.Combine(directory, "Single theme.json");
+            var catalog = ThemeCatalog.Load(directory);
+            Check(catalog.Warning == null && catalog.Themes.Count == 0 && !File.Exists(saved), "empty library");
             var serializer = new JavaScriptSerializer();
-            Json source;
-            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(ThemeCatalog.Resource))
-            using (var reader = new StreamReader(stream))
-                source = (Json)serializer.DeserializeObject(reader.ReadToEnd());
+            string fixture = File.ReadAllText("tests/themes.json");
+            var source = (Json)serializer.DeserializeObject(fixture);
             var entries = (object[])source["themes"];
-            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(ThemeCatalog.Resource))
-            using (var sha = SHA256.Create())
-            {
-                string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-                Check(File.ReadAllText("tests/catalog.sha256") == hash + "\n", "approved embedded catalog");
-            }
+            File.WriteAllText(single, serializer.Serialize(entries[0]));
+            Check(catalog.Import(single) == null && catalog.Themes.Count == 1, "single theme");
+            Check(catalog.Import(single) != null && catalog.Themes.Count == 1, "duplicate");
+            Check(catalog.Import("tests/themes.json") == null, "merge a collection");
+            catalog = ThemeCatalog.Load(directory);
+            Check(catalog.Find(null) == null && catalog.Warning == null, "system appearance is separate");
             Check(catalog.Themes.Count == entries.Length, "all entries retained");
 
             for (int i = 0; i < entries.Length; ++i)
@@ -65,7 +76,29 @@ namespace Pacer
                 Check(failed.Themes.Count == 0 && failed.Warning != null, "malformed collection fallback");
             }
 
-            // Derive fixtures in memory so tests never maintain another copy of a palette.
+            string before = File.ReadAllText(saved);
+            Check(catalog.Remove("system") != null && File.ReadAllText(saved) == before, "protect system");
+            Check(catalog.Remove(catalog.Themes[0].Id) == null &&
+                ThemeCatalog.Load(directory).Themes.Count == entries.Length - 1, "remove and restart");
+            Check(File.ReadAllText("tests/themes.json") == fixture && catalog.Import(single) == null,
+                "preserve original and reimport");
+            var reserved = (Json)serializer.DeserializeObject(File.ReadAllText(single));
+            reserved["id"] = "DaRk";
+            File.WriteAllText(single, serializer.Serialize(reserved));
+            Check(catalog.Import(single) != null, "reserved ID");
+            File.WriteAllText(single, "{");
+            before = File.ReadAllText(saved);
+            Check(catalog.Import(single) != null && File.ReadAllText(saved) == before, "invalid import");
+            File.WriteAllText(saved, "damaged");
+            Check(catalog.Remove(catalog.Themes[0].Id) != null && catalog.Themes.Count == entries.Length,
+                "external change preserved on failed save");
+            catalog = ThemeCatalog.Load(directory);
+            Check(catalog.Warning != null && catalog.Import("tests/themes.json") != null &&
+                File.ReadAllText(saved) == "damaged", "preserve damaged library");
+            File.Delete(saved);
+            catalog = ThemeCatalog.Load(directory);
+            Check(catalog.Import("tests/themes.json") == null, "recover after moving damaged file");
+
             var extra = (Json)serializer.DeserializeObject(serializer.Serialize(entries[0]));
             extra["id"] = "test-added-theme";
             source["themes"] = new[] { entries[0], extra };

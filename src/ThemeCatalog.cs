@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 #if LINUX
@@ -17,12 +15,13 @@ namespace Pacer
     internal sealed class Theme
     {
         public string Id, Name, Description;
+        internal Json Source;
         public bool Dark;
         public Color[] Swatches;
         public Dictionary<string, Color> Roles;
     }
 
-    internal sealed class ThemeCatalog
+    internal sealed partial class ThemeCatalog
     {
         static double Linear(byte channel)
         {
@@ -40,10 +39,6 @@ namespace Pacer
             double ratio = (Luminance(a) + .05) / (Luminance(b) + .05);
             return Math.Max(ratio, 1 / ratio);
         }
-
-        internal const string Resource = "modern-color-schemes.json";
-        static readonly Lazy<ThemeCatalog> Bundled = new Lazy<ThemeCatalog>(ReadResource);
-        static readonly ThemeCatalog Unavailable = new ThemeCatalog(new List<Theme>(), 0);
 
         // Schema requirements only. Every mapping and color comes from the collection.
         static readonly string[] RequiredRoles = (
@@ -69,8 +64,13 @@ namespace Pacer
         ThemeCatalog(List<Theme> themes, int expected)
         {
             Themes = themes.AsReadOnly();
-            if (themes.Count == 0) Warning = "The bundled theme collection is unavailable.";
-            else if (themes.Count != expected) Warning = "Some bundled themes could not be loaded.";
+            if (themes.Count != expected)
+                Warning = "Check the theme IDs, colors, role mappings and text contrast.";
+        }
+
+        static ThemeCatalog Unavailable
+        {
+            get { return new ThemeCatalog(new List<Theme>(), 0) { Warning = "Choose a valid schema 2 theme or collection." }; }
         }
 
         public Theme Find(string id)
@@ -78,22 +78,6 @@ namespace Pacer
             foreach (var theme in Themes)
                 if (theme.Id == id) return theme;
             return null;
-        }
-
-        public static ThemeCatalog Load() { return Bundled.Value; }
-
-        static ThemeCatalog ReadResource()
-        {
-            try
-            {
-                using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(Resource))
-                {
-                    if (input != null)
-                        using (var reader = new StreamReader(input)) return Parse(reader.ReadToEnd());
-                }
-            }
-            catch (IOException) { }
-            return Unavailable;
         }
 
         static object Field(Json obj, string name)
@@ -105,18 +89,21 @@ namespace Pacer
         internal static ThemeCatalog Parse(string json)
         {
             var themes = new List<Theme>();
+            if (string.IsNullOrWhiteSpace(json)) return Unavailable;
             Json root;
-            try { root = new JavaScriptSerializer().DeserializeObject(json) as Json; }
+            try { root = new JavaScriptSerializer { RecursionLimit = 32 }.DeserializeObject(json) as Json; }
             catch (ArgumentException) { return Unavailable; }
             catch (InvalidOperationException) { return Unavailable; }
             catch (FormatException) { return Unavailable; }
             catch (OverflowException) { return Unavailable; }
             var items = Field(root, "themes") as object[];
+            if (root != null && !root.ContainsKey("themes") && root.ContainsKey("swatches"))
+                items = new object[] { root };
             if (items == null || !Equals(Field(root, "schemaVersion"), 2))
                 return Unavailable;
 
             // Keep array order. An ambiguous ID cannot safely restore a saved preference.
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "system", "dark", "light" };
             var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in items)
             {
@@ -137,7 +124,10 @@ namespace Pacer
             string mode = Field(source, "appearance") as string;
             var swatches = Field(source, "swatches") as Json;
             var roles = Field(source, "roles") as Json;
-            if (!Equals(Field(source, "schemaVersion"), 2) || string.IsNullOrWhiteSpace(name) ||
+            string description = Field(source, "description") as string ?? "";
+            if (name == null || name.Length > 128 || description.Length > 1024 ||
+                name.IndexOf('\0') >= 0 || description.IndexOf('\0') >= 0 ||
+                !Equals(Field(source, "schemaVersion"), 2) || string.IsNullOrWhiteSpace(name) ||
                 (mode != "light" && mode != "dark") || swatches == null || swatches.Count != 5 || roles == null)
                 return null;
 
@@ -169,7 +159,7 @@ namespace Pacer
                 if (Contrast(resolved[TextPairs[i]], resolved[TextPairs[i + 1]]) < 4.5)
                     return null;
 
-            return new Theme { Id = id, Name = name, Description = Field(source, "description") as string ?? "",
+            return new Theme { Source = source, Id = id, Name = name, Description = description,
                 Dark = mode == "dark", Swatches = colors, Roles = resolved };
         }
     }

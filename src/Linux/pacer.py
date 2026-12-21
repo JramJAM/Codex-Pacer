@@ -234,8 +234,11 @@ class Pacer(Gtk.Application):
     def render(self, data):
         if self.closing:
             return
-        if self.pending.pop(0) == "allowance":
+        action = self.pending.pop(0)
+        if action == "allowance":
             self.full.settings.saved(data["TimeWarning"])
+        elif action in ("import-themes", "remove-theme"):
+            self.full.theme.catalog_changed(data["Themes"], data["ThemeError"])
         if self.data is None or self.data["AlwaysOnTop"] != data["AlwaysOnTop"]:
             # Request the same stacking policy for both windows before either is presented.
             for window in (self.full, self.widget):

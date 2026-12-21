@@ -1,5 +1,4 @@
 """Run on an isolated D-Bus session with a fictional CLI and no user profile."""
-import hashlib
 import json
 import os
 import re
@@ -179,6 +178,8 @@ def check_compact_restart():
             return True
         try:
             check_x11_above(app.window, True)
+            assert list(app.style.themes) == ["sample-3", "sample-4", "sample-5", "sample-6"]
+            assert app.style.current == "system"
             assert app.widget.transparency.scale.get_value() == 75
             expected = .75 if app.widget.is_composited() else 1
             print("GTK compact restart opacity", expected, flush=True)
@@ -639,11 +640,32 @@ def run():
         assert "before reset" in check_tray_tip(app.tray, app.data["Hint"])
         snapshot("weekly")
         tests = Path(__file__).resolve().parents[1]
-        raw = (tests.parent / "src/modern-color-schemes.json").read_bytes()
-        assert (tests / "catalog.sha256").read_bytes() == (hashlib.sha256(raw).hexdigest() + "\n").encode()
-        expected = [(theme["id"], theme["name"]) for theme in json.loads(raw)["themes"]]
-        assert expected and [(key, item["Name"]) for key, item in app.style.themes.items()] == expected
+        fixture = tests / "themes.json"
+        expected = [(theme["id"], theme["name"]) for theme in json.loads(fixture.read_bytes())["themes"]]
         toolbar = app.full.theme
+        toolbar.palette.clicked()
+        yield
+        assert [card.key for card in toolbar.choices] == ["system"]
+        toolbar.manage.clicked()
+        manager = toolbar.manager
+        yield
+        snapshot("manage-empty", manager)
+        assert manager.get_modal() and not manager.remove_button.get_sensitive()
+        for path in (manual, fixture):
+            with patch.object(Gtk.FileChooserNative, "run", return_value=Gtk.ResponseType.ACCEPT), \
+                 patch.object(Gtk.FileChooserNative, "get_filename", return_value=str(path)):
+                manager.add_file.clicked()
+            assert not manager.add_file.get_sensitive()
+            while "import-themes" in app.pending:
+                yield
+            assert manager.notice.get_text() and manager.add_file.get_sensitive()
+            if path == manual:
+                assert not app.style.themes and not manager.remove_button.get_sensitive()
+        assert manager.remove_button.get_sensitive() and app.style.current == "system"
+        assert [card.key for card in toolbar.choices] == ["system", *app.style.themes]
+        manager.response(Gtk.ResponseType.CLOSE)
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        assert expected and [(key, item["Name"]) for key, item in app.style.themes.items()] == expected
         desktop = app.style.desktop_mode
         assert desktop in ("light", "dark")
         toolbar.toggle.clicked()
@@ -729,7 +751,7 @@ def run():
                 assert toolbar.current_dark == app.style.themes[name]["Dark"]
                 target = "light" if app.style.themes[name]["Dark"] else "dark"
                 assert toolbar.next_mode == ("system" if target == desktop else target)
-            if name in ("concrete-sage", "graphite-blush"):
+            if name in ("sample-1", "sample-2"):
                 yield
                 yield  # Allow the desktop theme transition to finish.
                 snapshot("picker-" + name, toolbar.picker)
@@ -807,6 +829,26 @@ def run():
             yield
         toolbar.palette.clicked()
         yield
+        toolbar.choices[1].clicked()
+        while "theme" in app.pending:
+            yield
+        toolbar.manage.clicked()
+        manager = toolbar.manager
+        yield
+        snapshot("manage", manager)
+        assert manager.listing.get_active_id() == "sample-1"
+        for key, confirm in (("sample-1", False), ("sample-2", True), ("sample-1", True)):
+            assert manager.listing.set_active_id(key)
+            with patch.object(Gtk.MessageDialog, "run", return_value=(
+                    Gtk.ResponseType.OK if confirm else Gtk.ResponseType.CANCEL)):
+                manager.remove_button.clicked()
+            while "remove-theme" in app.pending:
+                yield
+            assert (key not in app.style.themes) == confirm
+            assert [card.key for card in toolbar.choices] == ["system", *app.style.themes]
+            assert app.style.current == ("sample-1" if "sample-1" in app.style.themes else "system")
+        manager.response(Gtk.ResponseType.CLOSE)
+        assert toolbar.choices[0].get_active() and not manager.get_visible()
         toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
         assert toolbar.picker is None and app.style.current == "system"
         yield from toggle_topmost(True)

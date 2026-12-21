@@ -141,6 +141,7 @@ namespace Pacer
             if (text("Left") != 10.2m.ToString("0.#") || text("Weekly") != "63%")
                 throw new Exception("Unexpected dashboard values. " + text("Notice"));
             if (!window.IsVisible) throw new Exception("Unable to open from tray.");
+            await ThemeTests.FirstImport(pacer.Appearance, Capture);
             await SettingsTests.Run(pacer, startup, keyPath);
             await CheckAppearance(pacer, directory);
             await PaceDashboardTests.Run(pacer, directory, Capture);

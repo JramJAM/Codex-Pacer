@@ -7,6 +7,8 @@
 budget.txt
 allowance-time.txt
 appearance.txt
+themes.json
+!tests/themes.json
 window.txt
 widget.txt
 .vs/

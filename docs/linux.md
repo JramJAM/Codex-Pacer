@@ -4,7 +4,7 @@ JAM Codex Pacer has one repository. The Windows build still uses [WPF and the Wi
 
 ## Build and run
 
-Use a clean checkout or the [byte-preserving archive procedure](build.md) when preparing sources on Windows. Run `./tools/build-linux.sh test` to check the catalog embedded in the final Linux engine against `tests/catalog.sha256`. Running the Python UI checks alone does not perform that binary check.
+Use a clean checkout or the [byte-preserving archive procedure](build.md) when preparing sources on Windows. Run `./tools/build-linux.sh test` to check the personal theme library and verify that the engine contains no bundled JSON. Running the Python UI checks alone does not perform that binary check.
 
 Use a graphical Linux session with a session D-Bus, or WSL 2 with WSLg. The development target tested here is Ubuntu 26.04 on x86-64 with Mono 6.14, Python 3.14, GTK 3.24, PyGObject and Pycairo. Use the distribution's Python so it can import the GTK bindings. On Ubuntu, the build and test dependencies can be installed with
 
@@ -40,7 +40,7 @@ For live readings, sign in separately with the Linux Codex CLI. Its executable m
 - In Compact Mode, adjust opacity with the slider beside the checkerboard at the bottom right. Tab to the slider and use arrow keys for one percentage point at a time. It starts at 100% and saves the selected value from 50% to 100% in `opacity.txt` with the other preferences. The dashboard stays fully opaque. Without desktop compositing, the card stays opaque and remembers the setting for when compositing is available.
 - Pacer remembers the last view. The dashboard sizes itself to fit the Weekly Pace forecast ending in **last until reset** on one line and uses the minimum height for the current content. Longer forecasts can wrap. Resizing and maximizing are disabled. Pacer ignores previously saved sizes and maximized states. X11 also saves separate dashboard and widget positions and fits them to an available work area. Native Wayland gives placement to the compositor. It may choose a different position on every launch. To use X11 placement on a desktop with XWayland, run `GDK_BACKEND=x11 "./dist/linux/JAM Codex Pacer/jam-codex-pacer"`.
 - Closing the dashboard quits Pacer. With a StatusNotifier host or an X11 notification area, use **Hide** to keep running and the panel icon or a second launch to reopen. Without a host, the button reads **Minimize** and `--tray` shows it after a short wait. Panel menus and notification delivery depend on the desktop.
-- System Default follows GTK. Light and Dark are GTK preferences, so the theme must support the requested variant. High Contrast takes precedence over bundled schemes.
+- System Default follows GTK. Light and Dark are GTK preferences, so the theme must support the requested variant. High Contrast takes precedence over custom themes.
 - Preferences live under `$XDG_CONFIG_HOME/jam-codex-pacer` (default `~/.config/jam-codex-pacer`). Budget and placement use `$XDG_STATE_HOME/jam-codex-pacer` (default `~/.local/state/jam-codex-pacer`). Start at sign-in creates an XDG autostart entry pointing to the current launcher. Disable it before moving the checkout.
 
 ## Local checks
@@ -60,6 +60,6 @@ On an X11 desktop that supports **Always on top**, install `xprop` and run `GDK_
 
 ## Color themes
 
-The GTK appearance toolbar and modal picker live in `src/Linux/appearance.py`. The palette button opens System Default and the shared catalog. Clicking or using arrows, Home or End applies and saves immediately. Done and Escape keep the current choice. The sun/moon switch requests a GTK light or dark variant.
+The GTK appearance toolbar and modal picker live in `src/Linux/appearance.py`. The palette button opens System Default and any personal themes. Use **Add/remove themes** beside **Done** to import a [schema 2 theme or collection](build.md#theme-resources) or confirm removal of an imported theme. Linux stores its copy in `themes.json` in the XDG preferences directory. Removing the active theme restores System Default. Clicking or using arrows, Home or End applies and saves immediately. Done and Escape keep the current choice. The sun/moon switch requests a GTK light or dark variant.
 
 Show the current appearance, including for custom themes. The sun means light and the moon means dark. The tooltip and accessible name describe the opposite mode that clicking will activate. Use System Default when the requested mode matches the desktop. Remember the opposite mode across restarts. In high contrast, the button clears overrides while keeping contrast active.

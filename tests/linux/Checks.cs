@@ -5,13 +5,10 @@ namespace Pacer
         static void Main(string[] args)
         {
             var engine = System.Reflection.Assembly.ReflectionOnlyLoadFrom(args[0]);
-            using (var stream = engine.GetManifestResourceStream("modern-color-schemes.json"))
-            using (var sha = System.Security.Cryptography.SHA256.Create())
-            {
-                string digest = System.BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-                if (digest != System.IO.File.ReadAllText("tests/catalog.sha256").Trim())
-                    throw new System.Exception("The final Linux engine contains an unapproved theme catalog.");
-            }
+            foreach (var name in engine.GetManifestResourceNames())
+                if (name.EndsWith(".json", System.StringComparison.OrdinalIgnoreCase))
+                    throw new System.Exception("Unexpected bundled JSON in the Linux engine.");
+            ThemeCatalogTests.Run();
             BudgetTests.Run();
             WeeklyPaceTests.Run();
             ForecastTests.Run();

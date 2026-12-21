@@ -57,12 +57,35 @@ namespace Pacer
                     Appearance.Contrast(fill, background) >= 1.2, name + " darker badge");
         }
 
+        internal static async Task FirstImport(Appearance appearance, Action<Window,string> capture)
+        {
+            var dispatcher = Application.Current.Dispatcher;
+            var showing = dispatcher.InvokeAsync(appearance.OpenThemes);
+            await Task.Delay(180);
+            var picker = appearance.Picker;
+            Check(picker.Choices.Children.Count == 1 && appearance.Active == null, "fresh library");
+            capture(picker.Window, "first-picker");
+            var manage = (Button)picker.Window.FindName("Manage");
+            var managing = dispatcher.InvokeAsync(() => manage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+            await Task.Delay(160);
+            var manager = picker.Manager;
+            capture(manager.Window, "first-manager");
+            await manager.Import("tests/themes.json");
+            Check(appearance.Active == null && picker.Choices.Children.Count > 1, "first import keeps system");
+            manager.Window.Close();
+            await managing;
+            picker.Window.Close();
+            await showing;
+            // Let the owner regain keyboard focus before exercising its settings popup.
+            await dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+
         internal static async Task Run(Controller pacer, string directory, Action<Window,string> capture,
                                        System.Windows.Forms.ContextMenuStrip menu)
         {
             var window = pacer.Window;
             var appearance = pacer.Appearance;
-            var catalog = ThemeCatalog.Load();
+            var catalog = pacer.Appearance.Catalog;
             var palette = (Button)window.FindName("OpenThemes");
             var showing = window.Dispatcher.InvokeAsync(() => palette.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             await Task.Delay(180);
@@ -160,7 +183,7 @@ namespace Pacer
                 var selected = appearance.Active;
                 var reopened = new Dashboard(new AppearanceChoice(directory));
                 reopened.Window.Show();
-                Check(reopened.Appearance.Active == selected &&
+                Check(reopened.Appearance.Active.Id == selected.Id &&
                     Token(reopened.Window, "Surface") == selected.Roles["appBackground"], "restored theme");
                 reopened.Window.Close();
                 var fallback = new Dashboard(new AppearanceChoice(directory), ThemeCatalog.Parse("{}"));
@@ -203,6 +226,7 @@ namespace Pacer
             appearance.Style(Colors.Black, Colors.White, Colors.Teal, false, 1);
             CaptureMenu(menu, "menu-dark", true);
             Check(light != Token(window, "Surface"), "Windows updates after restoration");
+            await ManageThemes(picker, appearance, directory, capture);
             ((Button)picker.Window.FindName("Done")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(appearance.Picker == null, "picker close");
             await showing;
@@ -239,6 +263,62 @@ namespace Pacer
             Check(appearance.Picker == null, "hide with picker open");
             pacer.Show();
             Console.WriteLine("Checked " + cards.Length + " choices, persistence, fallback and live updates.");
+        }
+
+        static async Task ManageThemes(ThemePicker picker, Appearance appearance, string directory,
+            Action<Window,string> capture)
+        {
+            var manage = (Button)picker.Window.FindName("Manage");
+            var done = (Button)picker.Window.FindName("Done");
+            Action<Button> click = button => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            appearance.Select(appearance.Catalog.Themes[0]);
+            picker.Window.UpdateLayout();
+            Check(manage.IsVisible && manage.TranslatePoint(new Point(), done).X < 0, "manager beside Done");
+            var showing = picker.Window.Dispatcher.InvokeAsync(() => click(manage));
+            await Task.Delay(150);
+            var manager = picker.Manager;
+            var dialog = manager.Window;
+            var list = (StackPanel)dialog.FindName("List");
+            Action<int> request = index => click((Button)((FrameworkElement)list.Children[index]).FindName("Request"));
+            int count = list.Children.Count;
+            Check(count == appearance.Catalog.Themes.Count && dialog.IsVisible, "personal themes only");
+            capture(dialog, "manage");
+            request(0);
+            click((Button)dialog.FindName("Cancel"));
+            Check(appearance.Active != null && list.Children.Count == count, "cancel removal");
+            request(1);
+            click((Button)dialog.FindName("Remove"));
+            Check(appearance.Active != null && list.Children.Count == count - 1, "remove inactive");
+            request(0);
+            capture(dialog, "manage-confirm");
+            click((Button)dialog.FindName("Remove"));
+            Check(appearance.Active == null && new AppearanceChoice(directory).ThemeId == null &&
+                ((RadioButton)picker.Choices.Children[0]).IsChecked == true, "remove active restores system");
+            for (int remaining = count - 2; remaining > 0; --remaining)
+            {
+                request(0);
+                click((Button)dialog.FindName("Remove"));
+                Check(list.Children.Count == remaining - 1, "remove one theme at a time");
+            }
+            Check(picker.Choices.Children.Count == 1 && ThemeCatalog.Load(directory).Warning == null,
+                "empty picker after restart");
+            capture(dialog, "manage-empty");
+            capture(picker.Window, "themes-empty");
+            await manager.Import("README.md");
+            Check(list.Children.Count == 0 && ((TextBlock)dialog.FindName("Status")).Text.Length > 0,
+                "invalid import feedback");
+            await manager.Import("tests/themes.json");
+            Check(list.Children.Count == count && picker.Choices.Children.Count == count + 1 &&
+                ThemeCatalog.Load(directory).Themes.Count == count, "live import and restart");
+            appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
+            dialog.UpdateLayout();
+            Check(((Button)dialog.FindName("Import")).IsVisible &&
+                Token(dialog, "Ink") == Colors.White, "scaled contrast manager");
+            capture(dialog, "manage-scaled");
+            appearance.Apply();
+            dialog.Close();
+            await showing;
+            Check(manage.IsFocused, "return focus to manager button");
         }
 
         internal static void CaptureMenu(System.Windows.Forms.ContextMenuStrip menu, string name, bool focusChoice = false)

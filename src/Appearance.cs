@@ -15,15 +15,15 @@ namespace Pacer
         readonly DashboardLayout layout;
         readonly Button toggle;
         readonly AppearanceChoice choice;
-        readonly ThemeCatalog catalog;
+        internal readonly ThemeCatalog Catalog;
         bool dark;
         internal event Action Changed;
         internal ThemePicker Picker { get; private set; }
-        internal Theme Active { get { return catalog.Find(choice.ThemeId); } }
+        internal Theme Active { get { return Catalog.Find(choice.ThemeId); } }
 
         public Appearance(Window window, DashboardLayout layout, AppearanceChoice choice, ThemeCatalog catalog = null)
         {
-            this.catalog = catalog ?? ThemeCatalog.Load();
+            Catalog = catalog ?? ThemeCatalog.Load(choice.Folder);
             this.window = window;
             this.layout = layout;
             this.choice = choice;
@@ -38,7 +38,7 @@ namespace Pacer
         internal void OpenThemes()
         {
             if (Picker != null) { Picker.Window.Activate(); return; }
-            Picker = new ThemePicker(window, catalog, Select);
+            Picker = new ThemePicker(window, this);
             Picker.Window.Closed += delegate { Picker = null; };
             Picker.Window.SourceInitialized += delegate { Apply(); };
             Picker.Window.ShowDialog();
@@ -109,7 +109,7 @@ namespace Pacer
             if (Picker != null)
             {
                 TitleBar(Picker.Window, custom, dark && !contrast);
-                Picker.Update(Active, choice.Dark, contrast, scale, warning ?? catalog.Warning);
+                Picker.Update(Active, choice.Dark, contrast, scale, warning ?? Catalog.Warning);
             }
         }
 

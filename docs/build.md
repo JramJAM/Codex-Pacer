@@ -13,17 +13,17 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\Portable.p
 
 The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable in `dist/windows/JAM Codex Pacer/` with its icon and dashboard embedded. Keep the accompanying `app/` folder for the illustrated manual. To refresh a legacy root executable as well, add `-RootCopy` to the build command. This replaces that executable. If the root executable starts at sign-in, keep it until you switch. Clear **Start with Windows** in the old copy, quit with **Ctrl+Q**, launch the new executable under `dist/windows/` and turn **Start with Windows** back on. A normal build leaves the old executable and startup entry untouched.
 
-When staging a reviewed commit from Git, run `git -c core.autocrlf=false archive -o pacer-source.zip HEAD -- .gitattributes tools src README.md docs/screenshots tests` with an unused output path. Extract into a fresh folder before building. Automatic line ending conversion during export can alter the JSON even with the repository attributes present.
+When staging a reviewed commit from Git, run `git -c core.autocrlf=false archive -o pacer-source.zip HEAD -- .gitattributes tools src README.md docs/screenshots tests` with an unused output path. Extract into a fresh folder before building.
 
-The third command verifies the final executable's embedded catalog against `tests/catalog.sha256`, other resources and manual images without launching a live reader. Pass `-Directory` with the path of a relocated copy to repeat that check. The final command starts the actual application.
+The third command checks that the final executable includes the required views and no bundled JSON. It also checks the manual images without launching a live reader. Pass `-Directory` with the path of a relocated copy to repeat that check. The final command starts the actual application.
 
 The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard, switch between light and dark, reopen the dashboard with a saved preference, and simulate changes to contrast, scaling and connectivity. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
 
 ## Theme resources
 
-The build embeds `src/modern-color-schemes.json` once, along with the WPF views and shared controls. Replace the complete file with a compatible schema 2 collection, then rebuild. No sidecar files or separate theme application are required. The catalog resolves role references against each theme’s five swatches and keeps JSON array order. Keep IDs stable for saved selections.
+Pacer starts with System Default and supports manual light and dark modes. Open the palette and choose **Add/remove themes** beside **Done**. **Add themes** accepts one JSON file containing a single theme or a whole collection. Pacer copies the definitions into `%LOCALAPPDATA%\JAM Codex Pacer\themes.json`. The source file stays unchanged. Close the manager and select a preview to apply it. Removing the active theme restores System Default. If a previous selection is unavailable, select System Default to clear the saved ID or import the matching theme again.
 
-`ThemeColors` translates the roles into shared brushes. Use the original graphic accent with a contrasting palette outline where needed. The system path uses Windows resources and handles manual light/dark choices separately. The tests compare every custom role and swatch with the embedded collection, exercise the picker and check invalid data, high contrast, persistence and system restoration.
+Use [the fictional test collection](../tests/themes.json) as a schema 2 example. Each theme needs a unique ID of up to 128 letters (A–Z or a–z), digits, underscores or hyphens. System, light and dark are reserved in any case. Supply a name, light or dark appearance, five RGB swatches and role references. The catalog checks text contrast and preserves order. Duplicate IDs within an import or invalid entries reject that file. IDs already in the library are skipped. Keep each file and the saved library within 2 MiB. If the library is damaged, quit Pacer, move the file to a safe place and reopen Pacer to import a corrected copy.
 
 ## Daily allowance time
 
@@ -54,10 +54,6 @@ The dashboard uses the minimum height for its current contents. Check that it ca
 Launch the executable with `--tray` to test the hidden sign-in path. A second `--tray` launch should exit quietly, while a normal launch should open the existing dashboard.
 
 For a live check sign in separately through Codex, launch Pacer, verify a successful refresh and test reopening from the notification area. Pacer uses the [Codex app-server rate limits request](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt) over standard input and output. It starts a local server for each check and closes it after reading the weekly window. Keep live screenshots and saved balances private.
-
-## Updating the theme catalog
-
-This application owns `src/modern-color-schemes.json`. Builds and tests use the local file. For an explicitly requested change, review the diff for theme order, stable IDs and compatibility with saved choices. After review, record the SHA-256 of the exact file in `tests/catalog.sha256`. Run the Windows and Linux checks and verify every theme loads in order.
 
 ## Color themes
 

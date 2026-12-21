@@ -14,11 +14,12 @@ namespace Pacer
         internal readonly Window Window;
         internal readonly Grid Choices;
         readonly ScrollViewer viewport;
-        readonly Action<Theme> select;
+        readonly Appearance appearance;
+        internal ThemeManager Manager { get; private set; }
 
-        public ThemePicker(Window owner, ThemeCatalog catalog, Action<Theme> select)
+        public ThemePicker(Window owner, Appearance appearance)
         {
-            this.select = select;
+            this.appearance = appearance;
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Themes.xaml"))
                 Window = (Window)XamlReader.Load(stream);
             Window.Resources.MergedDictionaries.Add(owner.Resources);
@@ -40,8 +41,43 @@ namespace Pacer
                 target.BringIntoView();
             };
 
+            bool compact = appearance.Catalog.Themes.Count == 0;
+            if (compact) { Window.Width = 640; Window.Height = 310; }
+            var manage = (Button)Window.FindName("Manage");
+            manage.Click += delegate {
+                Manager = new ThemeManager(Window, appearance, Refresh);
+                Manager.Show();
+                Manager = null;
+                if (!Window.IsVisible) return;
+                if (compact && appearance.Catalog.Themes.Count != 0)
+                {
+                    compact = false;
+                    var area = SystemParameters.WorkArea;
+                    double width = Math.Min(area.Width, 1056), height = Math.Min(area.Height, 858);
+                    Window.Left = Math.Max(area.Left, Math.Min(area.Right - width, Window.Left + (Window.ActualWidth - width) / 2));
+                    Window.Top = Math.Max(area.Top, Math.Min(area.Bottom - height, Window.Top + (Window.ActualHeight - height) / 2));
+                    Window.Width = width;
+                    Window.Height = height;
+                }
+                manage.Focus();
+            };
+            Populate();
+        }
+
+        void Populate()
+        {
+            Choices.Children.Clear();
+            Choices.ColumnDefinitions.Clear();
             Add(null);
-            foreach (var theme in catalog.Themes) Add(theme);
+            foreach (var theme in appearance.Catalog.Themes) Add(theme);
+            Reflow();
+        }
+
+        void Refresh(bool removedActive)
+        {
+            Populate();
+            if (removedActive) appearance.Select(null);
+            else appearance.Apply();
         }
 
         void Add(Theme theme)
@@ -66,7 +102,7 @@ namespace Pacer
                 Mode = theme == null ? "Automatic" : theme.Dark ? "Dark" : "Light",
                 Swatches = theme == null ? null : theme.Swatches.Select(ThemeColors.Brush).ToArray()
             };
-            option.Click += delegate { select(theme); };
+            option.Click += delegate { appearance.Select(theme); };
             Choices.Children.Add(option);
         }
 
@@ -79,6 +115,7 @@ namespace Pacer
             ((TextBlock)Window.FindName("Summary")).Text = contrast ?
                 "Windows contrast is active. Your selection will apply when it ends." :
                 manual.HasValue ? current + "  ·  Choose System Default to follow Windows." :
+                Choices.Children.Count == 1 ? "Use Add/remove themes to import a JSON theme or collection." :
                 "Choose a theme to apply it immediately.";
             ((TextBlock)Window.FindName("Selection")).Text = current + " selected.";
             var notice = (TextBlock)Window.FindName("Message");
@@ -95,6 +132,8 @@ namespace Pacer
 
         void Reflow()
         {
+            DockPanel.SetDock((UIElement)Window.FindName("Actions"),
+                viewport.ViewportWidth < 470 ? Dock.Bottom : Dock.Right);
             int columns = Math.Max(1, Math.Min(3, (int)(viewport.ViewportWidth / 300)));
             if (Choices.ColumnDefinitions.Count == columns) return;
             Choices.ColumnDefinitions.Clear();
@@ -139,7 +178,7 @@ namespace Pacer
                 case Key.Right: ++index; break;
                 case Key.Home: index = 0; break;
                 case Key.End: index = Choices.Children.Count - 1; break;
-                case Key.Enter: select((Theme)option.Tag); e.Handled = true; return;
+                case Key.Enter: appearance.Select((Theme)option.Tag); e.Handled = true; return;
                 default: return;
             }
             e.Handled = true;
@@ -147,7 +186,7 @@ namespace Pacer
             var target = (RadioButton)Choices.Children[index];
             target.Focus();
             target.BringIntoView();
-            select((Theme)target.Tag);
+            appearance.Select((Theme)target.Tag);
         }
     }
 }

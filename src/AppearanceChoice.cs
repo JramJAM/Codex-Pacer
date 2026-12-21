@@ -6,6 +6,7 @@ namespace Pacer
     internal sealed class AppearanceChoice
     {
         readonly string file;
+        internal string Folder { get { return Path.GetDirectoryName(file); } }
         public string ThemeId { get; private set; }
         public bool? Dark { get; private set; }
         public string Warning { get; private set; }

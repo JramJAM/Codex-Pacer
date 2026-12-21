@@ -37,6 +37,14 @@ namespace Pacer
             command.Execute(null, time);
         }
 
+        static async Task WaitForSave(Window dialog)
+        {
+            // WPF evaluates routed commands at idle, sometimes after the dialog becomes visible.
+            var save = (Button)dialog.FindName("Save");
+            for (int i = 0; !save.IsEnabled && i < 40; ++i) await Task.Delay(25);
+            Check(save.IsEnabled, "initial save command");
+        }
+
         static async Task Open(Controller pacer, int? initial, DateTimeOffset? reset, Func<int?, bool> save,
             Action<Window> inspect)
         {
@@ -46,7 +54,7 @@ namespace Pacer
             await Task.Delay(120);
             if (showing.Task.IsCompleted) await showing.Task;
             var dialog = owner.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
-            try { inspect(dialog); }
+            try { await WaitForSave(dialog); inspect(dialog); }
             finally { if (dialog.IsVisible) dialog.Close(); }
             await showing.Task;
         }
@@ -98,6 +106,7 @@ namespace Pacer
                 var dialog = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
                 try
                 {
+                    await WaitForSave(dialog);
                     Check(dialog.IsActive, "allowance editor active above pinned dashboard");
                     var field = (TextBox)dialog.FindName("Time");
                     if (input != null)
@@ -152,7 +161,7 @@ namespace Pacer
                         ((Button)dialog.FindName("Cancel")).IsCancel &&
                         AutomationProperties.GetName(time) == "Local time", "keyboard and accessible names");
                     CheckColors(dialog, pacer.Window, "system");
-                    foreach (var theme in ThemeCatalog.Load().Themes)
+                    foreach (var theme in pacer.Appearance.Catalog.Themes)
                     {
                         appearance.Select(theme);
                         CheckColors(dialog, pacer.Window, theme.Id);

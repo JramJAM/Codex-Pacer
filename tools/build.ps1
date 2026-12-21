@@ -2,9 +2,6 @@
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 try {
-    if ((Get-Content -Raw -LiteralPath 'src/modern-color-schemes.json').Contains("`r`n")) {
-        throw 'Catalog line endings changed. Restore the reviewed export or prepare the archive with git -c core.autocrlf=false archive.'
-    }
     . "$PSScriptRoot\icon.ps1"
     $icon = Join-Path ([IO.Path]::GetTempPath()) ("Pacer-" + [guid]::NewGuid() + ".ico")
     New-PacerIcon $icon
@@ -19,7 +16,7 @@ try {
     $options = @("/win32icon:$icon",'/nologo','/optimize+','/warnaserror+','/win32manifest:src\Windows.manifest',
         '/resource:src\Dashboard.xaml,Dashboard.xaml', '/resource:src\Themes.xaml,Themes.xaml',
         '/resource:src\Controls.xaml,Controls.xaml', '/resource:src\AllowanceDialog.xaml,AllowanceDialog.xaml',
-        '/resource:src\modern-color-schemes.json,modern-color-schemes.json')
+        '/resource:src\ThemeManager.xaml,ThemeManager.xaml')
     if ($Test) {
         $file = Join-Path ([IO.Path]::GetTempPath()) ("PacerChecks-" + [guid]::NewGuid() + ".exe")
         try {

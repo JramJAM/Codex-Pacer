@@ -15,7 +15,7 @@ namespace Pacer
         readonly AlwaysOnTopChoice stacking;
         readonly ForecastInterval forecast;
         readonly AppearanceChoice appearance;
-        readonly ThemeCatalog catalog = ThemeCatalog.Load();
+        readonly ThemeCatalog catalog;
         readonly CancellationTokenSource stop = new CancellationTokenSource();
         DateTimeOffset due;
         Task<Reading> reading;
@@ -29,11 +29,14 @@ namespace Pacer
             stacking = new AlwaysOnTopChoice(config);
             forecast = new ForecastInterval(config);
             appearance = new AppearanceChoice(config);
+            catalog = ThemeCatalog.Load(config);
         }
 
         object Handle(string[] command)
         {
             string alert = null;
+            string themeError = null;
+            object themes = null;
             bool compact = command[0] == "compact";
             switch (command[1])
             {
@@ -66,6 +69,15 @@ namespace Pacer
                 case "theme":
                     var key = command[2];
                     appearance.Set(key == "system" ? (bool?)null : key == "dark", catalog.Find(key));
+                    break;
+                case "import-themes": case "remove-theme":
+                    bool removing = command[1] == "remove-theme";
+                    themeError = removing ? catalog.Remove(command[2]) : catalog.Import(command[2]);
+                    if (themeError == null)
+                    {
+                        if (removing && appearance.ThemeId == command[2]) appearance.Set(null);
+                        themes = ThemeList();
+                    }
                     break;
             }
             if (reading != null && reading.IsCompleted)
@@ -103,16 +115,15 @@ namespace Pacer
                 ForecastSeconds = forecast.Seconds,
                 TickDelay = reading != null ? 200 : forecast.Delay(DateTimeOffset.Now, due),
                 Checking = reading != null, Alert = alert,
+                ThemeError = themeError, Themes = themes,
                 Theme = theme != null ? theme.Id : appearance.Dark == null ? "system" : appearance.Dark.Value ? "dark" : "light"
             };
         }
 
-        static void Main(string[] args)
+        object ThemeList()
         {
-            var engine = new Engine(args[0], args[1]);
-            var json = new JavaScriptSerializer();
             var themes = new System.Collections.Generic.List<object>();
-            foreach (var theme in engine.catalog.Themes)
+            foreach (var theme in catalog.Themes)
             {
                 var roles = new System.Collections.Generic.Dictionary<string, string>();
                 foreach (var pair in theme.Roles)
@@ -120,9 +131,17 @@ namespace Pacer
                 var swatches = Array.ConvertAll(theme.Swatches, c => "#" + (c.ToArgb() & 0xffffff).ToString("X6"));
                 themes.Add(new { theme.Id, theme.Name, theme.Dark, theme.Description, Swatches = swatches, Roles = roles });
             }
+            return themes;
+        }
+
+        static void Main(string[] args)
+        {
+            var engine = new Engine(args[0], args[1]);
+            // Resolved role colors can be longer than the swatch IDs stored on disk.
+            var json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
             try
             {
-                Console.WriteLine(json.Serialize(themes));
+                Console.WriteLine(json.Serialize(engine.ThemeList()));
                 string line;
                 while ((line = Console.ReadLine()) != null)
                     Console.WriteLine(json.Serialize(engine.Handle(json.Deserialize<string[]>(line))));
