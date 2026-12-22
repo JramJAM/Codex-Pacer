@@ -147,8 +147,8 @@ namespace Pacer
                 var scroll = (ScrollViewer)screen.Content;
                 Check(goal.Text.Contains("3h 15m to reach\u00a0zero.") && scroll.ScrollableWidth < 1 &&
                     scroll.ScrollableHeight < 1, "compact pause fits at " + scale);
-                Check(Math.Abs(screen.ActualWidth - Math.Ceiling(322 * scale)) < 1 &&
-                    Math.Abs(screen.ActualHeight - Math.Ceiling(134 * scale)) < 1, "original compact bounds");
+                Check(Math.Abs(screen.ActualWidth - Math.Ceiling(300 * scale)) < 1 &&
+                    Math.Abs(screen.ActualHeight - Math.Ceiling(134 * scale)) < 1, "narrow compact bounds");
                 CompactTests.CheckCardLayout(screen);
                 capture(screen, "pause-" + (int)(scale * 100));
                 view.Draw(sample(0), now, false, null, null);
@@ -164,6 +164,13 @@ namespace Pacer
                 Check(scroll.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
                     scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "two-line reset fits at " + scale);
                 capture(screen, "long-reset-" + (int)(scale * 100));
+                var percent = new Plan(new Reading(99.8m, now.AddMinutes(10070)), now, TimeZoneInfo.Utc, 100);
+                view.Draw(percent, now, false, null, null);
+                screen.UpdateLayout();
+                CompactTests.CheckCardLayout(screen);
+                var summary = (TextBlock)screen.FindName("CompactSummary");
+                Check(summary.ActualHeight <= summary.LineHeight + 1, "two decimal percentages on one line at " + scale);
+                capture(screen, "percent-" + (int)(scale * 100));
                 placement.SetCompact(false, scale);
             }
             view.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);

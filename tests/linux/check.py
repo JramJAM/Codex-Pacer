@@ -955,9 +955,18 @@ def run():
             style = w.switch.get_style_context()
             flags = w.switch.get_state_flags()
             assert top == style.get_padding(flags).top + style.get_border(flags).top
-            for item in (w.card.status, w.card.advice, w.card.goal, w.card.detail, w.notice):
+            # Keep the previous meter and text widths even when GTK enlarges the fonts.
+            content = w.card.detail.get_parent()
+            expected = max(288, meter.get_allocated_width() + content.get_preferred_width()[1])
+            border = style.get_border(flags)
+            assert w.get_size().width == expected + 10 + border.left + border.right
+            assert meter.get_allocated_width() + content.get_allocated_width() == expected
+            for item in (w.card.left, w.card.unit, w.card.status, w.card.advice,
+                         w.card.goal, w.card.detail, w.notice):
                 if item.get_visible():
                     assert item.translate_coordinates(w, 0, item.get_allocated_height())[1] < w.get_size().height
+                    assert not item.get_layout().is_ellipsized()
+                    assert item.get_layout().get_pixel_size().width <= item.get_allocated_width()
                     assert item.get_layout().get_pixel_size().height <= item.get_allocated_height()
 
         check_compact_layout()

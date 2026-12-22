@@ -170,7 +170,7 @@ namespace Pacer
 
         void PlaceWidget(Rectangle bounds, double textScale)
         {
-            bounds.Width = (int)Math.Ceiling(322 * textScale);
+            bounds.Width = (int)Math.Ceiling(300 * textScale);
             bounds.Height = (int)Math.Ceiling(134 * textScale);
             Place(bounds);
         }

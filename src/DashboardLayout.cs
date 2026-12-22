@@ -193,11 +193,12 @@ namespace Pacer
                 new Thickness(0) : new Thickness(NarrowInset, 2, NarrowInset, 8);
             var overview = (Border)window.FindName("Overview");
             overview.MinHeight = IsCompact ? Math.Floor(scroll.ActualHeight / (MinimumDensity * TextScale)) : 0;
-            overview.Padding = new Thickness(CardPadding);
-            bool stacked = width < (IsCompact ? 350 : 380);
+            // Trade horizontal padding for width without scaling the dial or text.
+            overview.Padding = IsCompact ? new Thickness(3, CardPadding, 3, CardPadding) : new Thickness(CardPadding);
+            bool stacked = !IsCompact && width < 380;
             var dial = (Grid)window.FindName("Dial");
             DockPanel.SetDock(dial, stacked ? Dock.Top : Dock.Left);
-            dial.Margin = stacked ? new Thickness(0, 0, 0, 14) : new Thickness(0, 0, IsCompact ? 14 : 21, 0);
+            dial.Margin = stacked ? new Thickness(0, 0, 0, 14) : new Thickness(0, 0, IsCompact ? 2 : 21, 0);
         }
     }
 }

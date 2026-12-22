@@ -66,6 +66,11 @@ namespace Pacer
         {
             var summary = (TextBlock)window.FindName("CompactSummary");
             var text = summary.TransformToAncestor(window).TransformBounds(new Rect(summary.RenderSize));
+            var dial = (Grid)window.FindName("Dial");
+            // The previous 322-unit layout provided about 208 units before the body transform.
+            Check(dial.ActualWidth >= 131 && summary.ActualWidth >= 207 &&
+                dial.TranslatePoint(new Point(dial.ActualWidth, 0), summary).X < 0,
+                "full-size dial beside the original text column " + dial.RenderSize + " / " + summary.RenderSize);
             Check(summary.IsVisible && new Rect(window.RenderSize).Contains(text) &&
                 !((Slider)window.FindName("CompactOpacity")).IsVisible, "summary fits without slider " + text);
         }
@@ -303,7 +308,7 @@ namespace Pacer
                 CheckCorners(w, true);
                 SettingsTests.CheckTopmost(w, pinned);
                 Check(w.ShowInTaskbar && w.WindowStyle == WindowStyle.None && w.ResizeMode == ResizeMode.NoResize &&
-                    Math.Abs(w.ActualWidth - 322) < 1 && Math.Abs(w.ActualHeight - 134) < 1 && !daily.IsVisible &&
+                    Math.Abs(w.ActualWidth - 300) < 1 && Math.Abs(w.ActualHeight - 134) < 1 && !daily.IsVisible &&
                     summary.IsVisible && ((Grid)w.FindName("Dial")).IsVisible &&
                     !((TextBlock)w.FindName("Forecast")).IsVisible &&
                     !toggle.IsVisible && !refresh.IsVisible && !footerStatus.IsVisible &&
@@ -397,7 +402,7 @@ namespace Pacer
             Click(toggle);
             await Task.Delay(220);
             CheckCorners(w, true);
-            Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 483) < 1 &&
+            Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 450) < 1 &&
                 Math.Abs(w.ActualHeight - 201) < 1 && !toggle.IsVisible && status.IsVisible &&
                 scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "large text in compact mode");
             CheckCardLayout(w);

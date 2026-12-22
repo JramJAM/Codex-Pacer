@@ -107,7 +107,7 @@ class Card:
         for item in (self.advice, self.goal, self.detail):
             item.set_max_width_chars(22 if compact else 30)
             content.add(item)
-        self.box = Gtk.Box(spacing=12)
+        self.box = Gtk.Box(spacing=2 if compact else 12)
         self.box.pack_start(wheel, False, False, 0)
         self.box.pack_start(content, True, True, 0)
 
@@ -203,7 +203,8 @@ class Widget(Gtk.ApplicationWindow):
             self.get_style_context().add_class("widget-window")
         self.set_resizable(False)
         self.card = Card(True)
-        self.card.box.set_size_request(300, -1)
+        # Leave 288 pixels for the meter and text, plus their two-pixel gap.
+        self.card.box.set_size_request(290, -1)
         self.notice = label()
         self.notice.set_max_width_chars(22)
         content = self.card.detail.get_parent()
