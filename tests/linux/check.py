@@ -183,7 +183,7 @@ def check_compact_restart():
             check_x11_above(app.window, True)
             assert list(app.style.themes) == ["sample-3", "sample-4", "sample-5", "sample-6"]
             assert app.style.current == "system"
-            assert app.widget.transparency.scale.get_value() == 75
+            assert app.full.settings.opacity.scale.get_value() == 75
             expected = .75 if app.widget.is_composited() else 1
             print("GTK compact restart opacity", expected, flush=True)
             assert abs(Gtk.Widget.get_opacity(app.widget) - expected) < .005
@@ -317,12 +317,55 @@ def run():
         finally:
             card.fraction = original
 
+    def check_opacity():
+        button = app.full.settings
+        menu = button.get_popover()
+        opacity = button.opacity
+        slider = opacity.scale
+        assert slider.get_can_focus() and slider.is_ancestor(menu) and not slider.get_mapped()
+        assert slider.get_accessible().get_name() == "Compact Mode opacity (percent)"
+        caption = slider.list_mnemonic_labels()[0]
+        assert caption.get_text() == "Compact Mode opacity"
+        adjustment = slider.get_adjustment()
+        assert (adjustment.get_lower(), adjustment.get_upper(), slider.get_value()) == (50, 100, 100)
+        assert not opacity.preference.path.exists()
+        button.grab_focus()
+        button.clicked()
+        yield
+        assert menu.get_mapped() and slider.get_mapped()
+        # Wayland can defer the first allocation until the next frame.
+        menu.check_resize()
+        button.forecast.grab_focus()
+        menu.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        assert app.full.get_focus() == slider
+        assert opacity.value.get_text() == "100%"
+        yield
+        snapshot("settings", menu)
+        w = app.widget
+        with patch.object(w, "is_composited", return_value=True):
+            for step, percent in ((Gtk.ScrollType.STEP_BACKWARD, 99), (Gtk.ScrollType.PAGE_BACKWARD, 94),
+                                  (Gtk.ScrollType.START, 50), (Gtk.ScrollType.END, 100)):
+                slider.emit("move-slider", step)
+                assert abs(Gtk.Widget.get_opacity(w) - percent / 100) < .005
+                assert Gtk.Widget.get_opacity(app.full) == 1 and menu.get_mapped()
+                assert opacity.value.get_text() == f"{percent}%"
+                assert f"{percent}%" in slider.get_accessible().get_description()
+            slider.set_value(75)
+        with patch.object(w, "is_composited", return_value=False):
+            w.emit("composited-changed")
+            assert Gtk.Widget.get_opacity(w) == 1 and "compositing" in slider.get_tooltip_text()
+        w.emit("composited-changed")
+        app.key(app.full, SimpleNamespace(keyval=Gdk.KEY_Escape))
+        yield
+        assert app.full.get_mapped() and app.full.get_focus() == button
+        assert not slider.get_mapped() and opacity.preference.path.read_text() == "75"
+
     def check_startup():
         button = app.full.settings
-        menu = button.get_popup()
+        menu = button.get_popover()
         item = button.startup
-        assert menu.get_children() == [button.allowance, item, button.topmost, button.forecast]
-        assert isinstance(item, Gtk.CheckMenuItem)
+        assert menu.get_child().get_children()[:4] == [button.allowance, item, button.topmost, button.forecast]
+        assert isinstance(item, Gtk.CheckButton)
         assert button.get_accessible().get_name() == button.get_tooltip_text() == "Settings"
 
         def check_state(value):
@@ -339,20 +382,20 @@ def run():
         assert menu.get_mapped() and button.get_active()
         assert button.allowance.get_child().get_text() == "Daily allowance time…"
         check_state(False)
-        menu.select_item(item)
-        assert menu.get_selected_item() == item
-        menu.activate_item(item, True)
+        item.grab_focus()
+        assert app.full.get_focus() == item
+        item.clicked()
         assert not menu.get_visible() and startup_enabled()
         check_state(True)
         button.clicked()
         check_state(True)
         with patch("pacer.set_startup", side_effect=PermissionError) as write:
-            menu.activate_item(item, True)
+            item.clicked()
             write.assert_called_once_with(False)
         assert startup_enabled() and app.startup_warning and app.full.labels["Notice"].get_visible()
         check_state(True)
         button.clicked()
-        menu.activate_item(item, True)
+        item.clicked()
         assert not startup_enabled() and not app.startup_warning
         check_state(False)
 
@@ -362,24 +405,24 @@ def run():
             set_startup(True)
             button.clicked()
             check_state(True)
-            menu.deactivate()
+            menu.hide()
             entry.write_text("managed externally")
             button.clicked()
             check_state(None)
             assert app.startup_warning and button.allowance.get_sensitive()
-            menu.deactivate()
+            menu.hide()
             assert entry.read_text() == "managed externally"
             entry.unlink()
             button.clicked()
             check_state(False)
-            menu.deactivate()
+            menu.hide()
             assert not app.startup_warning
             write.assert_not_called()
 
     def check_intervals():
         button = app.full.settings
-        menu = button.get_popup()
-        submenu = button.forecast.get_submenu()
+        menu = button.get_popover()
+        submenu = button.forecast.get_popup()
         items = submenu.get_children()
         seconds = (5, 15, 30, 60)
         assert len(items) == len(seconds)
@@ -393,14 +436,14 @@ def run():
             assert app.data["ForecastSeconds"] == value
             assert [s for s, item in zip(seconds, items) if item.get_active()] == [value]
             label = f"Forecast refresh ({value} seconds)"
-            assert button.forecast.get_child().get_text() == button.forecast.get_accessible().get_name() == label
+            assert button.forecast.get_label().lstrip("_") == button.forecast.get_accessible().get_name() == label
 
         selected(60)
         for value, item in zip(seconds, items):
             button.grab_focus()
             button.clicked()
-            menu.select_item(button.forecast)
-            menu.emit("move-current", Gtk.MenuDirectionType.CHILD)
+            button.forecast.grab_focus()
+            button.forecast.clicked()
             # GTK can defer opening a submenu until the desktop's popup delay.
             deadline = time.monotonic() + 2
             while not submenu.get_mapped() and time.monotonic() < deadline:
@@ -430,7 +473,7 @@ def run():
     def check_topmost(enabled):
         item = app.full.settings.topmost
         label = "Always on top (On)" if enabled else "Always on top (Off)"
-        assert isinstance(item, Gtk.CheckMenuItem)
+        assert isinstance(item, Gtk.CheckButton)
         assert item.get_child().get_text() == item.get_accessible().get_name() == label
         assert item.get_accessible().get_description() == item.get_tooltip_text()
         assert item.get_active() == app.data["AlwaysOnTop"] == enabled
@@ -439,13 +482,13 @@ def run():
 
     def toggle_topmost(enabled):
         button = app.full.settings
-        menu = button.get_popup()
+        menu = button.get_popover()
         button.grab_focus()
         button.clicked()
-        menu.select_item(button.topmost)
+        button.topmost.grab_focus()
         with patch.object(app.full, "set_keep_above", wraps=app.full.set_keep_above) as full, \
                 patch.object(app.widget, "set_keep_above", wraps=app.widget.set_keep_above) as compact:
-            menu.activate_item(button.topmost, True)
+            button.topmost.clicked()
             yield
             while "topmost" in app.pending or "normal" in app.pending:
                 yield
@@ -472,7 +515,7 @@ def run():
         assert button.get_allocated_height() == palette.get_allocated_height()
         assert button.translate_coordinates(palette, button.get_allocated_width(), 0) == (-6, 0)
         button.clicked()
-        button.get_popup().activate_item(button.allowance, True)
+        button.allowance.clicked()
         yield
         assert button.picker.get_modal() and button.automatic.get_active()
         assert not button.entry.is_sensitive()
@@ -487,7 +530,7 @@ def run():
 
         # Gtk.Entry emits activate on Enter and invokes the dialog's default response.
         for text, expected in (("2", 120), ("1430", 870)):
-            button.allowance.activate()
+            button.allowance.clicked()
             button.custom.set_active(True)
             assert button.entry.get_selection_bounds() == (0, 5)
             button.entry.set_text(text)
@@ -498,7 +541,7 @@ def run():
                     break
             assert not button.picker and app.data["AllowanceTime"] == expected
             assert format_time(expected) == button.allowance.get_tooltip_text()
-        button.allowance.activate()
+        button.allowance.clicked()
         assert button.entry.get_text() == "14:30"
         button.entry.set_text("25:00")
         button.entry.emit("activate")
@@ -514,7 +557,7 @@ def run():
         hold = Path.home() / "hold"
         hold.touch()
         app.refresh()
-        button.allowance.activate()
+        button.allowance.clicked()
         button.custom.set_active(True)
         button.entry.set_text(f"7:{minute}")
         button.automatic.set_active(True)
@@ -539,7 +582,7 @@ def run():
                                 input='["full","tick"]\n', text=True, capture_output=True, check=True, timeout=5)
         restored = json.loads(result.stdout.splitlines()[1])
         assert restored["AllowanceTime"] == value and str(minute) in restored["Texts"]["Next"]
-        button.allowance.activate()
+        button.allowance.clicked()
         assert button.custom.get_active() and button.entry.get_text() == f"07:{minute}"
         button.automatic.set_active(True)
         button.picker.response(Gtk.ResponseType.OK)
@@ -822,6 +865,20 @@ def run():
             toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
             assert toolbar.picker is None and app.full.get_focus() == toolbar.palette
             assert app.style.current == theme_id
+            settings = app.full.settings
+            settings.clicked()
+            scale = settings.opacity.scale
+            scale.grab_focus()
+            scale.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            yield
+            yield
+            assert scale.get_mapped() and app.full.get_focus() == scale
+            snapshot("settings-" + theme_id, settings.get_popover())
+            scale.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+            scale.set_sensitive(False)
+            yield
+            scale.set_sensitive(True)
+            settings.get_popover().hide()
             for before in (True, False):
                 expected = dark if before else not dark
                 action = "Switch to light mode" if expected else "Switch to dark mode"
@@ -863,6 +920,8 @@ def run():
         toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
         assert toolbar.picker is None and app.style.current == "system"
         yield from toggle_topmost(True)
+        yield from check_opacity()
+        opacity = app.full.settings.opacity
         app.full.compact.clicked()
         yield
         w = app.widget
@@ -887,13 +946,6 @@ def run():
             assert right < w.get_size().width and top >= 0
 
         check_return_position()
-        opacity = w.transparency
-        slider, icon = opacity.get_children()
-        assert slider.get_can_focus() and not slider.get_draw_value() and not slider.is_ancestor(w.switch)
-        assert slider.get_accessible().get_name() == "Compact window opacity (percent)"
-        adjustment = slider.get_adjustment()
-        assert (adjustment.get_lower(), adjustment.get_upper(), slider.get_value()) == (50, 100, 100)
-        assert not opacity.preference.path.exists()
 
         def check_compact_layout():
             # The original compact card wrapped the meter in equal vertical insets.
@@ -903,42 +955,19 @@ def run():
             style = w.switch.get_style_context()
             flags = w.switch.get_state_flags()
             assert top == style.get_padding(flags).top + style.get_border(flags).top
-            x, y = slider.translate_coordinates(w, 0, 0)
-            right, bottom = icon.translate_coordinates(w, icon.get_allocated_width(), icon.get_allocated_height())
-            assert x > meter.translate_coordinates(w, meter.get_allocated_width(), 0)[0]
             for item in (w.card.status, w.card.advice, w.card.goal, w.card.detail, w.notice):
                 if item.get_visible():
-                    assert y >= item.translate_coordinates(w, 0, item.get_allocated_height())[1]
+                    assert item.translate_coordinates(w, 0, item.get_allocated_height())[1] < w.get_size().height
                     assert item.get_layout().get_pixel_size().height <= item.get_allocated_height()
-            assert x + slider.get_allocated_width() < right < w.get_size().width and bottom < w.get_size().height
-            assert y + slider.get_allocated_height() < w.get_size().height
 
         check_compact_layout()
         w.child_focus(Gtk.DirectionType.TAB_FORWARD)
         assert w.get_focus() == w.back
-        w.child_focus(Gtk.DirectionType.TAB_FORWARD)
-        assert w.get_focus() == slider
         w.child_focus(Gtk.DirectionType.TAB_BACKWARD)
-        assert w.get_focus() == w.back
-        w.child_focus(Gtk.DirectionType.TAB_FORWARD)
-        assert w.get_focus() == slider
-        app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
-        for percent in (50, 100, 75):
-            slider.set_value(percent)
-            expected = percent / 100 if w.is_composited() else 1
-            assert abs(Gtk.Widget.get_opacity(w) - expected) < .005
-        with patch.object(w, "is_composited", return_value=True):
-            for percent in (50, 100, 75):
-                slider.set_value(percent)
-                assert abs(Gtk.Widget.get_opacity(w) - percent / 100) < .005
-                assert Gtk.Widget.get_opacity(app.full) == 1
-                assert f"{percent}%" in slider.get_accessible().get_description()
-        with patch.object(w, "is_composited", return_value=False):
-            w.emit("composited-changed")
-            assert Gtk.Widget.get_opacity(w) == 1 and "compositing" in slider.get_tooltip_text()
-        w.emit("composited-changed")
-        yield
-        assert app.data["Weekly"] and w.get_focus() == slider and w.start is None
+        assert w.get_focus() == w.switch
+        assert w.get_child().get_children() == [w.switch, w.back]
+        expected = .75 if w.is_composited() else 1
+        assert abs(Gtk.Widget.get_opacity(w) - expected) < .005
         w.back.clicked()
         yield
         assert app.full.get_mapped() and not app.place.compact and app.data["Weekly"]
@@ -965,6 +994,8 @@ def run():
         w.release(w.switch, event)
         yield
         assert moves and not app.data["Weekly"]
+        w.check_resize()
+        snapshot("widget-daily")
         check_return_position()
         check_compact_layout()
         w.back.grab_focus()

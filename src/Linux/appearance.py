@@ -158,46 +158,34 @@ def draw_preview(widget, ctx, theme):
         ctx.stroke()
 
 
-def draw_transparency(widget, ctx):
-    style = widget.get_style_context()
-    Gdk.cairo_set_source_rgba(ctx, style.get_color(widget.get_state_flags()))
-    ctx.translate(widget.get_allocated_width() / 2, widget.get_allocated_height() / 2)
-    ctx.rectangle(-6.5, -6.5, 13, 13)
-    ctx.set_line_width(1)
-    ctx.stroke()
-    ctx.rectangle(-6, -6, 6, 12)
-    for x, y in ((0, -6), (3, -3), (0, 0), (3, 3)):
-        ctx.rectangle(x, y, 3, 3)
-    ctx.fill()
-
-
 class CompactOpacity(Gtk.Box):
     def __init__(self, owner):
-        super().__init__(spacing=2, halign=Gtk.Align.END, valign=Gtk.Align.END,
-                         margin_end=12, margin_bottom=4)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=6)
         self.owner = owner
         self.preference = OpacityPreference(directory("XDG_CONFIG_HOME", ".config"))
         self.pending = 0
         self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 50, 100, 1)
         self.scale.set_draw_value(False)
         self.scale.set_round_digits(0)
-        self.scale.set_size_request(112, -1)
         self.scale.get_style_context().add_class("compact-opacity")
         self.scale.set_increments(1, 5)
         self.scale.set_value(self.preference.percent)
-        self.scale.get_accessible().set_name("Compact window opacity (percent)")
+        self.scale.get_accessible().set_name("Compact Mode opacity (percent)")
         self.scale.connect("value-changed", self.changed)
+        header = Gtk.Box(spacing=12)
+        caption = Gtk.Label.new_with_mnemonic("Compact Mode _opacity")
+        caption.set_mnemonic_widget(self.scale)
+        header.add(caption)
+        self.value = Gtk.Label(width_chars=5, xalign=1)
+        header.pack_end(self.value, False, False, 0)
+        self.add(header)
         self.add(self.scale)
-        icon = Gtk.DrawingArea(width_request=16, height_request=16, valign=Gtk.Align.CENTER)
-        icon.set_tooltip_text("Compact window opacity")
-        icon.connect("draw", draw_transparency)
-        self.add(icon)
         owner.connect("composited-changed", self.apply)
-        owner.connect("hide", self.flush)
         self.apply()
 
     def apply(self, *_):
         percent = round(self.scale.get_value())
+        self.value.set_text(f"{percent}%")
         supported = self.owner.is_composited()
         Gtk.Widget.set_opacity(self.owner, percent / 100 if supported else 1)
         hint = f"Compact Mode opacity: {percent}%"

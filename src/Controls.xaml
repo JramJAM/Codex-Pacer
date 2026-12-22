@@ -139,13 +139,13 @@
         <ControlTemplate TargetType="Slider">
           <Grid Background="Transparent">
             <Border Name="FocusRing" CornerRadius="5" BorderThickness="1"/>
-            <Border Name="Rail" Height="3" Margin="8,0" CornerRadius="1.5" Background="{DynamicResource Secondary}"/>
+            <Border Name="Rail" Height="3" Margin="8,0" CornerRadius="1.5" Background="{TemplateBinding Foreground}"/>
             <Track Name="PART_Track" Margin="3,0" VerticalAlignment="Center" Height="22">
               <Track.DecreaseRepeatButton>
                 <RepeatButton Style="{StaticResource ScrollPage}" Command="Slider.DecreaseLarge"/>
               </Track.DecreaseRepeatButton>
               <Track.Thumb>
-                <Thumb Name="Handle" Width="18" Background="{DynamicResource Ink}">
+                <Thumb Name="Handle" Width="18" Background="{TemplateBinding Foreground}">
                   <Thumb.Template>
                     <ControlTemplate TargetType="Thumb">
                       <Grid Background="Transparent">
@@ -168,11 +168,11 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Handle" Property="Background" Value="{DynamicResource Focus}"/>
-              <Setter TargetName="Rail" Property="Background" Value="{DynamicResource Ink}"/>
+              <Setter TargetName="Rail" Property="Height" Value="4"/>
             </Trigger>
             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-              <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource Focus}"/>
+              <Setter TargetName="FocusRing" Property="BorderBrush"
+                      Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Handle" Property="Background" Value="{DynamicResource Disabled}"/>

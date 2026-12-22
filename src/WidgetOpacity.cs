@@ -7,6 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 
@@ -16,24 +17,37 @@ namespace Pacer
     {
         readonly Window window;
         readonly Slider slider;
+        readonly TextBlock percentage;
         readonly DispatcherTimer save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        bool compact, addedLayer;
+        bool addedLayer;
         string error;
         internal string Notice { get { return error ?? Warning; } }
 
         internal WidgetOpacity(Window window, string directory)
             : base(Path.Combine(directory, "opacity.txt"), 100, "compact opacity",
-                "Invalid compact opacity. Adjust the slider in Compact Mode to repair it.",
+                "Invalid compact opacity. Adjust Compact Mode opacity in Settings to repair it.",
                 Parse, value => value.ToString(CultureInfo.InvariantCulture))
         {
             this.window = window;
             slider = (Slider)window.FindName("CompactOpacity");
+            percentage = (TextBlock)window.FindName("OpacityPercent");
+            var item = (MenuItem)window.FindName("OpacitySetting");
+            var menu = ((Button)window.FindName("Settings")).ContextMenu;
+            // Keep vertical navigation in the menu and horizontal adjustments on the slider.
+            item.GotKeyboardFocus += (sender, e) => {
+                if (e.OriginalSource == item) slider.Focus();
+            };
+            slider.PreviewKeyDown += (sender, e) => {
+                if (e.Key != Key.Up && e.Key != Key.Down) return;
+                ((MenuItem)window.FindName(e.Key == Key.Up ? "ForecastRefresh" : "AllowanceTime")).Focus();
+                e.Handled = true;
+            };
+            menu.Closed += delegate { Flush(); };
             slider.Value = Value;
-            UpdateTip();
+            UpdateLabel();
             save.Tick += delegate { Flush(); };
             slider.ValueChanged += delegate {
-                if (!compact) return;
-                Apply((int)Math.Round(slider.Value));
+                UpdateLabel();
                 save.Stop();
                 save.Start();
             };
@@ -52,19 +66,19 @@ namespace Pacer
             if (!save.IsEnabled) return;
             save.Stop();
             Set((int)Math.Round(slider.Value));
-            UpdateTip();
+            UpdateLabel();
         }
 
         internal void SetCompact(bool enabled)
         {
-            compact = enabled;
-            if (!enabled) Flush();
+            Flush();
             Apply(enabled ? (int)Math.Round(slider.Value) : 100);
         }
 
-        void UpdateTip()
+        void UpdateLabel()
         {
-            slider.ToolTip = Notice ?? "Compact window opacity " + slider.Value.ToString("0") + "%";
+            percentage.Text = slider.Value.ToString("0") + "%";
+            slider.ToolTip = Notice ?? "Compact Mode opacity " + percentage.Text;
         }
 
         // WPF element opacity blends with the window background. Use native
@@ -113,8 +127,8 @@ namespace Pacer
                 addedLayer = false;
                 SetWindowLong(hwnd, ExtendedStyle, GetWindowLong(hwnd, ExtendedStyle) & ~Layered);
             }
-            error = ok ? null : "Windows could not change the compact window opacity. Adjust the slider to retry.";
-            UpdateTip();
+            error = ok ? null : "Windows could not change the compact window opacity. Adjust it in Settings and reopen Compact Mode.";
+            UpdateLabel();
         }
     }
 }

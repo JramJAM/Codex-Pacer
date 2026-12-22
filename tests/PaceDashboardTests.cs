@@ -149,19 +149,20 @@ namespace Pacer
                     scroll.ScrollableHeight < 1, "compact pause fits at " + scale);
                 Check(Math.Abs(screen.ActualWidth - Math.Ceiling(322 * scale)) < 1 &&
                     Math.Abs(screen.ActualHeight - Math.Ceiling(134 * scale)) < 1, "original compact bounds");
-                CompactTests.CheckSlider(screen);
+                CompactTests.CheckCardLayout(screen);
                 capture(screen, "pause-" + (int)(scale * 100));
                 view.Draw(sample(0), now, false, null, null);
                 await Task.Delay(100);
                 CheckTip(screen, -1, 66, 5);
-                CompactTests.CheckSlider(screen);
+                CompactTests.CheckCardLayout(screen);
                 Check(scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "compact reset fits at " + scale);
                 capture(screen, "reset-" + (int)(scale * 100));
                 // A date with a long local time can wrap below a two-line message.
                 ((TextBlock)screen.FindName("CompactSummary")).Text = "Reset Wednesday, September 30  ·  11:59 PM";
                 screen.UpdateLayout();
-                CompactTests.CheckSlider(screen);
-                Check(scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "two-line reset fits at " + scale);
+                CompactTests.CheckCardLayout(screen);
+                Check(scroll.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
+                    scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "two-line reset fits at " + scale);
                 capture(screen, "long-reset-" + (int)(scale * 100));
                 placement.SetCompact(false, scale);
             }

@@ -45,9 +45,8 @@ namespace Pacer
         internal static void CheckOpacity(Window window, int? compactPercent)
         {
             var slider = (Slider)window.FindName("CompactOpacity");
-            var icon = (FrameworkElement)window.FindName("OpacityIcon");
-            Check(slider.IsVisible == compactPercent.HasValue && icon.IsVisible == compactPercent.HasValue &&
-                (!compactPercent.HasValue || slider.Value == compactPercent.Value), "compact opacity control state");
+            Check(window.FindName("OpacityIcon") == null && (!compactPercent.HasValue ||
+                (!slider.IsVisible && slider.Value == compactPercent.Value)), "opacity is a dashboard setting");
 
             // Inspect the native surface. WPF's Opacity property alone cannot establish window alpha.
             var handle = new WindowInteropHelper(window).Handle;
@@ -63,73 +62,79 @@ namespace Pacer
                 "native window opacity " + percent + "% got alpha " + alpha + ", flags " + flags);
         }
 
-        static Rect Bounds(Window window, FrameworkElement element)
+        internal static void CheckCardLayout(Window window)
         {
-            return element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize));
+            var summary = (TextBlock)window.FindName("CompactSummary");
+            var text = summary.TransformToAncestor(window).TransformBounds(new Rect(summary.RenderSize));
+            Check(summary.IsVisible && new Rect(window.RenderSize).Contains(text) &&
+                !((Slider)window.FindName("CompactOpacity")).IsVisible, "summary fits without slider " + text);
         }
 
         internal static void CheckSlider(Window window)
         {
+            var menu = ((Button)window.FindName("Settings")).ContextMenu;
             var slider = (Slider)window.FindName("CompactOpacity");
-            var icon = (System.Windows.Shapes.Path)window.FindName("OpacityIcon");
+            var label = (TextBlock)window.FindName("OpacityPercent");
             var track = (Track)slider.Template.FindName("PART_Track", slider);
             var thumb = track.Thumb;
-            var area = new Rect(window.RenderSize);
-            var bar = Bounds(window, slider);
-            var glyph = Bounds(window, icon);
-            var summary = Bounds(window, (TextBlock)window.FindName("CompactSummary"));
-            Check(summary.Bottom <= bar.Top + .5 && glyph.Left > bar.Right && glyph.Left - bar.Right < 14 &&
-                bar.Left > area.Width / 2 && area.Height - bar.Bottom < 12,
-                "text clears bottom-right slider " + summary + " / " + bar + " / " + glyph);
-            Check(slider.IsVisible && slider.IsEnabled && slider.IsTabStop && slider.TabIndex == 2 &&
+            Check(slider.IsVisible && slider.IsEnabled && slider.IsTabStop &&
                 slider.Minimum == 50 && slider.Maximum == 100 &&
-                new SliderAutomationPeer(slider).GetName() == "Compact window opacity (percent)",
+                new SliderAutomationPeer(slider).GetName() == "Compact Mode opacity (percent)",
                 "accessible compact opacity slider");
-            Check(bar.Width > thumb.ActualWidth && bar.Height > 0 && glyph.Width > 0 && glyph.Height > 0 &&
-                area.Contains(bar) && area.Contains(glyph) && !bar.IntersectsWith(glyph),
-                "opacity slider and icon fit " + bar + ", " + glyph + " in " + area);
+            var area = new Rect(menu.RenderSize);
+            var bar = slider.TransformToAncestor(menu).TransformBounds(new Rect(slider.RenderSize));
+            var value = label.TransformToAncestor(menu).TransformBounds(new Rect(label.RenderSize));
+            Check(label.Text == slider.Value.ToString("0") + "%" && value.Bottom <= bar.Top &&
+                bar.Width > thumb.ActualWidth && bar.Height > 0 && area.Contains(bar) && area.Contains(value),
+                "opacity slider and percentage fit menu " + label.Text + " " + bar + " " + value);
             var center = new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2);
-            var hit = window.InputHitTest(thumb.TranslatePoint(center, window)) as DependencyObject;
+            var hit = menu.InputHitTest(thumb.TranslatePoint(center, menu)) as DependencyObject;
             Check(hit != null && (hit == thumb || thumb.IsAncestorOf(hit)), "opacity thumb receives hits");
             foreach (double edge in new[] { .1, .9 })
             {
-                var point = track.TranslatePoint(new Point(track.ActualWidth * edge, track.ActualHeight / 2), window);
-                hit = window.InputHitTest(point) as DependencyObject;
+                var point = track.TranslatePoint(new Point(track.ActualWidth * edge, track.ActualHeight / 2), menu);
+                hit = menu.InputHitTest(point) as DependencyObject;
                 Check(hit != null && (hit == slider || slider.IsAncestorOf(hit)), "opacity track receives hits");
             }
-            Check(((SolidColorBrush)icon.Fill).Color == ((SolidColorBrush)window.FindResource("Secondary")).Color &&
-                ((SolidColorBrush)thumb.Background).Color ==
-                ((SolidColorBrush)window.FindResource(slider.IsMouseOver ? "Focus" : "Ink")).Color,
-                "opacity icon and thumb follow the active theme");
+            Check(thumb.Background == ((MenuItem)window.FindName("OpacitySetting")).Foreground,
+                "opacity thumb follows the active theme");
         }
 
         static async Task ChangeOpacity(Window window, string directory)
         {
             var slider = (Slider)window.FindName("CompactOpacity");
-            var back = (Button)window.FindName("ReturnDashboard");
-            Check(back.Focus() && back.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) &&
-                slider.IsKeyboardFocused, "Tab from return to opacity");
-            var peer = new SliderAutomationPeer(slider);
-            var range = (IRangeValueProvider)peer.GetPattern(PatternInterface.RangeValue);
             var mode = (RadioButton)window.FindName("WeeklyMode");
             var weekly = mode.IsChecked;
             var bounds = window.RestoreBounds;
+            var menu = await SettingsTests.Open(window);
+            Check(slider.Value == (weekly == true ? 75 : 100), "saved opacity on menu reopen");
+            var forecast = (MenuItem)window.FindName("ForecastRefresh");
+            forecast.Focus();
+            forecast.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
+            Check(slider.IsKeyboardFocused, "navigate down to opacity from forecast, got " + Keyboard.FocusedElement);
+            var peer = new SliderAutomationPeer(slider);
+            var range = (IRangeValueProvider)peer.GetPattern(PatternInterface.RangeValue);
             foreach (int percent in new[] { 50, 100, 75 })
             {
                 range.SetValue(percent);
-                window.UpdateLayout();
-                CheckOpacity(window, percent);
+                menu.UpdateLayout();
+                CheckOpacity(window, null);
                 CheckSlider(window);
-                Check(window.RestoreBounds == bounds && mode.IsChecked == weekly && slider.IsKeyboardFocused,
-                    "opacity leaves placement, mode and focus intact");
+                Check(menu.IsOpen && window.RestoreBounds == bounds && mode.IsChecked == weekly &&
+                    slider.IsKeyboardFocused, "opacity leaves dashboard, menu and focus intact");
             }
             Slider.IncreaseSmall.Execute(null, slider);
-            CheckOpacity(window, 76);
+            Check(slider.Value == 76, "increment one percent");
             Slider.DecreaseSmall.Execute(null, slider);
+            Press(slider, Key.Up);
+            Check(forecast.IsKeyboardFocused && slider.Value == 75, "Up returns to Forecast refresh");
+            forecast.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
+            Press(slider, Key.Down);
+            Check(((MenuItem)menu.Items[0]).IsKeyboardFocused && slider.Value == 75, "Down wraps to first command");
             await Task.Delay(400);
-            CheckOpacity(window, 75);
             Check(File.ReadAllText(Path.Combine(directory, "opacity.txt")).Trim() == "75", "save compact opacity");
-            Check(((Button)window.FindName("SwitchPacing")).Focus(), "return focus to card");
+            menu.IsOpen = false;
+            await Task.Delay(90);
         }
 
         static void CheckDamagedOpacity(string directory)
@@ -257,7 +262,7 @@ namespace Pacer
             Check(summary.IsVisible && ((SolidColorBrush)summary.Foreground).Color ==
                 ((SolidColorBrush)window.FindResource("Ink")).Color && toggle.IsEnabled, "theme");
             CheckReturn(window);
-            CheckSlider(window);
+            CheckCardLayout(window);
             Press(card, Key.Escape);
         }
 
@@ -291,6 +296,7 @@ namespace Pacer
                 RestartTests.CheckFixedDashboard(w);
                 bool pinned = mode == weekly;
                 if (pinned) await SettingsTests.ToggleTopmost(w, true);
+                await ChangeOpacity(w, directory);
                 var full = w.RestoreBounds;
                 Click(toggle);
                 await Task.Delay(160);
@@ -304,8 +310,8 @@ namespace Pacer
                     card.IsKeyboardFocused && new ButtonAutomationPeer(card).GetHelpText().Contains("Escape"),
                     "focused card without footer");
                 Check(summary.Text.Contains(mode == daily ? "Next allowance" : "Pace target"), "metrics");
-                CheckOpacity(w, mode == daily ? 100 : 75);
-                await ChangeOpacity(w, directory);
+                CheckOpacity(w, 75);
+                CheckCardLayout(w);
                 await CheckCard(w, directory, mode);
                 CheckOpacity(w, 75);
                 Press(card, Key.F5);
@@ -394,7 +400,7 @@ namespace Pacer
             Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 483) < 1 &&
                 Math.Abs(w.ActualHeight - 201) < 1 && !toggle.IsVisible && status.IsVisible &&
                 scroll.ScrollableWidth < 1 && scroll.ScrollableHeight < 1, "large text in compact mode");
-            CheckSlider(w);
+            CheckCardLayout(w);
             CheckOpacity(w, 75);
             capture(w, "focused-contrast");
             Click(CheckReturn(w));
@@ -410,7 +416,7 @@ namespace Pacer
             pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);
             daily.IsChecked = true;
             await Task.Delay(240);
-            Console.WriteLine("Compact daily, weekly, live opacity, refresh, tray, large text and restore passed.");
+            Console.WriteLine("Compact daily, weekly, Settings opacity, refresh, tray, large text and restore passed.");
         }
     }
 }

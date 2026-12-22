@@ -121,6 +121,24 @@
                           ToolTip="Keep the dashboard and Compact Mode above other windows."/>
                 <MenuItem Name="ForecastRefresh" Header="_Forecast refresh"
                           ToolTip="How often to recalculate the forecast using the latest reading."/>
+                <MenuItem Name="OpacitySetting" StaysOpenOnClick="True"
+                          AutomationProperties.Name="Compact Mode opacity">
+                  <MenuItem.Header>
+                    <StackPanel MinWidth="202">
+                      <DockPanel>
+                        <TextBlock Name="OpacityPercent" DockPanel.Dock="Right" Margin="12,0,0,0"
+                                   Text="100%"/>
+                        <TextBlock Text="Compact Mode opacity"/>
+                      </DockPanel>
+                      <Slider Name="CompactOpacity" Height="26" Margin="0,3,0,0"
+                              Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"
+                              Minimum="50" Maximum="100" Value="100" SmallChange="1" LargeChange="5"
+                              IsSnapToTickEnabled="True" TickFrequency="1" IsMoveToPointEnabled="True"
+                              AutomationProperties.Name="Compact Mode opacity (percent)"
+                              AutomationProperties.HelpText="Use Left or Right to adjust from 50 to 100 percent."/>
+                    </StackPanel>
+                  </MenuItem.Header>
+                </MenuItem>
               </ContextMenu>
             </Button.ContextMenu>
             <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Text="&#xE713;"
@@ -170,7 +188,7 @@
                                Foreground="{DynamicResource Secondary}" FontSize="13"/>
                   </StackPanel>
                 </Grid>
-                <DockPanel Name="SummaryPanel">
+                <DockPanel>
                   <TextBlock Name="CompactStatus" DockPanel.Dock="Top" Margin="0,0,30,0" TextAlignment="Right"
                              Text="{Binding Text, ElementName=Status}" FontSize="13"
                              Visibility="{Binding Visibility, ElementName=CompactSummary}"
@@ -252,20 +270,6 @@
                     Data="M6,1.5 L1.5,6 L6,10.5 M2,6 H9 A5,5 0 0 1 14,11 V14"/>
             </Canvas>
           </Button>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                      Margin="0,0,13,4" Background="Transparent"
-                      Visibility="{Binding Visibility, ElementName=CompactSummary}">
-            <Slider Name="CompactOpacity" TabIndex="2" Width="112" Height="22"
-                    Minimum="50" Maximum="100" Value="100" SmallChange="1" LargeChange="5"
-                    IsSnapToTickEnabled="True" TickFrequency="1" IsMoveToPointEnabled="True"
-                    AutomationProperties.Name="Compact window opacity (percent)"
-                    AutomationProperties.HelpText="Use arrow keys to adjust opacity from 50 to 100 percent."/>
-            <!-- The checkerboard half represents the desktop showing through. -->
-            <Path Name="OpacityIcon" Width="16" Height="16" Margin="6,0,0,0"
-                  VerticalAlignment="Center" Fill="{DynamicResource Secondary}"
-                  ToolTip="Compact window opacity"
-                  Data="F1 M1,1 H15 V15 H1 Z M8,2 V14 H14 V2 Z M8,2 H11 V5 H8 Z M11,5 H14 V8 H11 Z M8,8 H11 V11 H8 Z M11,11 H14 V14 H11 Z"/>
-          </StackPanel>
           <StackPanel Name="Details" Grid.Row="1" Margin="0,8,0,0">
             <Border Name="Times" Style="{StaticResource Panel}" Padding="10,7">
               <StackPanel>

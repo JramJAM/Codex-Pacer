@@ -227,7 +227,16 @@ namespace Pacer
                 await Task.Delay(150);
                 return;
             }
-            if (step == "legacy") await SettingsTests.ToggleTopmost(w, true);
+            if (step == "legacy")
+            {
+                await SettingsTests.ToggleTopmost(w, true);
+                var menu = await SettingsTests.Open(w);
+                var slider = (Slider)w.FindName("CompactOpacity");
+                Check(slider.Value == 100, "default opacity");
+                slider.Value = 75;
+                CompactTests.CheckOpacity(w, null);
+                menu.IsOpen = false;
+            }
             toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(180);
             SettingsTests.CheckTopmost(w, step == "legacy");
@@ -236,9 +245,6 @@ namespace Pacer
                 w.Left = (work.Left + 90) / dpi.DpiScaleX;
                 w.Top = (work.Top + 80) / dpi.DpiScaleY;
                 await Task.Delay(120);
-                CompactTests.CheckOpacity(w, 100);
-                // Quit before the save timer fires. Tray and compact restarts must restore this value.
-                ((Slider)w.FindName("CompactOpacity")).Value = 75;
             }
             CompactTests.CheckOpacity(w, 75);
             bool saved;

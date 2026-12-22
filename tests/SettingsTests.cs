@@ -31,7 +31,7 @@ namespace Pacer
             await Task.Delay(100);
             var menu = gear.ContextMenu;
             var time = (MenuItem)menu.Items[0];
-            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 4 &&
+            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 5 &&
                 time.IsKeyboardFocused && new MenuItemAutomationPeer(time).GetName() == "Daily allowance time…",
                 "open at gear with editor focused, open " + menu.IsOpen + ", visible " + menu.IsVisible +
                 ", focus " + Keyboard.FocusedElement);
@@ -201,6 +201,12 @@ namespace Pacer
             {
                 pacer.Appearance.Select(theme);
                 settings.UpdateLayout();
+                CompactTests.CheckSlider(window);
+                var slider = (Slider)window.FindName("CompactOpacity");
+                slider.IsEnabled = false;
+                Check(((Control)slider.Template.FindName("Handle", slider)).Background == window.FindResource("Disabled"),
+                    "disabled opacity thumb");
+                slider.IsEnabled = true;
                 Check(settings.Background == window.FindResource("Elevated") &&
                     minute.Foreground == window.FindResource("Ink") &&
                     ((FrameworkElement)minute.Template.FindName("Tick", minute)).IsVisible &&
@@ -218,6 +224,7 @@ namespace Pacer
             }
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             await Task.Delay(120);
+            CompactTests.CheckSlider(window);
             Check(settings.FontSize == window.FontSize * 1.5 && item.Foreground == window.FindResource("Ink") &&
                 minute.FontSize == settings.FontSize && minute.ActualWidth >= minute.DesiredSize.Width &&
                 top.ActualWidth >= top.DesiredSize.Width && top.ActualHeight >= top.DesiredSize.Height &&

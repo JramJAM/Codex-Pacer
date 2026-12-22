@@ -85,8 +85,8 @@ class Pacer(Gtk.Application):
 
     def build(self, themes):
         self.style = Style(themes, self.redraw)
-        self.full = Dashboard(self, themes)
         self.widget = Widget(self)
+        self.full = Dashboard(self, themes)
         for window in (self.full, self.widget):
             window.set_icon_name("appointment-soon")
             window.connect("key-press-event", self.key)
@@ -197,11 +197,11 @@ class Pacer(Gtk.Application):
         if event.keyval == Gdk.KEY_Escape:
             if self.place.compact:
                 self.select(False)
+            elif self.full.settings.get_active():
+                self.full.settings.get_popover().hide()
             else:
                 self.dismiss()
         elif self.place.compact and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            if self.widget.get_focus() == self.widget.transparency.scale:
-                return True
             if self.widget.get_focus() == self.widget.back:
                 self.widget.back.clicked()
             else:
@@ -267,7 +267,8 @@ class Pacer(Gtk.Application):
         if not self.data:
             return
         d = self.data
-        notice = " ".join(filter(None, (d["Texts"]["Notice"], self.place.warning, self.startup_warning)))
+        notice = " ".join(filter(None, (d["Texts"]["Notice"], self.place.warning, self.startup_warning,
+                                        self.full.settings.opacity.preference.warning)))
         self.updating = True
         try:
             self.full.update(d, self.style.roles, notice)
@@ -279,7 +280,7 @@ class Pacer(Gtk.Application):
     def do_shutdown(self):
         self.closing = True
         if self.ready:
-            self.widget.transparency.flush()
+            self.full.settings.opacity.flush()
             self.save()
         if self.tray:
             self.tray.close()

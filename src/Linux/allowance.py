@@ -7,7 +7,7 @@ import math
 import re
 import cairo
 from gi.repository import Gtk, Gdk
-from appearance import style_icon_button
+from appearance import CompactOpacity, style_icon_button
 
 
 def draw_gear(widget, ctx):
@@ -49,24 +49,30 @@ class SettingsButton(Gtk.MenuButton):
         icon = Gtk.DrawingArea(width_request=19, height_request=19)
         icon.connect("draw", draw_gear)
         self.add(icon)
-        menu = Gtk.Menu()
+        # A popover lets the scale own pointer drags and keyboard focus.
+        menu = Gtk.Popover()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=8)
+        menu.add(box)
         menu.get_accessible().set_name("Settings")
-        self.allowance = Gtk.MenuItem.new_with_mnemonic("_Daily allowance time…")
-        self.allowance.connect("activate", lambda _: self.open())
-        self.startup = Gtk.CheckMenuItem.new_with_mnemonic("_Start at sign-in")
-        self.startup.connect("toggled", lambda item: app.startup(item.get_active()))
-        self.topmost = Gtk.CheckMenuItem.new_with_mnemonic("_Always on top")
+        self.allowance = Gtk.Button.new_with_mnemonic("_Daily allowance time…")
+        self.allowance.connect("clicked", lambda _: self.open())
+        self.startup = Gtk.CheckButton.new_with_mnemonic("_Start at sign-in")
+        self.startup.connect("toggled", self.toggle_setting)
+        self.topmost = Gtk.CheckButton.new_with_mnemonic("_Always on top")
         hint = "Keep the dashboard and Compact Mode above other windows if your desktop supports it."
         self.topmost.set_tooltip_text(hint)
         self.topmost.get_accessible().set_description(hint)
-        self.topmost.connect("toggled", lambda item: app.command("topmost" if item.get_active() else "normal"))
-        self.forecast = Gtk.MenuItem.new_with_mnemonic("_Forecast refresh")
+        self.topmost.connect("toggled", self.toggle_setting)
+        self.forecast = Gtk.MenuButton(use_underline=True, label="_Forecast refresh")
+        self.forecast.set_image(Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU))
+        self.forecast.set_image_position(Gtk.PositionType.RIGHT)
+        self.forecast.set_always_show_image(True)
         hint = "Update the forecast from the latest reading without checking Codex more often."
         self.forecast.set_tooltip_text(hint)
         self.forecast.get_accessible().set_description(hint)
         submenu = Gtk.Menu()
         submenu.get_accessible().set_name("Forecast refresh")
-        self.forecast.set_submenu(submenu)
+        self.forecast.set_popup(submenu)
         self.intervals = {}
         group = None
         for seconds in (5, 15, 30, 60):
@@ -81,13 +87,27 @@ class SettingsButton(Gtk.MenuButton):
             submenu.append(choice)
             choice.show()
         for item in (self.allowance, self.startup, self.topmost, self.forecast):
-            menu.append(item)
-            item.show()
+            box.add(item)
+        self.opacity = CompactOpacity(app.widget)
+        box.add(Gtk.Separator())
+        box.add(self.opacity)
+        box.show_all()
         menu.connect("show", lambda _: app.startup())
-        self.set_popup(menu)
+        menu.connect("closed", self.opacity.flush)
+        self.set_popover(menu)
+
+    def toggle_setting(self, item):
+        if self.app.updating:
+            return
+        self.get_popover().hide()
+        if item == self.startup:
+            self.app.startup(item.get_active())
+        else:
+            self.app.command("topmost" if item.get_active() else "normal")
 
     def select_interval(self, item, seconds):
-        if item.get_active():
+        if item.get_active() and not self.app.updating:
+            self.get_popover().hide()
             self.app.command("interval", str(seconds))
 
     @staticmethod
@@ -120,6 +140,7 @@ class SettingsButton(Gtk.MenuButton):
         self.allowance.set_tooltip_text(current)
 
     def open(self):
+        self.get_popover().hide()
         if self.picker:
             self.picker.present()
             return

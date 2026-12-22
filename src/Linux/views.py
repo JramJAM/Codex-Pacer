@@ -7,7 +7,7 @@ import cairo
 from gi.repository import Gtk, Gdk, GLib, Pango
 from integration import TITLE
 from allowance import SettingsButton
-from appearance import Appearance, CompactOpacity
+from appearance import Appearance
 from placement import clamp
 
 
@@ -100,11 +100,9 @@ class Card:
         self.advice = label("", "title-value")
         self.goal = label()
         self.detail = label("", "caption")
-        content = column(1 if compact else 4)
+        content = column(4)
         content.set_valign(Gtk.Align.CENTER)
         if compact:
-            # Keep the original meter inset while reusing the lower card padding.
-            wheel.set_margin_bottom(7)
             content.add(self.status)
         for item in (self.advice, self.goal, self.detail):
             item.set_max_width_chars(22 if compact else 30)
@@ -229,16 +227,7 @@ class Widget(Gtk.ApplicationWindow):
         arrow.connect("draw", draw_return)
         self.back.add(arrow)
         overlay.add_overlay(self.back)
-        # Keep slider input outside the switch, reserving room only beside the meter.
-        self.transparency = CompactOpacity(self)
-        spacer = Gtk.Box()
-        group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
-        group.add_widget(self.transparency.scale)
-        group.add_widget(spacer)
-        content.add(spacer)
-        overlay.add_overlay(self.transparency)
         overlay.connect("get-child-position", self.position_return)
-        overlay.connect("focus", self.focus_control)
         self.start = None
         self.switch.connect("clicked", lambda _: app.change_mode(not app.data["Weekly"]))
         self.switch.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
@@ -249,21 +238,7 @@ class Widget(Gtk.ApplicationWindow):
         self.connect("map", lambda w: self.shape(w, w.get_allocation()))
         overlay.show_all()
 
-    def focus_control(self, overlay, direction):
-        # GTK's spatial order varies with the height of the status text.
-        if direction not in (Gtk.DirectionType.TAB_FORWARD, Gtk.DirectionType.TAB_BACKWARD):
-            return False
-        controls = (self.switch, self.back, self.transparency.scale)
-        current = self.get_focus()
-        if current not in controls:
-            return False
-        step = 1 if direction == Gtk.DirectionType.TAB_FORWARD else -1
-        controls[(controls.index(current) + step) % len(controls)].grab_focus()
-        return True
-
     def position_return(self, overlay, button, area):
-        if button != self.back:
-            return False
         status = self.card.status.get_allocation()
         size = button.get_preferred_size()[1]
         area.x = status.x + status.width + 6
@@ -313,7 +288,6 @@ class Widget(Gtk.ApplicationWindow):
 
     def update(self, data, roles, notice):
         self.card.update(data, roles)
-        notice = " ".join(filter(None, (notice, self.transparency.preference.warning)))
         self.notice.set_text(notice)
         self.notice.set_visible(bool(notice))
         action = "Switch to " + ("Daily Allowance" if data["Weekly"] else "Weekly Pace")

@@ -66,13 +66,7 @@ namespace Pacer
                 "WeeklyBalance", "BalanceMeter", "Details" })
                 ((UIElement)window.FindName(id)).Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             ((TextBlock)window.FindName("CompactSummary")).Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
-            // Reserve the bottom of the text column for the slider. Use tighter
-            // leading so both the message and summary can wrap to two lines.
-            var goal = (TextBlock)window.FindName("Goal");
-            goal.Margin = compact ? new Thickness(0, 0, 0, 2) : new Thickness(0, 2, 0, 13);
-            goal.LineHeight = compact ? 17 : double.NaN;
-            goal.LineStackingStrategy = compact ? LineStackingStrategy.BlockLineHeight : LineStackingStrategy.MaxHeight;
-            ((DockPanel)window.FindName("SummaryPanel")).Margin = compact ? new Thickness(0, -2, 0, 16) : new Thickness(0);
+            ((TextBlock)window.FindName("Goal")).Margin = new Thickness(0, 2, 0, compact ? 4 : 13);
             var overview = (Border)window.FindName("Overview");
             overview.BorderThickness = new Thickness(compact ? 0 : 1);
             overview.CornerRadius = new CornerRadius(compact ? 0 : 10);
