@@ -19,7 +19,7 @@ namespace Pacer
         readonly Slider slider;
         readonly TextBlock percentage;
         readonly DispatcherTimer save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        bool addedLayer;
+        int addedStyles;
         string error;
         internal string Notice { get { return error ?? Warning; } }
 
@@ -69,10 +69,13 @@ namespace Pacer
             UpdateLabel();
         }
 
-        internal void SetCompact(bool enabled)
+        internal bool SetCompact(bool enabled, bool locked)
         {
             Flush();
-            Apply(enabled ? (int)Math.Round(slider.Value) : 100);
+            if (enabled) error = null;
+            bool ok = Apply(enabled ? (int)Math.Round(slider.Value) : 100, locked);
+            UpdateLabel();
+            return ok;
         }
 
         void UpdateLabel()
@@ -83,7 +86,7 @@ namespace Pacer
 
         // WPF element opacity blends with the window background. Use native
         // constant alpha to show the desktop through the entire rounded card.
-        const int ExtendedStyle = -20, Layered = 0x80000;
+        const int ExtendedStyle = -20, Layered = 0x80000, Transparent = 0x20, NoActivate = 0x08000000;
         const uint Alpha = 2;
 
         [DllImport("user32.dll")]
@@ -93,42 +96,53 @@ namespace Pacer
         [DllImport("user32.dll")]
         static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
 
-        // WPF normally clears WS_EX_LAYERED on frame changes. Keep just
-        // this flag while using constant alpha, including during moves.
-        static IntPtr KeepLayer(IntPtr hwnd, int message, IntPtr index, IntPtr styles, ref bool handled)
+        // WPF can reset extended styles on frame changes. Maintain only our additions.
+        IntPtr KeepStyles(IntPtr hwnd, int message, IntPtr index, IntPtr styles, ref bool handled)
         {
             const int StyleChanging = 0x007C;
             if (message == StyleChanging && index.ToInt32() == ExtendedStyle)
             {
                 // STYLESTRUCT contains two DWORDs: styleOld and styleNew.
                 int next = Marshal.ReadInt32(styles, 4);
-                Marshal.WriteInt32(styles, 4, next | Layered);
+                Marshal.WriteInt32(styles, 4, next | addedStyles);
                 handled = true;
             }
             return IntPtr.Zero;
         }
 
-        void Apply(int percent)
+        bool SetStyles(IntPtr hwnd, int required)
         {
-            var hwnd = new WindowInteropHelper(window).Handle;
             var source = HwndSource.FromHwnd(hwnd);
             int style = GetWindowLong(hwnd, ExtendedStyle);
-            if (percent < 100 && !addedLayer && (style & Layered) == 0)
+            int original = style & ~addedStyles;
+            int target = original | required;
+            if (style == target) return true;
+            if (addedStyles == 0) source.AddHook(KeepStyles);
+            addedStyles = required & ~original;
+            SetWindowLong(hwnd, ExtendedStyle, target);
+            // Retain ownership of any flags Windows failed to remove so cleanup can retry.
+            int actual = GetWindowLong(hwnd, ExtendedStyle);
+            addedStyles = actual & ~original & (Layered | Transparent | NoActivate);
+            if (addedStyles == 0) source.RemoveHook(KeepStyles);
+            return actual == target;
+        }
+
+        bool Apply(int percent, bool locked)
+        {
+            // WS_EX_TRANSPARENT on a layered window passes input to other processes
+            // even at 100% opacity. WPF hit testing alone cannot do that.
+            var hwnd = new WindowInteropHelper(window).Handle;
+            int required = locked ? Layered | Transparent | NoActivate : percent < 100 ? Layered : 0;
+            bool ok = SetStyles(hwnd, required);
+            if (ok && required != 0)
+                ok = SetLayeredWindowAttributes(hwnd, 0, (byte)Math.Round(255.0 * percent / 100), Alpha);
+            if (!ok)
             {
-                source.AddHook(KeepLayer);
-                addedLayer = true;
-                SetWindowLong(hwnd, ExtendedStyle, style | Layered);
+                SetStyles(hwnd, 0);
+                error = locked ? "Windows could not pass clicks through the card. Reopen Compact Mode to retry." :
+                    "Windows could not change the compact window opacity. Adjust it in Settings and reopen Compact Mode.";
             }
-            bool ok = (percent == 100 && !addedLayer) ||
-                SetLayeredWindowAttributes(hwnd, 0, (byte)Math.Round(255.0 * percent / 100), Alpha);
-            if (addedLayer && (percent == 100 || !ok))
-            {
-                source.RemoveHook(KeepLayer);
-                addedLayer = false;
-                SetWindowLong(hwnd, ExtendedStyle, GetWindowLong(hwnd, ExtendedStyle) & ~Layered);
-            }
-            error = ok ? null : "Windows could not change the compact window opacity. Adjust it in Settings and reopen Compact Mode.";
-            UpdateLabel();
+            return ok;
         }
     }
 }

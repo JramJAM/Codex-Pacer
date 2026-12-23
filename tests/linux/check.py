@@ -84,11 +84,17 @@ def check_tray_tip(tray, hint):
 def check_tray_startup():
     from integration import Tray, ITEM, PATH
     from unittest.mock import Mock
-    tray = Tray(Mock(), Mock(), Mock(), Mock(), Mock())
+    command = Mock()
+    tray = Tray(Mock(), Mock(), Mock(), Mock(), Mock(), command)
     try:
         check_tray_tip(tray, "Daily Allowance · Checking…\nWeekly Pace · Checking…\nForecast unavailable")
         tray.registered = True
         tray.bus = Mock()
+        tray.update_lock(True)
+        command.assert_not_called()
+        changed = tray.bus.emit_signal.call_args.args
+        assert changed[1:4] == ("/Menu", "com.canonical.dbusmenu", "ItemsPropertiesUpdated")
+        assert changed[4].unpack() == ([(tray.lock_id, {"toggle-state": 1})], [])
         hint = "Daily Allowance <0.1 pts left\nWeekly Pace −<0.1 pts\nExpected depletion Mon 11:43, <1m before reset"
         tray.update("?", hint, True)
         check_tray_tip(tray, hint)
@@ -162,6 +168,20 @@ def check_x11_above(window, enabled):
         print("Verified X11 above:", enabled, flush=True)
 
 
+def check_input_shape(window, locked):
+    if os.environ.get("PACER_TEST_X11_INPUT") == "1":
+        from Xlib import display
+        from Xlib.ext import shape
+        window.get_display().sync()
+        connection = display.Display()
+        try:
+            card = connection.create_resource_object("window", window.get_window().get_xid())
+            assert card.shape_get_rectangles(shape.SK.Bounding).rectangles
+            assert bool(card.shape_get_rectangles(shape.SK.Input).rectangles) != locked
+        finally:
+            connection.close()
+
+
 def check_compact_restart():
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, GLib, Gtk, Dashboard, Widget
@@ -181,6 +201,9 @@ def check_compact_restart():
             return True
         try:
             check_x11_above(app.window, True)
+            assert app.widget.locked and app.full.settings.lock.get_active() and app.tray.lock.get_active()
+            assert app.window is app.widget and not app.widget.get_accept_focus()
+            check_input_shape(app.widget, True)
             assert list(app.style.themes) == ["sample-3", "sample-4", "sample-5", "sample-6"]
             assert app.style.current == "system"
             assert app.full.settings.opacity.scale.get_value() == 75
@@ -364,7 +387,7 @@ def run():
         button = app.full.settings
         menu = button.get_popover()
         item = button.startup
-        assert menu.get_child().get_children()[:4] == [button.allowance, item, button.topmost, button.forecast]
+        assert menu.get_child().get_children()[:5] == [button.allowance, item, button.topmost, button.lock, button.forecast]
         assert isinstance(item, Gtk.CheckButton)
         assert button.get_accessible().get_name() == button.get_tooltip_text() == "Settings"
 
@@ -498,6 +521,83 @@ def run():
         assert not menu.get_visible() and not startup_enabled()
         yield
         check_topmost(enabled)
+
+    def check_lock(locked):
+        item = app.full.settings.lock
+        label = "Lock Compact Mode (On)" if locked else "Lock Compact Mode (Off)"
+        assert item.get_child().get_text() == item.get_accessible().get_name() == label
+        assert item.get_active() == app.widget.locked == app.data["Locked"] == locked
+        assert isinstance(app.tray.lock, Gtk.CheckMenuItem) and app.tray.lock.get_active() == locked
+        reply = []
+        app.tray._method(None, "panel", "/Menu", "com.canonical.dbusmenu", "GetLayout",
+                         GLib.Variant("(iias)", (0, -1, [])), SimpleNamespace(return_value=reply.append))
+        children = reply[0].unpack()[1][2]
+        props = [attrs for _, attrs, _ in children if attrs["label"] == "Lock Compact Mode"]
+        assert props == [{"label": "Lock Compact Mode", "toggle-type": "checkmark", "toggle-state": int(locked)}]
+        if app.place.compact:
+            assert app.widget.get_mapped() and app.widget.back.get_visible() != locked
+            assert app.widget.get_accept_focus() != locked and app.widget.switch.get_can_focus() != locked
+            check_input_shape(app.widget, locked)
+        check_x11_above(app.window, app.data["AlwaysOnTop"] or (app.place.compact and locked))
+
+    def check_lock_workflow():
+        button, w, tray = app.full.settings, app.widget, app.tray
+        check_lock(False)
+        assert not (legacy.parent / "compact-lock.txt").exists()
+        button.clicked()
+        button.lock.grab_focus()
+        assert app.full.get_focus() == button.lock
+        button.lock.clicked()
+        yield
+        assert not button.get_popover().get_visible() and app.full.get_accept_focus()
+        check_lock(True)
+        assert (legacy.parent / "compact-lock.txt").read_text() == "on"
+        app.full.compact.clicked()
+        yield
+        check_lock(True)
+        before = w.get_position()
+        w.back.clicked()
+        w.switch.clicked()
+        event = SimpleNamespace(button=1, type=Gdk.EventType.BUTTON_PRESS, x_root=10, y_root=10,
+                                state=Gdk.ModifierType.BUTTON1_MASK, time=1)
+        with patch.object(w, "begin_move_drag") as move:
+            w.press(w.switch, event)
+            event.x_root += 80
+            w.motion(w.switch, event)
+            w.release(w.switch, event)
+            move.assert_not_called()
+        app.key(w, SimpleNamespace(keyval=Gdk.KEY_Escape))
+        assert not w.start and not {"daily", "weekly"}.intersection(app.pending)
+        ahead = Path.home() / "ahead"
+        ahead.touch()
+        app.refresh()
+        while "refresh" in app.pending or app.data["Checking"]:
+            yield
+        assert app.data["Remaining"] == 60 and w.card.left.get_text() == app.data["Texts"]["Left"]
+        assert not app.data["AlwaysOnTop"] and w.get_position() == before
+        check_lock(True)
+        snapshot("locked")
+        tray.lock.activate()
+        yield
+        check_lock(False)
+        assert w.get_position() == before and w.get_focus() == w.switch
+        assert (legacy.parent / "compact-lock.txt").read_text() == "off"
+        params = GLib.Variant("(isvu)", (tray.lock_id, "clicked", GLib.Variant("i", 0), 0))
+        tray._method(None, "panel", "/Menu", "com.canonical.dbusmenu", "Event", params,
+                     SimpleNamespace(return_value=lambda _: None))
+        yield
+        check_lock(True)
+        tray.menu.get_children()[0].activate()
+        yield
+        assert app.full.get_mapped() and not w.get_visible()
+        check_lock(True)
+        button.clicked()
+        button.lock.clicked()
+        ahead.unlink()
+        app.refresh()
+        while "refresh" in app.pending or app.data["Checking"]:
+            yield
+        check_lock(False)
 
     def check_allowance():
         from allowance import format_time, parse_time
@@ -840,7 +940,9 @@ def run():
             app.full.settings.intervals[15].set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             app.full.settings.allowance.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             app.full.settings.topmost.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            app.full.settings.lock.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             yield
+            app.full.settings.lock.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.settings.topmost.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.settings.allowance.unset_state_flags(Gtk.StateFlags.PRELIGHT)
             app.full.settings.intervals[15].unset_state_flags(Gtk.StateFlags.PRELIGHT)
@@ -984,6 +1086,7 @@ def run():
         assert opacity.preference.path.read_text() == "75" and Gtk.Widget.get_opacity(app.full) == 1
         check_height()
         yield from toggle_topmost(False)
+        yield from check_lock_workflow()
         app.full.compact.clicked()
         yield
         assert w.get_mapped() and w.get_focus() == w.switch
@@ -1085,6 +1188,18 @@ def run():
         yield
         assert app.window.get_mapped()
         check_topmost(True)
+        app.tray.lock.activate()
+        yield
+        check_lock(True)
+        app.tray.available = True
+        app.dismiss()
+        app.tray.available = False
+        app.tray_changed()
+        yield
+        assert app.full.get_mapped() and app.data["Locked"]
+        app.full.compact.clicked()
+        yield
+        check_lock(True)
         app.save()
         assert Placement(state).compact
         app.tray.menu.get_children()[-1].activate()
@@ -1116,16 +1231,18 @@ def run():
                 break
             time.sleep(.1)
         assert proc.poll() is None and (state / "budget.txt").stat().st_mtime_ns > before
-        subprocess.run([str(LAUNCHER)], check=True, timeout=5)
         # Older checkout sign-in entries still target the repository launcher.
         checkout = Path(__file__).resolve().parents[2] / LAUNCHER.name
         if checkout.is_file():
             subprocess.run([str(checkout), "--tray"], check=True, timeout=5)
+        assert json.loads(saved.read_text())["compact"]
+        subprocess.run([str(LAUNCHER)], check=True, timeout=5)
     finally:
         proc.terminate()
         assert proc.wait(timeout=6) == 0
     assert legacy.read_text() == "1|on|480|1380"
-    assert json.loads(saved.read_text())["compact"]
+    assert not json.loads(saved.read_text())["compact"]
+    assert (legacy.parent / "compact-lock.txt").read_text() == "on"
     saved.write_text("broken")
     restored = Placement(state)
     assert not restored.compact and restored.damaged

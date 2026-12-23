@@ -196,6 +196,7 @@ def draw_return(widget, ctx):
 class Widget(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=TITLE)
+        self.locked = False
         self.set_decorated(False)
         visual = self.get_screen().get_rgba_visual()
         if visual:
@@ -212,8 +213,6 @@ class Widget(Gtk.ApplicationWindow):
         self.switch = Gtk.Button()
         self.switch.add(self.card.box)
         self.switch.get_style_context().add_class("card")
-        self.switch.get_accessible().set_description(
-            "Drag to move. Press Escape for the full dashboard or F5 to refresh.")
         # Give the return button its own input window outside the drag/switch target.
         overlay = Gtk.Overlay()
         overlay.add(self.switch)
@@ -223,14 +222,14 @@ class Widget(Gtk.ApplicationWindow):
         self.back.get_style_context().add_class("return-button")
         self.back.get_accessible().set_name("Return to dashboard")
         self.back.set_tooltip_text("Return to dashboard (Esc)")
-        self.back.connect("clicked", lambda _: app.select(False))
+        self.back.connect("clicked", lambda _: None if self.locked else app.select(False))
         arrow = Gtk.DrawingArea(width_request=16, height_request=16)
         arrow.connect("draw", draw_return)
         self.back.add(arrow)
         overlay.add_overlay(self.back)
         overlay.connect("get-child-position", self.position_return)
         self.start = None
-        self.switch.connect("clicked", lambda _: app.change_mode(not app.data["Weekly"]))
+        self.switch.connect("clicked", lambda _: None if self.locked else app.change_mode(not app.data["Weekly"]))
         self.switch.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
         self.switch.connect("button-press-event", self.press)
         self.switch.connect("motion-notify-event", self.motion)
@@ -238,6 +237,21 @@ class Widget(Gtk.ApplicationWindow):
         self.connect("size-allocate", self.shape)
         self.connect("map", lambda w: self.shape(w, w.get_allocation()))
         overlay.show_all()
+
+    def set_locked(self, locked):
+        if locked == self.locked:
+            return
+        self.locked = locked
+        self.start = None
+        self.set_accept_focus(not locked)
+        self.set_focus_on_map(not locked)
+        self.switch.set_can_focus(not locked)
+        self.back.set_visible(not locked)
+        if locked:
+            self.set_focus(None)
+        elif self.get_mapped():
+            self.switch.grab_focus()
+        self.shape(self, self.get_allocation())
 
     def position_return(self, overlay, button, area):
         status = self.card.status.get_allocation()
@@ -258,9 +272,13 @@ class Widget(Gtk.ApplicationWindow):
                 region.union(cairo.RectangleInt(inset, top, size.width-2*inset, 1))
         region.union(cairo.RectangleInt(0, r, size.width, size.height-2*r))
         self.get_window().shape_combine_region(region, 0, 0)
-        self.get_window().input_shape_combine_region(region, 0, 0)
+        # Keep the painted outline intact. An empty native input region lets
+        # the window system route input to other applications underneath.
+        self.get_window().input_shape_combine_region(cairo.Region() if self.locked else region, 0, 0)
 
     def press(self, widget, event):
+        if self.locked:
+            return True
         if event.button != 1:
             return False
         if event.type == Gdk.EventType.BUTTON_PRESS:
@@ -269,6 +287,8 @@ class Widget(Gtk.ApplicationWindow):
         return True
 
     def motion(self, widget, event):
+        if self.locked:
+            return True
         if self.start and event.state & Gdk.ModifierType.BUTTON1_MASK:
             x, y, stamp = self.start
             if widget.drag_check_threshold(x, y, int(event.x_root), int(event.y_root)):
@@ -278,6 +298,8 @@ class Widget(Gtk.ApplicationWindow):
         return False
 
     def release(self, widget, event):
+        if self.locked:
+            return True
         if event.button != 1:
             return False
         if self.start:
@@ -291,8 +313,12 @@ class Widget(Gtk.ApplicationWindow):
         self.card.update(data, roles)
         self.notice.set_text(notice)
         self.notice.set_visible(bool(notice))
-        action = "Switch to " + ("Daily Allowance" if data["Weekly"] else "Weekly Pace")
-        self.switch.set_tooltip_text(action)
+        action = ("Compact Mode locked" if self.locked else
+                  "Switch to " + ("Daily Allowance" if data["Weekly"] else "Weekly Pace"))
+        self.switch.set_tooltip_text(None if self.locked else action)
+        self.switch.get_accessible().set_description(
+            "Use the tray menu or launch Pacer again to unlock." if self.locked else
+            "Drag to move. Press Escape for the full dashboard or F5 to refresh.")
         t = data["Texts"]
         self.switch.get_accessible().set_name(". ".join(
             (action, data["Hint"], t["Advice"], t["Goal"], t["CompactSummary"], t["Status"], notice)))

@@ -63,6 +63,12 @@ class SettingsButton(Gtk.MenuButton):
         self.topmost.set_tooltip_text(hint)
         self.topmost.get_accessible().set_description(hint)
         self.topmost.connect("toggled", self.toggle_setting)
+        self.lock = Gtk.CheckButton.new_with_mnemonic("_Lock Compact Mode")
+        hint = ("Let clicks pass through the compact card. To unlock it, use the tray menu "
+                "or launch Pacer again to open Settings on the dashboard.")
+        self.lock.set_tooltip_text(hint)
+        self.lock.get_accessible().set_description(hint)
+        self.lock.connect("toggled", self.toggle_setting)
         self.forecast = Gtk.MenuButton(use_underline=True, label="_Forecast refresh")
         self.forecast.set_image(Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU))
         self.forecast.set_image_position(Gtk.PositionType.RIGHT)
@@ -86,7 +92,7 @@ class SettingsButton(Gtk.MenuButton):
             self.intervals[seconds] = choice
             submenu.append(choice)
             choice.show()
-        for item in (self.allowance, self.startup, self.topmost, self.forecast):
+        for item in (self.allowance, self.startup, self.topmost, self.lock, self.forecast):
             box.add(item)
         self.opacity = CompactOpacity(app.widget)
         box.add(Gtk.Separator())
@@ -102,6 +108,8 @@ class SettingsButton(Gtk.MenuButton):
         self.get_popover().hide()
         if item == self.startup:
             self.app.startup(item.get_active())
+        elif item == self.lock:
+            self.app.set_locked(item.get_active())
         else:
             self.app.command("topmost" if item.get_active() else "normal")
 
@@ -128,6 +136,7 @@ class SettingsButton(Gtk.MenuButton):
 
     def update(self, data):
         self.update_toggle(self.topmost, "Always on top", data["AlwaysOnTop"])
+        self.update_toggle(self.lock, "Lock Compact Mode", data["Locked"])
         seconds = data["ForecastSeconds"]
         label = f"Forecast refresh ({seconds} seconds)"
         if self.forecast.get_label() != "_" + label:

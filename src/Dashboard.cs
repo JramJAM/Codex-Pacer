@@ -24,6 +24,7 @@ namespace Pacer
         public Button Settings { get { return Get<Button>("Settings"); } }
         public MenuItem Startup { get { return Get<MenuItem>("Startup"); } }
         public MenuItem AlwaysOnTop { get { return Get<MenuItem>("AlwaysOnTop"); } }
+        public MenuItem LockCompact { get { return Get<MenuItem>("LockCompact"); } }
         public MenuItem AllowanceTime { get { return Get<MenuItem>("AllowanceTime"); } }
 
         public RadioButton DailyMode { get { return Get<RadioButton>("DailyMode"); } }
@@ -47,6 +48,12 @@ namespace Pacer
         {
             AlwaysOnTop.Header = "_Always on top (" + (enabled ? "On" : "Off") + ")";
             AlwaysOnTop.IsChecked = enabled;
+        }
+
+        public void ShowCompactLock(bool locked)
+        {
+            LockCompact.Header = "_Lock Compact Mode (" + (locked ? "On" : "Off") + ")";
+            LockCompact.IsChecked = locked;
         }
 
         internal void ConfigureForecastRefresh(int seconds, Action<int> selected)

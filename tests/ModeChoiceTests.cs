@@ -86,6 +86,21 @@ namespace Pacer
                 top.Set(true);
                 Check(new AlwaysOnTopChoice(directory).AlwaysOnTop &&
                     Directory.GetFiles(directory, "always-on-top.txt.*.damaged").Length == 1, "repair Always on top");
+
+                string lockFile = Path.Combine(directory, "compact-lock.txt");
+                Check(!new CompactLockChoice(directory).Locked && !File.Exists(lockFile), "default unlocked");
+                File.WriteAllText(lockFile, "damaged");
+                var compactLock = new CompactLockChoice(directory);
+                Check(!compactLock.Locked && compactLock.Warning != null, "damaged lock defaults off");
+                compactLock.Set(true);
+                Check(new CompactLockChoice(directory).Locked &&
+                    Directory.GetFiles(directory, "compact-lock.txt.*.damaged").Length == 1, "repair lock");
+                using (File.Open(lockFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    compactLock.Set(false);
+                    Check(!compactLock.Locked && compactLock.Warning != null && new CompactLockChoice(directory).Locked,
+                        "unlock for session even if save fails");
+                }
             }
             finally
             {

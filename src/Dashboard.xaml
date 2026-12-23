@@ -119,6 +119,8 @@
                           StaysOpenOnClick="True" ToolTipService.ShowOnDisabled="True"/>
                 <MenuItem Name="AlwaysOnTop" Header="_Always on top" IsCheckable="True" StaysOpenOnClick="True"
                           ToolTip="Keep the dashboard and Compact Mode above other windows."/>
+                <MenuItem Name="LockCompact" Header="_Lock Compact Mode" IsCheckable="True" StaysOpenOnClick="True"
+                          ToolTip="Keep the card on top and pass clicks through it. Unlock from the tray or reopen Pacer."/>
                 <MenuItem Name="ForecastRefresh" Header="_Forecast refresh"
                           ToolTip="How often to recalculate the forecast using the latest reading."/>
                 <MenuItem Name="OpacitySetting" StaysOpenOnClick="True"
@@ -227,7 +229,7 @@
           <Button Name="SwitchPacing" TabIndex="0" Cursor="Hand"
                   AutomationProperties.HelpText="Drag to move. Press Escape for the full dashboard or F5 to refresh."
                   ToolTipService.Placement="Mouse" ToolTipService.ShowsToolTipOnKeyboardFocus="False"
-                  Visibility="{Binding Visibility, ElementName=CompactSummary}">
+                  Visibility="Collapsed">
             <Button.FocusVisualStyle>
               <Style TargetType="Control">
                 <Setter Property="Template">
@@ -263,7 +265,7 @@
                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0"
                   Width="26" Height="26" Padding="0"
                   AutomationProperties.Name="Return to dashboard" ToolTip="Return to dashboard (Esc)"
-                  Visibility="{Binding Visibility, ElementName=CompactSummary}">
+                  Visibility="Collapsed">
             <Canvas Width="16" Height="16" IsHitTestVisible="False">
               <Path Stroke="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Canvas}}"
                     StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"

@@ -31,6 +31,14 @@ namespace Pacer
             false, "Always on top setting", "Invalid Always on top setting. Using Off. Toggle it in Settings to repair it.") { }
     }
 
+    internal sealed class CompactLockChoice : SavedChoice
+    {
+        public bool Locked { get { return Value; } }
+
+        public CompactLockChoice(string directory) : base(Path.Combine(directory, "compact-lock.txt"), "on", "off",
+            false, "Compact Mode lock", "Invalid Compact Mode lock setting. Using Off. Toggle it in Settings to repair it.") { }
+    }
+
     internal sealed class ForecastInterval : SavedPreference<int>
     {
         internal static readonly System.Collections.ObjectModel.ReadOnlyCollection<int> Options =

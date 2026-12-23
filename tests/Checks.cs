@@ -74,7 +74,7 @@ namespace Pacer
                             TrayIconTests.HiddenPace(pacer, budget);
                             await TrayChoiceTests.Run(pacer, directory, startup);
                             Console.WriteLine("Dashboard checks passed.");
-                            Menu(pacer).Items[4].PerformClick();
+                            Menu(pacer).Items["Quit"].PerformClick();
                         }
                         catch (Exception ex) { Console.WriteLine(ex); app.Shutdown(1); }
                     };
@@ -257,12 +257,12 @@ namespace Pacer
             Console.WriteLine("Appearance switching and restore checks passed.");
         }
 
-        static void Capture(Window window, string name)
+        internal static void Capture(FrameworkElement window, string name)
         {
             string output = Environment.GetEnvironmentVariable("PACER_TEST_IMAGES");
             if (string.IsNullOrEmpty(output)) return;
             window.UpdateLayout();
-            var root = (FrameworkElement)window.Content;
+            var root = window is Window ? (FrameworkElement)((Window)window).Content : window;
             var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight,
                 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(window);

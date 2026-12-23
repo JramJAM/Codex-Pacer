@@ -39,7 +39,7 @@ namespace Pacer
                     QueueFit();
             };
             window.PreviewKeyDown += (sender, e) => {
-                if (Keyboard.Modifiers != ModifierKeys.None || e.OriginalSource is Slider) return;
+                if (!window.IsHitTestVisible || Keyboard.Modifiers != ModifierKeys.None || e.OriginalSource is Slider) return;
                 if (e.Key == Key.PageDown) scroll.PageDown();
                 else if (e.Key == Key.PageUp) scroll.PageUp();
                 else return;
@@ -59,9 +59,21 @@ namespace Pacer
             MeasureDashboard();
         }
 
+        internal void SetCompactInput(bool locked)
+        {
+            var controls = IsCompact && !locked ? Visibility.Visible : Visibility.Collapsed;
+            ((Button)window.FindName("SwitchPacing")).Visibility = controls;
+            ((Button)window.FindName("ReturnDashboard")).Visibility = controls;
+            window.IsHitTestVisible = !locked;
+            window.ShowActivated = !locked;
+            if (locked && window.IsMouseCaptureWithin) Mouse.Capture(null);
+            if (locked && window.IsKeyboardFocusWithin) Keyboard.ClearFocus();
+        }
+
         internal void SetCompact(bool compact)
         {
             IsCompact = compact;
+            SetCompactInput(false);
             foreach (string id in new[] { "DashboardHeader", "Modes", "Spent", "BalanceDivider",
                 "WeeklyBalance", "BalanceMeter", "Details" })
                 ((UIElement)window.FindName(id)).Visibility = compact ? Visibility.Collapsed : Visibility.Visible;

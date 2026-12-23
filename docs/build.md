@@ -39,6 +39,10 @@ Open **Settings** with the gear beside the color palette in either dashboard mod
 
 Select **Always on top** in **Settings** to keep both the dashboard and Compact Mode above ordinary windows. It starts off and Pacer remembers your choice across restarts.
 
+Choose **Lock Compact Mode** in the dashboard’s gear menu or the tray menu. Both checkmarks follow the same preference in `compact-lock.txt`, which starts off. While locked, the card stays above ordinary windows and updates in place. The return arrow disappears and clicks and drags pass through to the window behind it, even at 100% opacity. The dashboard stays interactive and keeps its own **Always on top** setting.
+
+Clear the tray checkmark to unlock in place. To reach Settings without using the card, choose **Open JAM Codex Pacer** in the tray or launch Pacer again while it is running. Both open the dashboard when the card is locked. A first launch still restores the last view and lock. The Windows tests check the native input target against a separate process at 100% and 75% opacity.
+
 Choose **Daily allowance time** to open the editor. **Automatic** uses the local time of the Codex weekly reset. **Custom** accepts a local time in one field. Type an hour alone or include two minute digits with or without a colon. For example, enter `2` for 02:00 or `1430` for 14:30. Press Enter or choose **Save**. Pacer stores the time in `allowance-time.txt` alongside the other preferences. **Cancel** leaves the setting unchanged.
 
 Verify that **Save** updates **Next allowance** immediately in Daily Allowance and survives a restart. The clock only affects daily budgeting. Each complete local day gets equal weight. Partial periods at the beginning and end of the Codex week get proportional shares. Changing the time retains spending since the last cutoff. A new period starts with the first successful reading after the cutoff. A skipped local minute moves to the next valid minute and a repeated minute uses the later occurrence. The exact weekly reset always takes priority.

@@ -24,6 +24,9 @@ namespace Pacer
         readonly PointsIcon pointsIcon;
         readonly TrayIconChoice trayChoice;
         readonly AlwaysOnTopChoice stacking;
+        readonly CompactLockChoice compactLock;
+        readonly Forms.ToolStripMenuItem trayLock;
+        bool Locked { get { return view.Layout.IsCompact && compactLock.Locked; } }
         int traySize;
         readonly TrayMenu menu;
         readonly Forms.ToolStripItem refreshItem;
@@ -66,6 +69,10 @@ namespace Pacer
             view.ShowAlwaysOnTop(stacking.AlwaysOnTop);
             view.AlwaysOnTop.Checked += ChangeAlwaysOnTop;
             view.AlwaysOnTop.Unchecked += ChangeAlwaysOnTop;
+            compactLock = new CompactLockChoice(directory);
+            view.ShowCompactLock(compactLock.Locked);
+            view.LockCompact.Checked += delegate { ChangeCompactLock(true); };
+            view.LockCompact.Unchecked += delegate { ChangeCompactLock(false); };
             view.Startup.Checked += delegate { SyncStartup(true); };
             view.Startup.Unchecked += delegate { SyncStartup(false); };
             view.Settings.ContextMenu.Opened += delegate { SyncStartup(null); };
@@ -87,6 +94,7 @@ namespace Pacer
             };
             Window.PreviewKeyDown += (s, e) =>
             {
+                if (Locked) { e.Handled = true; return; }
                 if (e.SystemKey == Key.W && Keyboard.Modifiers == ModifierKeys.Alt && !view.Layout.IsCompact)
                 {
                     if (!e.IsRepeat)
@@ -113,9 +121,9 @@ namespace Pacer
             };
             view.Hide.Click += delegate { Hide(); };
             view.SwitchPacing.Click += delegate {
-                if (view.Layout.IsCompact) ChangeMode(!mode.Weekly);
+                if (view.Layout.IsCompact && !Locked) ChangeMode(!mode.Weekly);
             };
-            view.ReturnDashboard.Click += delegate { SetCompact(false); };
+            view.ReturnDashboard.Click += delegate { if (!Locked) SetCompact(false); };
             view.CompactMode.Click += delegate { SetCompact(true); };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
@@ -132,8 +140,14 @@ namespace Pacer
                 Draw();
             };
             menu.Items.Add(showPoints);
+            trayLock = new Forms.ToolStripMenuItem("&Lock Compact Mode") {
+                Name = "LockCompact", AccessibleName = "Lock Compact Mode",
+                CheckOnClick = true, Checked = compactLock.Locked
+            };
+            trayLock.CheckedChanged += delegate { ChangeCompactLock(trayLock.Checked); };
+            menu.Items.Add(trayLock);
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("&Quit", null, delegate { Exit(); });
+            menu.Items.Add("&Quit", null, delegate { Exit(); }).Name = "Quit";
             tray.ContextMenuStrip = menu;
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
             tray.MouseDoubleClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(dashboard: true); };
@@ -164,13 +178,36 @@ namespace Pacer
         {
             if (view.Layout.IsCompact == compact) return;
             // Restore the opaque surface before WPF changes the native frame.
-            if (!compact) opacity.SetCompact(false);
+            if (!compact) opacity.SetCompact(false, false);
             view.Layout.SetCompact(compact);
             placement.SetCompact(compact, view.Layout.TextScale);
-            if (compact) opacity.SetCompact(true);
+            if (compact) ApplyCompactLock();
+            else placement.SetAlwaysOnTop(stacking.AlwaysOnTop);
             placement.Save();
             Draw();
-            (compact ? view.SwitchPacing : view.CompactMode).Focus();
+            if (!Locked) (view.Layout.IsCompact ? view.SwitchPacing : view.CompactMode).Focus();
+        }
+
+        void ChangeCompactLock(bool locked)
+        {
+            if (compactLock.Locked == locked) return;
+            compactLock.Set(locked);
+            view.ShowCompactLock(locked);
+            trayLock.Checked = locked;
+            if (view.Layout.IsCompact) ApplyCompactLock();
+            Draw();
+        }
+
+        void ApplyCompactLock()
+        {
+            // If the native layer fails, keep Settings reachable and show its error.
+            if (!opacity.SetCompact(true, Locked) && Locked)
+            {
+                SetCompact(false);
+                return;
+            }
+            view.Layout.SetCompactInput(Locked);
+            placement.SetAlwaysOnTop(Locked || stacking.AlwaysOnTop);
         }
 
         void ChangeMode(bool weekly)
@@ -239,7 +276,7 @@ namespace Pacer
             SystemEvents.TimeChanged += ClockChanged;
             timer.Start();
             if (trayOnly) Refresh();
-            else Show();
+            else Show(dashboard: false);
         }
 
         void PreferenceChanged(object sender, EventArgs args)
@@ -271,7 +308,8 @@ namespace Pacer
 
         public void Show()
         {
-            Show(dashboard: false);
+            // Explicit Open and a second launch must reach Settings even without a tray.
+            Show(dashboard: compactLock.Locked);
         }
 
         void Show(bool dashboard)
@@ -289,8 +327,11 @@ namespace Pacer
             if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
             if (dashboard) SetCompact(false);
             if (reopening) placement.EnsureVisible();
-            Window.Activate();
-            if (view.Layout.IsCompact) view.SwitchPacing.Focus();
+            if (!Locked)
+            {
+                Window.Activate();
+                if (view.Layout.IsCompact) view.SwitchPacing.Focus();
+            }
             if (DateTimeOffset.Now >= due || error != null) Refresh();
             else Draw();
         }
@@ -305,7 +346,7 @@ namespace Pacer
             if (closing) return;
             refreshItem.Enabled = task == null;
             string warning = string.Join(" ", budget.Warning, placement.Warning, trayChoice.Warning,
-                stacking.Warning, forecast.Warning, view.Layout.IsCompact ? null : opacity.Notice).Trim();
+                stacking.Warning, compactLock.Warning, forecast.Warning, view.Layout.IsCompact ? null : opacity.Notice).Trim();
             if (!mode.Weekly && budget.TimeWarning != null) warning = (warning + " " + budget.TimeWarning).Trim();
             var hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
             UpdateIcon();

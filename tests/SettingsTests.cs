@@ -31,7 +31,7 @@ namespace Pacer
             await Task.Delay(100);
             var menu = gear.ContextMenu;
             var time = (MenuItem)menu.Items[0];
-            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 5 &&
+            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 6 &&
                 time.IsKeyboardFocused && new MenuItemAutomationPeer(time).GetName() == "Daily allowance time…",
                 "open at gear with editor focused, open " + menu.IsOpen + ", visible " + menu.IsVisible +
                 ", focus " + Keyboard.FocusedElement);
@@ -70,10 +70,13 @@ namespace Pacer
         static async Task ForecastRefresh(Controller pacer)
         {
             var settings = await Open(pacer.Window);
-            var menu = (MenuItem)settings.Items[3];
+            var menu = (MenuItem)pacer.Window.FindName("ForecastRefresh");
+            var compactLock = (MenuItem)pacer.Window.FindName("LockCompact");
             CheckInterval(menu, 60);
             Check(((MenuItem)settings.Items[2]).Focus() &&
                 ((MenuItem)settings.Items[2]).MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
+                compactLock.IsKeyboardFocused &&
+                compactLock.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
                 menu.IsKeyboardFocused, "navigate to forecast refresh");
             Press(menu, Key.Right);
             await Task.Delay(100);
@@ -183,6 +186,8 @@ namespace Pacer
             var time = (MenuItem)settings.Items[0];
             var item = (MenuItem)settings.Items[1];
             var top = (MenuItem)settings.Items[2];
+            var compactLock = (MenuItem)window.FindName("LockCompact");
+            compactLock.IsChecked = true;
             var toggle = (IToggleProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Toggle);
             toggle.Toggle();
             await Task.Delay(100);
@@ -192,7 +197,7 @@ namespace Pacer
             await Task.Delay(100);
             Check(startup.Enabled, "accessible toggle enables startup");
             CheckState(item, true);
-            var forecast = (MenuItem)settings.Items[3];
+            var forecast = (MenuItem)window.FindName("ForecastRefresh");
             forecast.IsSubmenuOpen = true;
             await Task.Delay(100);
             var minute = (MenuItem)forecast.Items[3];
@@ -212,6 +217,8 @@ namespace Pacer
                     ((FrameworkElement)minute.Template.FindName("Tick", minute)).IsVisible &&
                     top.Foreground == window.FindResource("Ink") &&
                     ((FrameworkElement)top.Template.FindName("Tick", top)).IsVisible &&
+                    compactLock.Foreground == window.FindResource("Ink") &&
+                    ((FrameworkElement)compactLock.Template.FindName("Tick", compactLock)).IsVisible &&
                     item.Foreground == window.FindResource("Ink") &&
                     ((FrameworkElement)item.Template.FindName("Tick", item)).IsVisible,
                     "menu surface, label and check mark");
@@ -221,6 +228,9 @@ namespace Pacer
                 item.IsEnabled = false;
                 Check(item.Foreground == window.FindResource("Disabled"), "disabled state");
                 item.IsEnabled = true;
+                compactLock.IsEnabled = false;
+                Check(compactLock.Foreground == window.FindResource("Disabled"), "disabled lock state");
+                compactLock.IsEnabled = true;
             }
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             await Task.Delay(120);
@@ -228,8 +238,11 @@ namespace Pacer
             Check(settings.FontSize == window.FontSize * 1.5 && item.Foreground == window.FindResource("Ink") &&
                 minute.FontSize == settings.FontSize && minute.ActualWidth >= minute.DesiredSize.Width &&
                 top.ActualWidth >= top.DesiredSize.Width && top.ActualHeight >= top.DesiredSize.Height &&
+                compactLock.ActualWidth >= compactLock.DesiredSize.Width &&
+                compactLock.ActualHeight >= compactLock.DesiredSize.Height &&
                 item.ActualWidth >= item.DesiredSize.Width && item.ActualHeight >= item.DesiredSize.Height,
                 "contrast and text scaling");
+            compactLock.IsChecked = false;
             settings.IsOpen = false;
             pacer.Appearance.Apply();
             await Task.Delay(150);

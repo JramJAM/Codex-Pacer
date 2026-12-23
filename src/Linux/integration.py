@@ -105,7 +105,7 @@ def _icon(label, widget):
 
 
 # StatusNotifierItem hosts request a pixmap in network-order ARGB. Provide a
-# static D-Bus menu too, for shells that handle clicks themselves.
+# D-Bus menu too, for shells that handle clicks themselves.
 _PROPERTIES = dict(Category="s", Id="s", Title="s", Status="s", IconName="s",
                    IconPixmap="a(iiay)", ToolTip="(sa(iiay)ss)", Menu="o", ItemIsMenu="b")
 
@@ -132,19 +132,25 @@ _MENU = _interface("com.canonical.dbusmenu", {
 
 
 class Tray:
-    def __init__(self, show, dashboard, refresh, quit, changed):
+    def __init__(self, show, dashboard, refresh, quit, changed, set_locked):
         self.changed = changed
+        self.show = show
         self.dashboard = dashboard
         self.last_activation = None
-        self.actions = [("Open " + TITLE, show), ("Refresh", refresh), ("Quit", quit)]
         self.available = self.registered = False
         self.owner = self.bus = None
         self.objects = []
         self.menu = Gtk.Menu()
-        for text, action in self.actions:
+        for text, action in (("Open " + TITLE, show), ("Refresh", refresh), ("Quit", quit)):
             item = Gtk.MenuItem.new_with_label(text)
             item.connect("activate", lambda _, fn=action: fn())
             self.menu.append(item)
+        self.lock = Gtk.CheckMenuItem.new_with_label("Lock Compact Mode")
+        self.lock_handler = self.lock.connect("toggled", lambda item: set_locked(item.get_active()))
+        self.menu.insert(self.lock, 2)
+        self.items = self.menu.get_children()
+        self.lock_id = self.items.index(self.lock) + 1
+        self.locked = False
         self.menu.show_all()
         self.icon = None
         if Gdk.Display.get_default().__class__.__name__ == "X11Display":
@@ -167,6 +173,17 @@ class Tray:
             self.dashboard()
             return True
         return False
+
+    def update_lock(self, locked):
+        if self.locked == locked:
+            return
+        self.locked = locked
+        with self.lock.handler_block(self.lock_handler):
+            self.lock.set_active(locked)
+        if self.registered:
+            changes = [(self.lock_id, {"toggle-state": V("i", int(locked))})]
+            self.bus.emit_signal(None, "/Menu", _MENU.name, "ItemsPropertiesUpdated",
+                                 V("(a(ia{sv})a(ias))", (changes, [])))
 
     def _popup(self):
         self.menu.popup_at_pointer(None)
@@ -249,7 +266,7 @@ class Tray:
                 self.last_activation = None
                 return self.dashboard
         self.last_activation = sender, x, y, now
-        return self.actions[0][1]
+        return self.show
 
     def _method(self, bus, sender, path, interface, method, params, reply):
         action = result = None
@@ -257,16 +274,18 @@ class Tray:
             action = self._primary_action(sender, params)
         elif path == PATH:
             self.last_activation = None
-            action = self._popup if method == "ContextMenu" else self.actions[0][1]
+            action = self._popup if method == "ContextMenu" else self.show
         elif method == "Event":
             self.last_activation = None
             index, event, _, _ = params.unpack()
-            if event == "clicked" and 1 <= index <= len(self.actions):
-                action = self.actions[index - 1][1]
+            if event == "clicked" and 1 <= index <= len(self.items):
+                action = self.items[index - 1].activate
         elif method == "AboutToShow":
             result = V("(b)", (False,))
         else:
-            items = [(i, {"label": V("s", text)}) for i, (text, _) in enumerate(self.actions, 1)]
+            items = [(i, {"label": V("s", item.get_label())}) for i, item in enumerate(self.items, 1)]
+            items[self.lock_id - 1][1].update({"toggle-type": V("s", "checkmark"),
+                                              "toggle-state": V("i", int(self.locked))})
             if method == "GetLayout":
                 children = [V("(ia{sv}av)", (i, attrs, [])) for i, attrs in items]
                 result = V("(u(ia{sv}av))", (1, (0, {"children-display": V("s", "submenu")}, children)))

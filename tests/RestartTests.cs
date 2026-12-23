@@ -50,7 +50,7 @@ namespace Pacer
                 File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 305), false));
                 foreach (string step in new[] { "cached", "reopen", "larger",
                     "footer", "footer-restart", "close", "legacy", "hidden", "tray", "compact", "pinned",
-                    "full", "max", "missing", "invalid" })
+                    "lock", "locked", "locked-tray", "full", "max", "missing", "invalid" })
                 {
                     if (step == "larger")
                         File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 640), false));
@@ -62,9 +62,16 @@ namespace Pacer
                     if (step == "invalid") File.WriteAllText(widget, "damaged");
                     var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
                         "--placement-test " + id.ToString("N") + " " + step) { UseShellExecute = false };
+                    using (var target = step == "lock" ? CompactLockTests.ShowTarget(start) : null)
                     using (var child = Process.Start(start))
                     {
-                        if (!child.WaitForExit(15000)) { child.Kill(); child.WaitForExit(); throw new TimeoutException(step); }
+                        var elapsed = Stopwatch.StartNew();
+                        while (!child.WaitForExit(50))
+                        {
+                            if (target != null) System.Windows.Forms.Application.DoEvents();
+                            if (elapsed.ElapsedMilliseconds < 15000) continue;
+                            child.Kill(); child.WaitForExit(); throw new TimeoutException(step);
+                        }
                         Check(child.ExitCode == 0, step);
                     }
                     if (step == "close")
@@ -102,10 +109,11 @@ namespace Pacer
                     try
                     {
                         if (cached) await CheckCachedStart(pacer, release, step);
+                        else if (step.StartsWith("lock")) await CompactLockTests.Run(pacer, release, dir, step);
                         else await Inspect(pacer, dir, step);
                         // The close case must terminate on its own, without a fallback Quit.
                         if (step == "close") SystemCommands.CloseWindow(pacer.Window);
-                        else Checks.Menu(pacer).Items[4].PerformClick();
+                        else Checks.Menu(pacer).Items["Quit"].PerformClick();
                     }
                     catch (Exception ex) { Console.WriteLine(ex); app.Shutdown(1); }
                 };

@@ -42,7 +42,7 @@ namespace Pacer
         [DllImport("user32.dll")]
         static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint key, out byte alpha, out uint flags);
 
-        internal static void CheckOpacity(Window window, int? compactPercent)
+        internal static void CheckOpacity(Window window, int? compactPercent, bool locked = false)
         {
             var slider = (Slider)window.FindName("CompactOpacity");
             Check(window.FindName("OpacityIcon") == null && (!compactPercent.HasValue ||
@@ -50,9 +50,10 @@ namespace Pacer
 
             // Inspect the native surface. WPF's Opacity property alone cannot establish window alpha.
             var handle = new WindowInteropHelper(window).Handle;
-            const int extendedStyle = -20, layered = 0x80000, transparent = 0x20;
+            const int extendedStyle = -20, layered = 0x80000, transparent = 0x20, noActivate = 0x08000000;
             int style = GetWindowLong(handle, extendedStyle);
-            Check((style & transparent) == 0, "widget accepts pointer input");
+            Check((style & (transparent | noActivate)) == (locked ? transparent | noActivate : 0) &&
+                (!locked || (style & layered) != 0), "native click-through " + locked);
             int percent = compactPercent ?? 100;
             if (percent == 100 && (style & layered) == 0) return;
             uint key, flags;

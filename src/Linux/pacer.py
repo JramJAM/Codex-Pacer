@@ -41,7 +41,7 @@ class Pacer(Gtk.Application):
         self.engine = self.tray = self.data = None
         self.timer = self.saver = 0
         self.startup_warning = ""
-        self.want_show = False
+        self.want_show = self.want_restore = False
         self.pending = []
 
     def do_startup(self):
@@ -94,7 +94,7 @@ class Pacer(Gtk.Application):
         self.full.connect("delete-event", lambda *_: self.quit() or True)
         self.widget.connect("delete-event", lambda *_: self.dismiss() or True)
         self.full.get_screen().connect("monitors-changed", self.monitors_changed)
-        self.tray = Tray(self.show, self.show_dashboard, self.refresh, self.quit, self.tray_changed)
+        self.tray = Tray(self.show, self.show_dashboard, self.refresh, self.quit, self.tray_changed, self.set_locked)
         self.startup()
         self.full.hide_button.set_label("_Hide" if self.tray.available else "_Minimize")
         self.command("tick")
@@ -102,7 +102,7 @@ class Pacer(Gtk.Application):
 
     def do_command_line(self, command):
         if "--tray" not in command.get_arguments()[1:]:
-            self.show()
+            self.show(restore=command.get_is_remote())
         return 0
 
     def startup(self, enabled=None):
@@ -141,17 +141,27 @@ class Pacer(Gtk.Application):
         if not self.tray.available and not self.window.get_visible():
             self.show()
 
-    def show(self):
-        self.want_show = True
-        if self.ready:
-            if not self.window.get_visible():
-                self.place.restore(self.window, self.place.compact)
-                if self.window.get_realized():
-                    self.window.set_keep_above(self.data["AlwaysOnTop"])
+    def show(self, restore=True):
+        if not self.ready:
+            self.want_show = True
+            self.want_restore |= restore
+            return
+        # A repeat launch or tray Open must always lead to usable controls.
+        if restore and self.place.compact and self.widget.locked:
+            self.select(False)
+            return
+        locked = self.place.compact and self.widget.locked
+        if not self.window.get_visible():
+            self.place.restore(self.window, self.place.compact)
+            if self.window.get_realized():
+                self.window.set_keep_above(locked or self.data["AlwaysOnTop"])
+        if locked:
+            self.widget.show()
+        else:
             self.window.present()
             if self.place.compact:
                 self.widget.switch.grab_focus()
-            self.command("tick")
+        self.command("tick")
 
     def show_dashboard(self):
         if self.place.compact:
@@ -184,7 +194,7 @@ class Pacer(Gtk.Application):
         self.window.hide()
         self.place.compact = compact
         self.place.save()
-        self.show()
+        self.show(restore=False)
 
     def dismiss(self):
         self.save()
@@ -194,6 +204,8 @@ class Pacer(Gtk.Application):
             self.window.iconify()
 
     def key(self, window, event):
+        if window == self.widget and self.widget.locked:
+            return True
         if event.keyval == Gdk.KEY_Escape:
             if self.place.compact:
                 self.select(False)
@@ -227,6 +239,9 @@ class Pacer(Gtk.Application):
     def change_mode(self, weekly):
         self.command("weekly" if weekly else "daily")
 
+    def set_locked(self, locked):
+        self.command("lock" if locked else "unlock")
+
     def refresh(self):
         self.command("refresh")
 
@@ -242,10 +257,13 @@ class Pacer(Gtk.Application):
             self.full.settings.saved(data["TimeWarning"])
         elif action in ("import-themes", "remove-theme"):
             self.full.theme.catalog_changed(data["Themes"], data["ThemeError"])
-        if self.data is None or self.data["AlwaysOnTop"] != data["AlwaysOnTop"]:
-            # Request the same stacking policy for both windows before either is presented.
-            for window in (self.full, self.widget):
-                window.set_keep_above(data["AlwaysOnTop"])
+        stacking_changed = self.data is None or self.data["AlwaysOnTop"] != data["AlwaysOnTop"]
+        if stacking_changed:
+            self.full.set_keep_above(data["AlwaysOnTop"])
+        if stacking_changed or self.data["Locked"] != data["Locked"]:
+            self.widget.set_keep_above(data["AlwaysOnTop"] or data["Locked"])
+        self.widget.set_locked(data["Locked"])
+        self.tray.update_lock(data["Locked"])
         self.data = data
         if not self.ready or self.style.current != data["Theme"]:
             self.style.apply(data["Theme"])
@@ -254,7 +272,7 @@ class Pacer(Gtk.Application):
         if not self.ready:
             self.ready = True
             if self.want_show:
-                self.show()
+                self.show(restore=self.want_restore)
         if data["Alert"] and not self.window.get_visible():
             notification = Gio.Notification.new(TITLE)
             notification.set_body(data["Alert"])
