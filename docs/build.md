@@ -47,6 +47,8 @@ Choose **Daily allowance time** to open the editor. **Automatic** uses the local
 
 Verify that **Save** updates **Next allowance** immediately in Daily Allowance and survives a restart. The clock only affects daily budgeting. Each complete local day gets equal weight. Partial periods at the beginning and end of the Codex week get proportional shares. Changing the time retains spending since the last cutoff. A new period starts with the first successful reading after the cutoff. A skipped local minute moves to the next valid minute and a repeated minute uses the later occurrence. The exact weekly reset always takes priority.
 
+Hover over **Daily Allowance** or give the button keyboard focus. Its tooltip shows the day's equal share or base pace, rollover points and weekly stop percentage. Check it in both modes. An expired, missing or stale reading should show no amounts. Moving focus away should dismiss the hint without switching modes.
+
 ## Rollover Mode
 
 The **+** appears outside the upper-left edge of the Daily Allowance dial on the main dashboard only with a current reading and an opening average strictly above 100 ÷ 7 points per day. Compare before rounding. At exactly that rate or below it, including 9 points per day, the button disappears and the saved choice stays inactive until the next eligible day. Spending during the day does not change eligibility.

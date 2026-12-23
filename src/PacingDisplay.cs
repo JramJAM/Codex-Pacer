@@ -18,6 +18,7 @@ namespace Pacer
         internal double Remaining { get; private set; }
         internal double Target { get; private set; }
         internal string StandardAdvice { get; private set; }
+        internal string DailyHint { get; private set; }
         internal bool CanRollover { get; private set; }
         internal string TrayLabel { get; private set; }
         internal TrayHint Tip { get; private set; }
@@ -35,6 +36,7 @@ namespace Pacer
             bool stale = error != null || (last != null && now - last.Checked >= MaxAge);
             var pace = expired || stale ? null : new WeeklyPace(last, now);
             var daily = expired || now >= last.NextDay ? null : last;
+            DailyHint = DailyBreakdown(stale ? null : daily);
             CanRollover = !weekly && !stale && daily != null && daily.CanRollover;
             var p = weekly ? (pace == null ? null : last) : daily;
             Tip = new TrayHint(last, pace, daily != null, checking);
@@ -90,6 +92,16 @@ namespace Pacer
         internal static string Points(decimal value)
         {
             return value > 0 && value < .05m ? "<0.1" : value.ToString("0.#");
+        }
+
+        static string DailyBreakdown(Plan plan)
+        {
+            if (plan == null) return "Waiting for a current reading.";
+            // Explain the day's allocation. Spending changes points left, not its components.
+            decimal extra = plan.RolloverPoints;
+            return (extra > 0 ? "Base pace" : "Equal share") + "   " + Points(plan.Allowance - extra) + " pts\n" +
+                "Rollover   " + Points(extra) + " pts\n" +
+                "Stop at   " + Points(plan.Target) + "%";
         }
 
         static string When(DateTimeOffset time)

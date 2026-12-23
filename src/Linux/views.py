@@ -411,6 +411,20 @@ class Dashboard(Gtk.ApplicationWindow):
             item.set_valign(Gtk.Align.CENTER)
         main.add(row(self.heading, self.compact, self.refresh))
         self.daily = Gtk.RadioButton.new_with_label(None, "Daily Allowance")
+        # Native GTK tooltips handle hover. A non-modal popover also works
+        # with keyboard focus when the pointer is outside the dashboard.
+        self.daily_tip = Gtk.Popover.new(self.daily)
+        self.daily_tip.set_modal(False)
+        self.daily_tip.set_can_focus(False)
+        self.daily_tip.set_position(Gtk.PositionType.BOTTOM)
+        self.daily_tip.connect("map", lambda tip: tip.get_window().set_pass_through(True))
+        self.daily_tip.add(Gtk.Label(margin=6))
+        self.daily_tip.get_child().show()
+        self.daily_tip_timer = 0
+        self.daily.connect("notify::has-focus", self.daily_focus)
+        self.connect("notify::focus-visible", self.daily_focus)
+        self.daily.connect("enter-notify-event", self.hide_daily_tip)
+        self.daily.connect("unmap", self.hide_daily_tip)
         self.weekly = Gtk.RadioButton.new_with_label_from_widget(self.daily, "Weekly Pace")
         self.weekly.connect("toggled", lambda item: app.change_mode(item.get_active()))
         main.add(row(self.daily, self.weekly, equal=True))
@@ -445,6 +459,19 @@ class Dashboard(Gtk.ApplicationWindow):
         main.connect("size-allocate", self.schedule_fit)
         self.labels["Days"].connect("style-updated", self.schedule_fit)
         scroll.show_all()
+
+    def daily_focus(self, *_):
+        if not self.daily.has_visible_focus():
+            self.hide_daily_tip()
+        elif not self.daily_tip.get_visible():
+            self.daily_tip.show()
+            self.daily_tip_timer = GLib.timeout_add_seconds(8, self.hide_daily_tip)
+
+    def hide_daily_tip(self, *_):
+        if self.daily_tip_timer:
+            GLib.source_remove(self.daily_tip_timer)
+            self.daily_tip_timer = 0
+        self.daily_tip.hide()
 
     def schedule_fit(self, *_):
         # Let GTK finish allocating the viewport before updating its request.
@@ -505,6 +532,11 @@ class Dashboard(Gtk.ApplicationWindow):
 
     def update(self, data, roles, notice):
         self.forecast_sample = data["ForecastSample"]
+        hint = data["DailyHint"]
+        if hint != self.daily.get_tooltip_text():
+            self.daily.set_tooltip_text(hint)
+            self.daily.get_accessible().set_description(hint)
+            self.daily_tip.get_child().set_text(hint)
         self.card.update(data, roles)
         self.card.status.set_tooltip_text(data["Texts"]["Status"])
         self.remaining, self.target = data["Remaining"], data["Target"]

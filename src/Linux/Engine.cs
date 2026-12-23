@@ -121,7 +121,7 @@ namespace Pacer
             return new {
                 ForecastSample = PacingDisplay.ResetLead + PacingDisplay.ResetResult,
                 view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, Hint = view.Tip.Text,
-                budget.Rollover, view.CanRollover, view.StandardAdvice,
+                budget.Rollover, view.CanRollover, view.StandardAdvice, view.DailyHint,
                 mode.Weekly, tray.ShowPoints, stacking.AlwaysOnTop, compactLock.Locked, budget.AllowanceTime, budget.TimeWarning,
                 ResetMinute = budget.Last == null ? (int?)null : (int)budget.Last.Reset.LocalDateTime.TimeOfDay.TotalMinutes,
                 // Check pending work promptly, then return to the normal display cadence.

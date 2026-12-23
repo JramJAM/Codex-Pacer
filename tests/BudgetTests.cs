@@ -26,6 +26,7 @@ namespace Pacer
                 TestRollover(Path.Combine(directory, "rollover"));
                 TestRolloverEligibility(Path.Combine(directory, "eligibility"));
                 TestRolloverClock(Path.Combine(directory, "rollover-time"));
+                TestDailyHint(Path.Combine(directory, "daily-hint"));
             }
             finally
             {
@@ -216,6 +217,37 @@ namespace Pacer
             Check(budget.SetAllowanceTime(244, reset), "set allowance four minutes after reset time");
             p = budget.Update(new Reading(3.75m, reset.AddDays(7)), reset.AddDays(7).AddMinutes(-1));
             Check(!p.CanRollover && p.Target == p.StandardTarget, "ineligible final fraction keeps ordinary target");
+        }
+
+        static void TestDailyHint(string directory)
+        {
+            var now = new DateTimeOffset(2026, 12, 14, 8, 0, 0, TimeSpan.Zero);
+            var reset = now.AddDays(4);
+            var budget = new Budget(directory, TimeZoneInfo.Utc);
+            var mode = new ModeChoice(directory);
+            Func<DateTimeOffset, string, string> hint = (at, error) =>
+                new PacingDisplay(budget.Last, at, false, error, null, mode, false).DailyHint;
+            const string waiting = "Waiting for a current reading.";
+            Check(hint(now, null) == waiting, "no daily hint amounts before a reading");
+            budget.Update(new Reading(100, reset), now);
+            Check(hint(now, null) == "Equal share   25 pts\nRollover   0 pts\nStop at   75%", "standard daily hint");
+            budget.SetRollover(true);
+            string rolled = "Base pace   " + PacingDisplay.Points(100m / 7) + " pts\nRollover   " +
+                PacingDisplay.Points(300m / 7) + " pts\nStop at   " + PacingDisplay.Points(300m / 7) + "%";
+            Check(hint(now, null) == rolled, "daily hint counts each rolled point once");
+            mode.Set(true);
+            budget.Update(new Reading(40, reset), now);
+            Check(hint(now, null) == rolled, "daily allocation remains available in Weekly Pace after spending");
+            Check(hint(now, "Offline") == waiting && hint(now + PacingDisplay.MaxAge, null) == waiting &&
+                hint(now.AddDays(1), null) == waiting && hint(reset, null) == waiting, "no stale daily hint amounts");
+            budget.Update(new Reading(27, reset), now.AddDays(1));
+            Check(hint(now.AddDays(1), null) == "Equal share   9 pts\nRollover   0 pts\nStop at   18%",
+                "dormant rollover shows the new ordinary share");
+            Check(budget.SetAllowanceTime(1200, now.AddDays(1)), "partial period time");
+            var final = reset.AddHours(-6);
+            budget.Update(new Reading(10, reset), final);
+            Check(hint(final, null) == "Base pace   " + PacingDisplay.Points(50m / 7) + " pts\nRollover   " +
+                PacingDisplay.Points(20m / 7) + " pts\nStop at   0%", "prorated final half day");
         }
 
         private static void TestStorage(string directory)

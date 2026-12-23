@@ -153,7 +153,12 @@
         <UniformGrid Name="Modes" Rows="1" Margin="0,0,0,8" KeyboardNavigation.TabNavigation="Once"
                      KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabIndex="3">
           <RadioButton Name="DailyMode" Style="{StaticResource PacingMode}" GroupName="Mode"
-                       Margin="0,0,3,0" Content="Daily Allowance" ToolTip="Keep an equal share for each day"/>
+                       Margin="0,0,3,0" Content="Daily Allowance" ToolTipService.ShowDuration="8000"
+                       ToolTipService.ShowsToolTipOnKeyboardFocus="False">
+            <RadioButton.ToolTip>
+              <ToolTip Placement="Bottom"/>
+            </RadioButton.ToolTip>
+          </RadioButton>
           <RadioButton Name="WeeklyMode" Style="{StaticResource PacingMode}" GroupName="Mode"
                        Margin="3,0,0,0" Content="Weekly Pace" ToolTip="Stay above zero over the full seven days"/>
         </UniformGrid>

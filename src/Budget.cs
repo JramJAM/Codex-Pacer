@@ -13,6 +13,7 @@ namespace Pacer
         public decimal Target { get; private set; }
         internal decimal StandardTarget { get; private set; }
         internal bool CanRollover { get; private set; }
+        internal decimal RolloverPoints { get; private set; }
         public decimal Allowance { get; private set; }
         internal decimal DailyBalance { get { return Remaining - Target; } }
         public decimal Left { get { return Math.Max(0m, DailyBalance); } }
@@ -60,9 +61,11 @@ namespace Pacer
             StandardTarget = Target = Opening - Allowance;
             // Compare the opening balance with the full-rate reserve. Neither
             // today's spending nor rounding the displayed daily rate changes it.
-            CanRollover = Opening > 100m * total / 7m;
+            decimal normalReserve = 100m * total / 7m;
+            CanRollover = Opening > normalReserve;
             if (rollover && CanRollover)
             {
+                RolloverPoints = Opening - normalReserve;
                 Target = 100m * (total - first) / 7m;
                 Allowance = Opening - Target;
             }

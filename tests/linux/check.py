@@ -592,7 +592,27 @@ def run():
             return [(item.translate_coordinates(window, 0, 0), item.get_allocated_width(),
                      item.get_allocated_height()) for item in controls]
 
+        def check_hint(*lines):
+            hint = app.data["DailyHint"]
+            assert window.daily.get_has_tooltip() and window.daily.get_tooltip_text() == hint
+            assert window.daily.get_accessible().get_description() == hint
+            assert window.daily_tip.get_child().get_text() == hint
+            assert [" ".join(line.split()) for line in hint.splitlines()] == list(lines)
+
+        standard = ("Equal share 25 pts", "Rollover 0 pts", "Stop at 75%")
+        rollover = ("Base pace 14.3 pts", "Rollover 42.9 pts", "Stop at 42.9%")
         initial = geometry()
+        check_hint(*standard)
+        keyboard = window.get_focus_visible()
+        window.set_focus_visible(True)
+        window.daily.grab_focus()
+        yield
+        assert window.get_focus() == window.daily and geometry() == initial
+        if window.is_active():
+            tip = window.daily_tip
+            assert tip.get_mapped() and not tip.get_modal() and not tip.get_can_focus()
+            assert tip.get_window().get_pass_through()
+            snapshot("daily-hint", tip)
         toggle.hide()
         yield
         assert geometry() == initial
@@ -601,12 +621,19 @@ def run():
         toggle.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
         yield
         assert window.get_focus() == toggle and geometry() == initial
+        assert not window.daily_tip.get_visible() and not window.daily_tip_timer
         toggle.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+        window.daily.grab_focus()
         toggle.clicked()
         while "rollover" in app.pending:
             yield
         yield
         assert not app.data["Weekly"] and app.data["Rollover"] and toggle.get_active()
+        check_hint(*rollover)
+        if window.daily.has_visible_focus():
+            assert window.daily_tip.get_mapped()
+        window.set_focus_visible(keyboard)
+        toggle.grab_focus()
         assert "On" in toggle.get_tooltip_text() and card.left.get_text() == "57.1"
         assert card.advice.get_text() == "Stop at 42.9%" and app.data["TrayLabel"] == "57.1"
         assert not hasattr(app.widget.card, "rollover") and app.widget.card.left.get_text() == "57.1"
@@ -633,12 +660,14 @@ def run():
         yield
         # Remaining/4 is now below pace, but the opening still qualifies.
         yield from reading(50, day_four)
+        check_hint(*rollover)
         assert app.data["CanRollover"] and toggle.get_active() and card.left.get_text() == "7.1"
         assert widget.card.left.get_text() == "7.1" and app.data["TrayLabel"] == "7.1"
         toggle.grab_focus()
         offline = Path.home() / "offline"
         offline.touch()
         yield from reading(50, day_four)
+        check_hint("Waiting for a current reading.")
         unavailable()
         assert app.data["Rollover"] and saved.read_text() == "on"
         offline.unlink()
@@ -659,6 +688,7 @@ def run():
             yield
         unavailable()
         assert app.data["Weekly"] and app.data["Rollover"]
+        check_hint(*rollover)
         window.daily.set_active(True)
         while "daily" in app.pending:
             yield
@@ -670,6 +700,7 @@ def run():
             yield
         yield
         assert not app.data["Rollover"] and card.left.get_text() == "25"
+        check_hint(*standard)
         assert geometry() == initial and saved.read_text() == "off"
         window.compact.clicked()
         yield

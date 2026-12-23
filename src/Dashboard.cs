@@ -10,6 +10,7 @@ using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace Pacer
 {
@@ -54,7 +55,6 @@ namespace Pacer
             Rollover.IsChecked = active;
             Rollover.ToolTip = "Rollover Mode (" + (active ? "On" : "Off") + ")\n" +
                 System.Windows.Automation.AutomationProperties.GetHelpText(Rollover);
-            DailyMode.ToolTip = active ? "Use earlier days’ unused points today" : "Keep an equal share for each day";
         }
 
         public void ShowAlwaysOnTop(bool enabled)
@@ -123,6 +123,7 @@ namespace Pacer
             menu.PlacementTarget = Settings;
             menu.FontSize = Window.FontSize;
             Layout.TextScaleChanged += scale => menu.FontSize = Window.FontSize * scale;
+            ConfigureDailyHint();
             Settings.Click += delegate { menu.IsOpen = true; };
             Settings.IsVisibleChanged += delegate { if (!Settings.IsVisible) menu.IsOpen = false; };
             menu.Opened += delegate { AllowanceTime.Focus(); };
@@ -134,6 +135,34 @@ namespace Pacer
 
         T Get<T>(string name) { return (T)Window.FindName(name); }
         void Text(string name, string value) { Get<TextBlock>(name).Text = value; }
+
+        void ConfigureDailyHint()
+        {
+            var button = DailyMode;
+            var tip = (ToolTip)button.ToolTip;
+            tip.PlacementTarget = button;
+            tip.FontSize = Window.FontSize;
+            Layout.TextScaleChanged += scale => tip.FontSize = Window.FontSize * scale;
+
+            // Leave hover to WPF. Focus can arrive without a preceding key event,
+            // in which case the framework's keyboard tooltip does not open.
+            var timeout = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ToolTipService.GetShowDuration(button)) };
+            Action dismiss = () => {
+                if (!timeout.IsEnabled) return;
+                timeout.Stop();
+                tip.IsOpen = false;
+            };
+            timeout.Tick += delegate { dismiss(); };
+            button.GotKeyboardFocus += delegate {
+                if (button.IsMouseOver || tip.IsOpen) return;
+                tip.IsOpen = true;
+                timeout.Start();
+            };
+            button.LostKeyboardFocus += delegate { dismiss(); };
+            button.MouseEnter += delegate { dismiss(); };
+            button.IsVisibleChanged += delegate { if (!button.IsVisible) dismiss(); };
+            Window.Deactivated += delegate { dismiss(); };
+        }
 
         void DrawRing(double fraction)
         {
@@ -183,6 +212,8 @@ namespace Pacer
         public TrayHint Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning, int? allowanceTime = null)
         {
             shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact, allowanceTime);
+            ((ToolTip)DailyMode.ToolTip).Content = shown.DailyHint;
+            System.Windows.Automation.AutomationProperties.SetHelpText(DailyMode, shown.DailyHint);
             AllowanceTime.ToolTip = "Set daily allowance time (" + (allowanceTime.HasValue ?
                 DateTime.Today.AddMinutes(allowanceTime.Value).ToShortTimeString() : "Automatic") + ")";
             var texts = shown.Texts;

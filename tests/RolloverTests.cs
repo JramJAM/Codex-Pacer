@@ -31,7 +31,7 @@ namespace Pacer
         static Rect[] Layout(Window window)
         {
             window.UpdateLayout();
-            return new[] { "Overview", "Dial", "Unit", "Advice", "Goal", "Spent", "BalanceTrack", "Details",
+            return new[] { "DailyMode", "WeeklyMode", "Overview", "Dial", "Unit", "Advice", "Goal", "Spent", "BalanceTrack", "Details",
                 "DashboardHeader", "Modes", "Footer", "CompactSummary", "CompactStatus", "ReturnDashboard",
                 "SwitchPacing" }.Select(name => Bounds(window, name)).Concat(new[] { window.RestoreBounds }).ToArray();
         }
@@ -88,6 +88,21 @@ namespace Pacer
             var toggle = (IToggleProvider)peer.GetPattern(PatternInterface.Toggle);
             pacer.Start(false);
             await Checks.Ready(w);
+            var daily = (RadioButton)w.FindName("DailyMode");
+            var tip = (ToolTip)daily.ToolTip;
+            var dailyPeer = new RadioButtonAutomationPeer(daily);
+            var initial = Layout(w);
+            Check(ToolTipService.GetIsEnabled(daily) && tip.PlacementTarget == daily && daily.Focus(), "daily hint focus");
+            await Task.Delay(120);
+            Check((daily.IsMouseOver || tip.IsOpen && tip.IsVisible) && daily.IsKeyboardFocused &&
+                initial.SequenceEqual(Layout(w)) && dailyPeer.GetHelpText() == (string)tip.Content &&
+                (string)tip.Content == "Equal share   25 pts\nRollover   0 pts\nStop at   75%", "daily hint and layout");
+            toggle.Toggle();
+            Check(((string)tip.Content).StartsWith("Base pace") && dailyPeer.GetHelpText() == (string)tip.Content &&
+                daily.IsChecked == true && initial.SequenceEqual(Layout(w)), "tip updates without switching modes");
+            toggle.Toggle();
+            button.Focus();
+            Check(!tip.IsOpen || daily.IsMouseOver, "focus hint closes on blur");
             var file = Path.Combine(directory, "budget.txt");
             var before = File.ReadAllText(file);
             Check(toggle != null && peer.GetName() == "Rollover Mode" && button.IsChecked == false, "default and name");
@@ -97,6 +112,7 @@ namespace Pacer
                 pacer.Appearance.Style(dark ? Colors.Black : Colors.White, dark ? Colors.White : Colors.Black,
                     Colors.DodgerBlue, scale == 2, scale);
                 await Task.Delay(130);
+                Check(tip.FontSize == w.FontSize * scale, "daily hint follows text scale");
                 button.Visibility = Visibility.Collapsed;
                 var original = Layout(w);
                 button.Visibility = Visibility.Visible;
@@ -117,6 +133,7 @@ namespace Pacer
                 TrayIconTests.CheckTray(pacer, left, "Daily Allowance");
                 await SwitchView(w, "CompactMode");
                 CheckCompact(w);
+                Check(!tip.IsOpen && !daily.IsVisible, "no compact hint");
                 var compact = Layout(w);
                 Check(points.Text == left && advice.Text == stop, "compact uses rollover");
                 await SwitchView(w, "ReturnDashboard");
@@ -129,7 +146,9 @@ namespace Pacer
                 await SwitchView(w, "ReturnDashboard");
             }
             toggle.Toggle();
+            string hint = (string)tip.Content;
             ((RadioButton)w.FindName("WeeklyMode")).IsChecked = true;
+            Check((string)tip.Content == hint && daily.IsChecked == false, "daily hint while weekly is selected");
             CheckHidden(w);
             ((RadioButton)w.FindName("DailyMode")).IsChecked = true;
             Check(button.IsVisible && button.IsChecked == true && File.ReadAllText(file) == before,
@@ -141,6 +160,7 @@ namespace Pacer
             pacer.DrawAt(now);
             Check(button.IsVisible && button.IsChecked == true && balance.Text == "0", "eligibility survives spending");
             pacer.DrawAt(now + PacingDisplay.MaxAge);
+            Check((string)tip.Content == "Waiting for a current reading.", "expired daily hint");
             CheckHidden(w);
             budget.Update(new Reading(36, now.AddHours(91)), now);
             pacer.DrawAt(now);

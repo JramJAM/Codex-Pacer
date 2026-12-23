@@ -2,6 +2,12 @@
 
 This repository contains the Windows and Linux tray application. Shared C# logic and Windows UI are in `src/`. Linux integration is in `src/Linux/`. See the [Windows](docs/build.md) and [Linux](docs/linux.md) build and test instructions before changing it. Keep usage reads read-only and use fictional balances and isolated settings in tests and screenshots.
 
+## Pacer development sessions
+
+At the start of authorized changes, before edits or builds, identify the project instance by its resolved launcher or script, user session, PID and start time. If running, close it gracefully and confirm exit immediately, even if the build could be replaced while running. Protect unsaved work and stop if shutdown is unsafe. Never force termination or dismiss prompts.
+
+After all changes and checks, reopen Pacer once through its normal launcher only if you closed the original instance. Verify readiness, respect intervening user actions and leave closed apps closed. Use supported app or OS interfaces without Computer Use or input automation.
+
 ## Appearance
 
 - On Windows, use Pacer’s shared semantic brush resources and control styles for every new screen, menu, dialog and interactive state. Preserve keyboard focus, contrast overrides, text scaling and live System Default updates.
