@@ -11,7 +11,7 @@ New here? [Check the requirements](#system-requirements) and [install Pacer](#in
 ## Getting Started
 
 1. Sign in to Codex on the computer where you’ll run Pacer. Open **JAM Codex Pacer.exe** on Windows or run `./jam-codex-pacer` in the extracted folder on Linux.
-2. Wait for **Updated** and a time. If you see a small floating card, press **Esc** or select the curved arrow to open the dashboard.
+2. Wait for **Updated** and a time. If you see a small floating card, press **Esc** or select the curved arrow to open the dashboard. If the arrow is missing, launch Pacer again to reach the dashboard.
 3. Start with **Daily Allowance**. Read **points left** in the circle and **Stop at** beside it. One point is one percentage point of your weekly limit. Using one point takes a balance of 63% down to 62%.
 4. Select **Weekly Pace** to check the forecast. You can switch back at any time without losing your daily plan.
 
@@ -30,6 +30,24 @@ In this example, the day started with 66% left and five days to go. Pacer divide
 - **Next allowance** tells you when today’s share ends. At the first successful check after that time, Pacer divides the remaining balance across the days left, including weekends.
 - **Weekly reset** tells you when Codex starts a new week. The reset takes priority over your daily schedule.
 - With the same schedule, today’s target stays fixed across restarts. Using less today leaves more for later days. Usage on other devices counts when Codex reports it.
+
+### Use points saved earlier in the week
+
+By default, Pacer spreads unused points across the remaining days. If you start the day ahead of the usual pace of 100 points per week, you can use the surplus today instead.
+
+In **Daily Allowance**, select the small **+** just outside the upper-left edge of the ring. A filled button means **Rollover Mode** is on. Select it again to go back to equal shares. The **+** that moves along the ring shows your balance.
+
+![Daily Allowance with the blue Rollover Mode button above the ring, 57.1 points left and a stop point of 42.9%](docs/screenshots/rollover.png)
+
+Suppose you have 100% left and four full days to go. Equal shares give you 25 points today. With rollover on, Pacer sets aside about 14.3 points for each of the next three days. That leaves **57.1 points today**. Stop when your weekly balance reaches **42.9%**.
+
+Hover over **Daily Allowance** or press **Tab** until the button has focus. Even in Weekly Pace, you can check how Pacer calculated today’s share without switching views.
+
+![Daily Allowance tooltip showing the base pace, rollover points and weekly stop percentage](docs/screenshots/hint.png)
+
+The tooltip shows the starting amounts. The ring shows what’s left after spending. Pacer rounds each figure separately.
+
+**Can’t see the button?** It appears on the full dashboard with a current reading when the day’s opening balance allows more than 100 ÷ 7 points per full day. Spending during the day won’t change that test. Pacer remembers your choice for the next eligible day. Rollover starts off and leaves Weekly Pace unchanged.
 
 ### Know when to take a break
 
@@ -72,7 +90,7 @@ On Linux, choose a mode below the heading. Read the forecast under the ring and 
 
 Open the **gear** beside the palette on the dashboard. The Windows menu is shown below.
 
-![Settings with Daily allowance time, startup, Always on top and Forecast refresh](docs/screenshots/settings.png)
+![Windows Settings with Lock Compact Mode on, forecast refresh at 60 seconds and compact opacity at 75%](docs/screenshots/settings.png)
 
 - **Forecast refresh** recalculates the forecast from the latest balance every **5, 15, 30 or 60 seconds**. The default is 60 seconds. Pacer still checks Codex about once a minute. Choose **Refresh** or press **F5** for a new reading.
 - **Always on top** keeps both views above ordinary windows. Some Linux desktops may ignore this setting.
@@ -90,17 +108,27 @@ Pacer counts points already spent when it recalculates your daily target. A part
 
 ### Keep a small widget on screen
 
-Select **Compact** on Windows or **Compact Mode** on Linux. The dashboard sizes itself automatically, and the widget gives you a smaller view.
+Choose **Compact** on Windows or **Compact Mode** on Linux to replace the dashboard with a small card. To keep **both windows open**, hold **Shift** while selecting the button, or focus it and press **Shift+Enter**.
 
 ![Windows compact widget showing the suggested pause and a return arrow at the top right](docs/screenshots/compact.png)
 
-- Click the circle or text to switch modes. With the card focused, **Space** or **Enter** also works.
-- Drag the card to move it. Select the curved arrow or press **Esc** to return to the dashboard.
-- Use the slider beside the checkerboard to change opacity from **50% to 100%**. You can also press **Tab** to reach the slider and use the arrow keys to adjust it one percentage point at a time.
+- Click the circle or text to switch modes. With the card focused, **Space** or **Enter** also works. The card and dashboard share the same readings, mode and settings.
+- Drag the card to move it. Use its curved arrow or press **Esc** on the card to return to the dashboard.
+- When both windows are open, you can hide the dashboard and leave the card in view. Select **Close Compact** on the dashboard to close just the card, even if it’s locked. Closing the dashboard quits Pacer.
 
-![Linux compact widget with the opacity slider beside the checkerboard](docs/screenshots/linux-compact.png)
+![Linux compact card showing a suggested pause and the curved return arrow](docs/screenshots/linux-compact.png)
 
-The widget starts at 100% opacity. Pacer remembers the last view, mode and slider setting when you quit. The dashboard stays fully opaque.
+Pacer remembers your last single view and mode. If you quit with both windows open, the next launch opens only the dashboard.
+
+### Adjust transparency or click through the card
+
+On the dashboard, open **Settings → Compact Mode opacity**. Drag the slider between **50% and 100%**, or focus it and use the arrow keys for one percentage point at a time. The card starts at 100% and remembers the value. The dashboard stays fully opaque.
+
+To work in a window underneath the card, move the card into position, then turn on **Lock Compact Mode** in Settings or the tray menu. The card keeps updating on top, the return arrow disappears, and clicks and drags pass through. The dashboard stays interactive and keeps its own **Always on top** setting.
+
+![Locked Linux card showing Weekly Pace without the return arrow](docs/screenshots/locked.png)
+
+To unlock in place, clear **Lock Compact Mode** in the tray menu. If you can’t reach the tray, launch Pacer again while it’s running and clear the setting on the dashboard. The lock starts off and stays set across restarts. Some Linux desktops limit window placement, stacking or click-through.
 
 ### Monitor usage from the tray
 
@@ -108,23 +136,29 @@ Hover over the number or clock to see both readings and the weekly forecast. The
 
 On Windows, look beside the clock or under the hidden icons arrow. Right-click Pacer and select **Show points on tray icon** to switch between the number and the clock.
 
-![Windows tray menu with Show points on tray icon checked and commands to open, refresh or quit](docs/screenshots/tray-menu.png)
+![Windows tray menu with Show points on tray icon and Lock Compact Mode checked](docs/screenshots/tray-menu.png)
 
 - Select the tray icon or run the launcher again to reopen Pacer. Double-click the icon to open the full dashboard where supported.
-- While hidden, Pacer can notify you when you reach today’s stop point or drop to zero or below in Weekly Pace. Only the selected mode sends alerts. Your desktop controls notification delivery.
+- When both the dashboard and card are hidden, Pacer can notify you when you reach today’s stop point or drop to zero or below in Weekly Pace. Only the selected mode sends alerts. Your desktop controls notification delivery.
 - Press **Ctrl+Q** in Pacer or choose **Quit** from the tray menu to stop checking.
 
 ### Change the colors
 
 Use the **sun or moon** on the dashboard to switch between light and dark. A sun means light mode is active and a moon means dark mode is active. On Linux, your GTK theme needs to support the requested appearance.
 
-For a different color scheme, open the **palette**. The published version includes **System Default** and 22 built-in schemes. Select a scheme to apply it immediately, then choose **Done** or press **Esc**.
+Open the **palette** and choose **System Default** to follow your desktop. High contrast takes priority. You can also build a personal collection of themes. The examples below use sample themes.
 
-![Color themes with the dark Graphite Blush scheme selected](docs/screenshots/themes.png)
+1. Choose **Add/remove themes** beside **Done**.
+2. Choose **Add themes** and open a compatible JSON file containing one theme or a collection. Pacer saves a local copy, skips themes you already have and leaves the original file alone.
+3. Close the manager and select a preview to apply it immediately. Choose **Done** or press **Esc** to keep your choice.
 
-Pacer remembers your choice. Here’s how **Graphite Blush** changes the same daily reading. Choose **System Default** to follow your desktop again. High contrast takes priority.
+![Theme manager showing the Add themes button and Remove buttons for sample themes](docs/screenshots/manager.png)
 
-![Daily Allowance with the Graphite Blush dark theme applied](docs/screenshots/custom.png)
+![Color themes with six imported examples and the Midnight preview selected](docs/screenshots/themes.png)
+
+Here’s the same daily reading with Midnight applied. To remove a theme, open **Add/remove themes**, choose **Remove** beside it and confirm. Removing the active theme returns Pacer to System Default.
+
+![Daily Allowance showing 10.2 points left in the imported Midnight theme](docs/screenshots/custom.png)
 
 ## System Requirements
 
@@ -168,6 +202,8 @@ On either system, keep the launcher beside the **app** folder. You can read the 
 2. Extract the new download into a fresh folder. Launch it under the same user account on the same system to keep your plan and preferences.
 3. Turn automatic startup back on in **Settings** if you want it.
 
+Older versions included a collection of color schemes. Pacer now uses your own imports. If a previous selection is missing, Pacer follows your desktop. Choose **System Default** to clear the old selection or import a matching theme.
+
 ## Troubleshooting
 
 ### Pacer can’t find Codex or shows no weekly limit
@@ -185,6 +221,10 @@ Open Codex on the same system and check that you’re signed in. On Linux, run `
 - Run `./jam-codex-pacer` from the extracted folder to see any error. If the launcher lost its execute permission, run `chmod +x jam-codex-pacer` and try again. Check that the **app** folder and required packages are present.
 - If your panel has no compatible tray, use **Minimize**. On Wayland, the desktop controls where windows open.
 - Transparency requires desktop compositing. Without it, the widget stays opaque and remembers the setting for later.
+
+### A theme won’t import
+
+Use a schema 2 JSON theme or collection. The file and the saved collection must each fit within 2 MiB. Check for duplicate theme IDs in the file. If an ID is already in your collection, Pacer skips it. To replace that theme, keep a copy of the original file, remove the old theme and import the updated one.
 
 ### Startup or saved settings aren’t working
 
