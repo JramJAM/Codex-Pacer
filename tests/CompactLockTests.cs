@@ -52,7 +52,7 @@ namespace Pacer
             Check(SetWindowPos(target, card, (int)origin.X, (int)origin.Y, (int)(end.X - origin.X),
                 (int)(end.Y - origin.Y), 0x0010), "position test surface without activation");
             var expected = locked ? target : card;
-            foreach (var point in new[] { new Point(55, 65), new Point(160, 80), new Point(282, 17) })
+            foreach (var point in new[] { new Point(12, 12), new Point(55, 65), new Point(160, 80), new Point(282, 17) })
             {
                 var screen = window.PointToScreen(point);
                 var actual = WindowFromPoint(new Drawing.Point((int)screen.X, (int)screen.Y));
@@ -67,6 +67,7 @@ namespace Pacer
             var tray = (Forms.ToolStripMenuItem)Checks.Menu(pacer).Items["LockCompact"];
             var setting = (MenuItem)w.FindName("LockCompact");
             var card = (Button)w.FindName("SwitchPacing");
+            var rollover = (UIElement)w.FindName("Rollover");
             var back = (Button)w.FindName("ReturnDashboard");
             var compact = (Button)w.FindName("CompactMode");
             bool hidden = step == "locked-tray";
@@ -95,7 +96,7 @@ namespace Pacer
                     compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await Task.Delay(180);
                     var bounds = w.RestoreBounds;
-                    Check(!card.IsVisible && !back.IsVisible && !w.IsHitTestVisible &&
+                    Check(!card.IsVisible && !back.IsVisible && !w.IsHitTestVisible && !rollover.IsVisible &&
                         ((TextBlock)w.FindName("CompactSummary")).IsVisible, "visible read-only card");
                     SettingsTests.CheckTopmost(w, true);
                     CompactTests.CheckOpacity(w, percent, true);
@@ -110,7 +111,7 @@ namespace Pacer
                     Check(((TextBlock)w.FindName("CompactStatus")).Text.StartsWith("Updated"), "refresh finished");
                     tray.PerformClick();
                     await Task.Delay(120);
-                    Check(!setting.IsChecked && w.IsHitTestVisible && card.IsVisible && back.IsVisible &&
+                    Check(!setting.IsChecked && w.IsHitTestVisible && card.IsVisible && back.IsVisible && !rollover.IsVisible &&
                         w.RestoreBounds == bounds, "tray unlock restores input in place");
                     SettingsTests.CheckTopmost(w, false);
                     CompactTests.CheckOpacity(w, percent);

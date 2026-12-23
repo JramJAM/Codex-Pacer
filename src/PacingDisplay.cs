@@ -17,6 +17,8 @@ namespace Pacer
         internal double Fraction { get; private set; }
         internal double Remaining { get; private set; }
         internal double Target { get; private set; }
+        internal string StandardAdvice { get; private set; }
+        internal bool CanRollover { get; private set; }
         internal string TrayLabel { get; private set; }
         internal TrayHint Tip { get; private set; }
         readonly bool compact;
@@ -33,6 +35,7 @@ namespace Pacer
             bool stale = error != null || (last != null && now - last.Checked >= MaxAge);
             var pace = expired || stale ? null : new WeeklyPace(last, now);
             var daily = expired || now >= last.NextDay ? null : last;
+            CanRollover = !weekly && !stale && daily != null && daily.CanRollover;
             var p = weekly ? (pace == null ? null : last) : daily;
             Tip = new TrayHint(last, pace, daily != null, checking);
             Remaining = p == null ? 0 : (double)p.Remaining;
@@ -204,16 +207,25 @@ namespace Pacer
             // The ring can run backwards after today's stop point. Spendable points still stop at zero.
             Fraction = p == null || p.Allowance == 0 ? 0 :
                 Math.Max(-1, Math.Min(1, (double)p.DailyBalance / (double)p.Allowance));
-            Text("Advice", p == null ? (checking ? "Checking…" : "Unavailable") :
-                stop ? "Stop for today" : "Stop at " + Points(p.Target) + "%");
+            Text("Advice", p == null ? (checking ? "Checking…" : "Unavailable") : DailyAdvice(stop, p.Target));
+            if (p != null && p.StandardTarget != p.Target)
+                StandardAdvice = DailyAdvice(p.Remaining <= p.StandardTarget, p.StandardTarget);
             Text("Goal", p == null ? "Waiting for Codex" : stop ?
                 "Daily target  " + Points(p.Target) + "%" : "on the weekly meter");
             Text("Spent", p == null ? "" : p.Left > p.Allowance ? "Balance increased" :
                 p.DailyBalance < 0 ? Points(-p.DailyBalance) + " points over" :
                 Points(p.Allowance - p.Left) +
                 " of " + Points(p.Allowance) + " points used");
+            // Keep the existing next-allowance line at the ordinary cutoff. Switching
+            // to a shorter summary here would move the compact status and controls.
             Text("CompactSummary", p == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :
-                stop ? "Next allowance " + When(p.NextDay) : Points(p.Remaining) + "% left this week");
+                stop || p.Remaining <= p.StandardTarget ? "Next allowance " + When(p.NextDay) :
+                Points(p.Remaining) + "% left this week");
+        }
+
+        static string DailyAdvice(bool stop, decimal target)
+        {
+            return stop ? "Stop for today" : "Stop at " + Points(target) + "%";
         }
     }
 }

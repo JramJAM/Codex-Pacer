@@ -50,6 +50,46 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <Style x:Key="RolloverToggle" TargetType="ToggleButton">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Grid Background="Transparent">
+            <Border Background="{TemplateBinding Background}" CornerRadius="5"/>
+            <Canvas Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Path Data="M1,6 H11 M6,1 V11" Stroke="{TemplateBinding Foreground}" StrokeThickness="2"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            </Canvas>
+            <Rectangle Name="Outline" StrokeThickness="1" RadiusX="5" RadiusY="5"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter Property="Background" Value="{DynamicResource Accent}"/>
+              <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Outline" Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter Property="Background" Value="{DynamicResource Pressed}"/>
+              <Setter Property="Foreground" Value="{DynamicResource OnPressed}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Outline" Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+              <Setter TargetName="Outline" Property="StrokeThickness" Value="2"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Outline" Property="Stroke" Value="{DynamicResource Disabled}"/>
+              <Setter TargetName="Outline" Property="StrokeDashArray" Value="2 2"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style TargetType="ContextMenu">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="Background" Value="{DynamicResource Elevated}"/>

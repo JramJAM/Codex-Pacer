@@ -47,6 +47,16 @@ Choose **Daily allowance time** to open the editor. **Automatic** uses the local
 
 Verify that **Save** updates **Next allowance** immediately in Daily Allowance and survives a restart. The clock only affects daily budgeting. Each complete local day gets equal weight. Partial periods at the beginning and end of the Codex week get proportional shares. Changing the time retains spending since the last cutoff. A new period starts with the first successful reading after the cutoff. A skipped local minute moves to the next valid minute and a repeated minute uses the later occurrence. The exact weekly reset always takes priority.
 
+## Rollover Mode
+
+The **+** appears outside the upper-left edge of the Daily Allowance dial on the main dashboard only with a current reading and an opening average strictly above 100 ÷ 7 points per day. Compare before rounding. At exactly that rate or below it, including 9 points per day, the button disappears and the saved choice stays inactive until the next eligible day. Spending during the day does not change eligibility.
+
+The filled button means Rollover Mode is on. It starts off and is saved in `rollover.txt`. Compact Mode shows the same allowance without a toggle. Weekly Pace is unaffected.
+
+With Rollover Mode off, Pacer divides the opening balance over the remaining days as usual. Turn it on to use earlier days’ unspent points today. When ahead at the start of the day, Pacer reserves 100 ÷ 7 points for each later full day and a proportional share for a partial final day. When on pace or behind, it continues to divide the opening balance across the remaining periods. Switching the setting keeps the same reading and spending since the cutoff.
+
+With 100% remaining at the start of day four, check for 25 points left and **Stop at 75%** when off, then 57.1 and **Stop at 42.9%** when on. After spending 30 points, Compact Mode keeps the original **Next allowance** line and shows 27.1 points left with rollover on. Check both views at larger text scales. The button, including its focus outline, should stay clear of the moving ring tip. Switching it should leave the window, dial and other controls in place.
+
 ## Live checks
 
 Check the ring in the dashboard and Compact Mode. The moving end should show an upright **+** clockwise or **−** counterclockwise. At exactly zero or without a reading, expect an empty track. In Daily Allowance the reverse arc shows the overage as a fraction of today’s share, capped at one turn. The center still reads zero points left. Weekly Pace continues to fill at ±10.

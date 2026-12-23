@@ -258,6 +258,7 @@ namespace Pacer
 
         internal static void CheckTheme(Window window)
         {
+            RolloverTests.CheckHidden(window);
             var toggle = (Button)window.FindName("CompactMode");
             Click(toggle);
             window.UpdateLayout();
@@ -269,6 +270,7 @@ namespace Pacer
                 ((SolidColorBrush)window.FindResource("Ink")).Color && toggle.IsEnabled, "theme");
             CheckReturn(window);
             CheckCardLayout(window);
+            RolloverTests.CheckCompact(window);
             Press(card, Key.Escape);
         }
 

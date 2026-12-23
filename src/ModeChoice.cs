@@ -15,6 +15,14 @@ namespace Pacer
             false, "mode", "Invalid saved mode. Using Daily Allowance. Switch modes to repair it.") { }
     }
 
+    internal sealed class RolloverChoice : SavedChoice
+    {
+        internal bool Enabled { get { return Value; } }
+
+        internal RolloverChoice(string directory) : base(Path.Combine(directory, "rollover.txt"), "on", "off",
+            false, "Rollover Mode setting", "Invalid Rollover Mode setting. Using Off. Toggle + to repair it.") { }
+    }
+
     internal sealed class TrayIconChoice : SavedChoice
     {
         public bool ShowPoints { get { return Value; } }

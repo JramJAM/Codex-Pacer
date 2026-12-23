@@ -72,8 +72,23 @@ def sign_color(widget, accent, ink, palette):
     return max(palette, key=contrast)
 
 
+def draw_plus(button, ctx):
+    size = min(button.get_allocated_width(), button.get_allocated_height())
+    ink = button.get_style_context().get_color(button.get_state_flags())
+    Gdk.cairo_set_source_rgba(ctx, ink)
+    ctx.translate(size / 2, size / 2)
+    arm = size * .26
+    ctx.set_line_width(max(2, size / 8))
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.move_to(-arm, 0)
+    ctx.line_to(arm, 0)
+    ctx.move_to(0, -arm)
+    ctx.line_to(0, arm)
+    ctx.stroke()
+
+
 class Card:
-    def __init__(self, compact):
+    def __init__(self, compact, app=None):
         self.compact = compact
         self.accent = None
         self.palette = None
@@ -94,10 +109,20 @@ class Card:
         wheel.add_overlay(values)
         wheel.set_overlay_pass_through(values, True)
         wheel.set_valign(Gtk.Align.CENTER)
+        if not compact:
+            self.rollover = Gtk.ToggleButton()
+            self.rollover.get_style_context().add_class("rollover")
+            self.rollover.get_accessible().set_name("Rollover Mode")
+            self.rollover.connect_after("draw", draw_plus)
+            self.rollover.connect("toggled", self.toggle_rollover, app)
+            self.rollover.set_halign(Gtk.Align.START)
+            self.rollover.set_valign(Gtk.Align.START)
+            wheel.add_overlay(self.rollover)
         self.left.connect("style-updated", self.scale)
         self.scale()
         self.status = label("", "caption", True)
         self.advice = label("", "title-value")
+        self.standard_advice = None
         self.goal = label()
         self.detail = label("", "caption")
         content = column(4)
@@ -110,11 +135,40 @@ class Card:
         self.box = Gtk.Box(spacing=2 if compact else 12)
         self.box.pack_start(wheel, False, False, 0)
         self.box.pack_start(content, True, True, 0)
+        if compact:
+            self.advice.connect("style-updated", self.fit_target)
 
     def scale(self, *_):
         size = self.left.create_pango_layout("−100.0").get_pixel_size()
         side = max(size[0] + 24, size[1] * 4, 100 if self.compact else 122)
         self.meter.set_size_request(side, side)
+        # The largest square outside the tip's entire path is about 14.6% of
+        # the gauge diameter. Round down and keep focus/hover inside the square.
+        if not self.compact:
+            corner = min(24, int(side * .14))
+            self.rollover.set_size_request(corner, corner)
+
+    def toggle_rollover(self, button, app):
+        if not app.updating and button.get_mapped() and button.get_sensitive():
+            app.command("rollover" if button.get_active() else "standard")
+
+    def fit_target(self, *_):
+        # Preserve the ordinary compact width at large text scales. A fractional
+        # stop can need a little tighter spacing than a whole percentage.
+        attrs = None
+        minimum = -1
+        text = self.advice.get_text()
+        if self.standard_advice and text != self.standard_advice:
+            minimum = self.advice.create_pango_layout(self.standard_advice).get_pixel_size().width
+            width = self.advice.create_pango_layout(text).get_pixel_size().width
+            available = max(minimum, 288 - self.meter.get_size_request().width,
+                            *(line.get_preferred_width()[1] for line in (self.goal, self.detail, self.status)))
+            extra = width - available
+            if 0 < extra <= width * .06:
+                attrs = Pango.AttrList()
+                attrs.insert(Pango.attr_letter_spacing_new(-math.ceil(extra * Pango.SCALE / (len(text) - 1))))
+        self.advice.set_size_request(minimum, -1)
+        self.advice.set_attributes(attrs)
 
     def draw(self, widget, ctx):
         radius = min(widget.get_allocated_width(), widget.get_allocated_height()) / 2
@@ -159,6 +213,17 @@ class Card:
 
     def update(self, data, roles):
         t = data["Texts"]
+        changed = t["Advice"] != self.advice.get_text() or self.standard_advice != data["StandardAdvice"]
+        if not self.compact:
+            available = data["CanRollover"]
+            self.rollover.set_visible(available)
+            self.rollover.set_can_focus(available)
+            self.rollover.set_sensitive(available)
+            self.rollover.set_active(available and data["Rollover"])
+            state = "On" if self.rollover.get_active() else "Off"
+            hint = f"Rollover Mode ({state}) — Make unused points from earlier days available today."
+            self.rollover.set_tooltip_text(hint)
+            self.rollover.get_accessible().set_description(hint)
         self.fraction = data["Fraction"]
         self.accent = None
         self.palette = None
@@ -175,6 +240,9 @@ class Card:
                           (self.detail, "CompactSummary" if self.compact else "Spent")):
             item.set_text(t[key])
             item.set_visible(bool(t[key]))
+        if self.compact and changed:
+            self.standard_advice = data["StandardAdvice"]
+            self.fit_target()
 
 
 def draw_return(widget, ctx):
@@ -346,7 +414,7 @@ class Dashboard(Gtk.ApplicationWindow):
         self.weekly = Gtk.RadioButton.new_with_label_from_widget(self.daily, "Weekly Pace")
         self.weekly.connect("toggled", lambda item: app.change_mode(item.get_active()))
         main.add(row(self.daily, self.weekly, equal=True))
-        self.card = Card(False)
+        self.card = Card(False, app)
         main.add(self.card.box)
         main.add(self.labels["Forecast"])
         main.add(Gtk.Separator())

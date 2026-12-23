@@ -11,6 +11,8 @@ namespace Pacer
     {
         public decimal Remaining { get; private set; }
         public decimal Target { get; private set; }
+        internal decimal StandardTarget { get; private set; }
+        internal bool CanRollover { get; private set; }
         public decimal Allowance { get; private set; }
         internal decimal DailyBalance { get { return Remaining - Target; } }
         public decimal Left { get { return Math.Max(0m, DailyBalance); } }
@@ -20,7 +22,8 @@ namespace Pacer
         public DateTimeOffset Checked { get; private set; }
         internal decimal Opening { get; private set; }
 
-        internal Plan(Reading reading, DateTimeOffset now, TimeZoneInfo zone, decimal opening, AllowanceTimeChoice choice = null)
+        internal Plan(Reading reading, DateTimeOffset now, TimeZoneInfo zone, decimal opening,
+            AllowanceTimeChoice choice = null, bool rollover = false)
         {
             if (reading == null || !ValidBalance(reading.Remaining) || !ValidBalance(opening) ||
                 reading.Reset <= now || reading.Reset - now > TimeSpan.FromMinutes(10085))
@@ -48,15 +51,21 @@ namespace Pacer
             }
 
             Opening = opening;
+            decimal first = 1, total = Days;
             if (choice != null && choice.Minutes.HasValue)
-            {
-                DateTimeOffset next;
-                Allowance = AllowanceClock.Allowance(Opening, at, Reset, zone, choice.Minutes.Value, out next);
-                NextDay = next;
-            }
-            else Allowance = Opening / Days;
+                NextDay = AllowanceClock.PeriodWeights(at, Reset, zone, choice.Minutes.Value, out first, out total);
             if (edited && choice.AwaitReading) NextDay = at;
-            Target = Opening - Allowance;
+
+            Allowance = Opening * first / total;
+            StandardTarget = Target = Opening - Allowance;
+            // Compare the opening balance with the full-rate reserve. Neither
+            // today's spending nor rounding the displayed daily rate changes it.
+            CanRollover = Opening > 100m * total / 7m;
+            if (rollover && CanRollover)
+            {
+                Target = 100m * (total - first) / 7m;
+                Allowance = Opening - Target;
+            }
         }
 
         private static bool ValidBalance(decimal value)
@@ -70,6 +79,9 @@ namespace Pacer
         private readonly string file;
         private readonly TimeZoneInfo zone;
         readonly AllowanceTimeChoice time;
+        readonly RolloverChoice rollover;
+        internal bool Rollover { get { return rollover.Enabled; } }
+        internal string RolloverWarning { get { return rollover.Warning; } }
         internal int? AllowanceTime { get { return time.Minutes; } }
         internal string TimeWarning { get { return time.Warning; } }
         private bool damaged;
@@ -81,6 +93,7 @@ namespace Pacer
         {
             this.zone = zone;
             time = new AllowanceTimeChoice(config ?? directory);
+            rollover = new RolloverChoice(config ?? directory);
             file = Path.Combine(directory, "budget.txt");
             try
             {
@@ -91,7 +104,7 @@ namespace Pacer
                 var reading = new Reading(decimal.Parse(data[1], NumberStyles.AllowDecimalPoint, culture),
                     DateTimeOffset.ParseExact(data[2], "o", culture));
                 Last = new Plan(reading, DateTimeOffset.ParseExact(data[3], "o", culture),
-                    zone ?? TimeZoneInfo.Local, decimal.Parse(data[4], NumberStyles.AllowDecimalPoint, culture), time);
+                    zone ?? TimeZoneInfo.Local, decimal.Parse(data[4], NumberStyles.AllowDecimalPoint, culture), time, Rollover);
             }
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }
@@ -115,19 +128,30 @@ namespace Pacer
         {
             if (time.Minutes == minutes && time.Warning == null) return true;
             if (!time.Save(minutes, now, Last != null && now >= Last.NextDay)) return false;
+            Recalculate();
+            return true;
+        }
+
+        internal void SetRollover(bool enabled)
+        {
+            rollover.Set(enabled);
+            Recalculate();
+        }
+
+        private void Recalculate()
+        {
             if (Last != null)
                 Last = new Plan(new Reading(Last.Remaining, Last.Reset), Last.Checked,
-                    zone ?? TimeZoneInfo.Local, Last.Opening, time);
-            return true;
+                    zone ?? TimeZoneInfo.Local, Last.Opening, time, Rollover);
         }
 
         public Plan Update(Reading reading, DateTimeOffset now)
         {
             if (reading == null) throw new ArgumentNullException("reading");
-            // Only a successful first reading after rollover establishes a new baseline.
+            // Only a successful first reading after the cutoff establishes a new baseline.
             bool sameDay = Last != null && reading.Reset == Last.Reset && now < Last.NextDay;
             Last = new Plan(reading, now, zone ?? TimeZoneInfo.Local,
-                sameDay ? Last.Opening : reading.Remaining, time);
+                sameDay ? Last.Opening : reading.Remaining, time, Rollover);
             if (!unreadable)
             {
                 try

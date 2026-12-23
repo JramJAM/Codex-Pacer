@@ -49,6 +49,10 @@ namespace Pacer
                 case "points": case "clock": tray.Set(command[1] == "points"); break;
                 case "topmost": case "normal": stacking.Set(command[1] == "topmost"); break;
                 case "lock": case "unlock": compactLock.Set(command[1] == "lock"); break;
+                case "rollover": case "standard":
+                    if (!compact && !mode.Weekly && budget.Last != null && budget.Last.CanRollover)
+                        budget.SetRollover(command[1] == "rollover");
+                    break;
                 case "interval":
                     int seconds;
                     if (command.Length == 3 && int.TryParse(command[2], NumberStyles.None,
@@ -108,6 +112,7 @@ namespace Pacer
             }
             var theme = catalog.Find(appearance.ThemeId);
             string notices = string.Join(" ", budget.Warning, mode.Weekly ? null : budget.TimeWarning,
+                mode.Weekly ? null : budget.RolloverWarning,
                 tray.Warning, stacking.Warning, compactLock.Warning, forecast.Warning, appearance.Warning,
                 catalog.Warning, appearance.ThemeId != null && theme == null ?
                 "Saved theme unavailable. Using System Default." : null).Trim();
@@ -116,6 +121,7 @@ namespace Pacer
             return new {
                 ForecastSample = PacingDisplay.ResetLead + PacingDisplay.ResetResult,
                 view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, Hint = view.Tip.Text,
+                budget.Rollover, view.CanRollover, view.StandardAdvice,
                 mode.Weekly, tray.ShowPoints, stacking.AlwaysOnTop, compactLock.Locked, budget.AllowanceTime, budget.TimeWarning,
                 ResetMinute = budget.Last == null ? (int?)null : (int)budget.Last.Reset.LocalDateTime.TimeOfDay.TotalMinutes,
                 // Check pending work promptly, then return to the normal display cadence.

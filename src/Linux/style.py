@@ -11,6 +11,14 @@ BASE = """
 .card { border-radius: 12px; padding: 10px 5px 10px 3px; }
 .card:focus { outline-offset: -4px; }
 .return-button { min-width: 24px; min-height: 24px; padding: 0; }
+button.rollover {
+ min-width: 0; min-height: 0; margin: 0; padding: 0; border: none; border-radius: 4px;
+ background: transparent; color: @theme_fg_color; box-shadow: none; transition: none;
+}
+button.rollover:hover { background-color: alpha(@theme_fg_color, .14); }
+button.rollover:checked { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }
+button.rollover:checked:hover { box-shadow: inset 0 0 0 1px currentColor; }
+button.rollover:focus { outline: 1px solid currentColor; outline-offset: -2px; }
 .appearance-button { min-width: 24px; padding: 4px; font-size: 125%; }
 .theme-name { font-weight: bold; font-size: 108%; }
 .themes { background: transparent; }
@@ -42,6 +50,9 @@ button, checkbutton, radiobutton, modelbutton, menuitem {
  border-color: %(controlBorder)s; box-shadow: none; text-shadow: none;
 }
 .card { background-color: %(surface)s; color: %(primaryText)s; border-color: %(decorativeBorder)s; }
+button.rollover { color: %(primaryText)s; }
+button.rollover:hover { background-color: alpha(%(primaryText)s, .14); color: %(primaryText)s; }
+button.rollover:checked { background-color: %(selectedBackground)s; color: %(selectedForeground)s; }
 button:hover, menuitem:hover, modelbutton:hover, checkbutton:hover, radiobutton:hover {
  background-color: %(primaryHover)s; color: %(onPrimaryHover)s;
 }

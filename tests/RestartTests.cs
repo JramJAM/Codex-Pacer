@@ -48,7 +48,7 @@ namespace Pacer
                 string widget = Path.Combine(directory, "widget.txt");
                 var oversized = new Rectangle(work.X + 24, work.Y + 24, 3000, 2000);
                 File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 305), false));
-                foreach (string step in new[] { "cached", "reopen", "larger",
+                foreach (string step in new[] { "rollover", "cached", "reopen", "larger",
                     "footer", "footer-restart", "close", "legacy", "hidden", "tray", "compact", "pinned",
                     "lock", "locked", "locked-tray", "full", "max", "missing", "invalid" })
                 {
@@ -92,16 +92,18 @@ namespace Pacer
         internal static int Child(Guid id, string step)
         {
             var dir = Profile(id);
+            if (step == "rollover") dir = Path.Combine(dir, step);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var startup = new WindowsStartup(@"Software\PacerRestart-" + id, Assembly.GetExecutingAssembly().Location);
             bool cached = step == "cached" || step == "reopen" || step == "larger" || step.StartsWith("footer");
-            var reset = DateTimeOffset.Now.AddHours(100);
+            var reset = DateTimeOffset.Now.AddHours(step == "rollover" ? 90 : 100);
             if (step == "cached")
                 new Budget(dir).Update(new Reading(60, reset), DateTimeOffset.Now.AddMinutes(-10));
+            var budget = new Budget(dir);
             using (var release = new ManualResetEventSlim(!cached))
-            using (var pacer = new Controller(new Budget(dir), token => {
+            using (var pacer = new Controller(budget, token => {
                 release.Wait(token);
-                return new Reading(55, reset);
+                return new Reading(step == "rollover" ? 100 : 55, reset);
             },
                 startup, new AppearanceChoice(dir), new ModeChoice(dir), dir))
             {
@@ -109,6 +111,7 @@ namespace Pacer
                     try
                     {
                         if (cached) await CheckCachedStart(pacer, release, step);
+                        else if (step == "rollover") await RolloverTests.Run(pacer, budget, dir);
                         else if (step.StartsWith("lock")) await CompactLockTests.Run(pacer, release, dir, step);
                         else await Inspect(pacer, dir, step);
                         // The close case must terminate on its own, without a fallback Quit.

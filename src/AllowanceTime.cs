@@ -101,15 +101,15 @@ namespace Pacer
 
         // Full local days have equal weight. At either edge of the 168-hour
         // window, only the part inside the week receives a share.
-        internal static decimal Allowance(decimal opening, DateTimeOffset at, DateTimeOffset reset, TimeZoneInfo zone,
-            int minutes, out DateTimeOffset next)
+        internal static DateTimeOffset PeriodWeights(DateTimeOffset at, DateTimeOffset reset, TimeZoneInfo zone,
+            int minutes, out decimal first, out decimal total)
         {
             var weekStart = reset.AddHours(-168);
             var wall = TimeZoneInfo.ConvertTime(at, zone).Date.AddMinutes(minutes);
             if (Local(wall, zone) > at) wall = wall.AddDays(-1);
             var start = Local(wall, zone);
-            decimal first = 0, total = 0;
-            next = reset;
+            first = total = 0;
+            var next = reset;
             while (start < reset)
             {
                 wall = wall.AddDays(1);
@@ -128,7 +128,7 @@ namespace Pacer
                 }
                 start = end;
             }
-            return opening * first / total;
+            return next;
         }
     }
 }

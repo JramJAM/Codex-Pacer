@@ -5,6 +5,7 @@ using System;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -19,6 +20,7 @@ namespace Pacer
         internal string TrayLabel { get; private set; }
         public Button SwitchPacing { get { return Get<Button>("SwitchPacing"); } }
         public Button ReturnDashboard { get { return Get<Button>("ReturnDashboard"); } }
+        public ToggleButton Rollover { get { return Get<ToggleButton>("Rollover"); } }
         public Button CompactMode { get { return Get<Button>("CompactMode"); } }
         public Button Refresh { get { return Get<Button>("Refresh"); } }
         public Button Settings { get { return Get<Button>("Settings"); } }
@@ -42,6 +44,17 @@ namespace Pacer
             SwitchPacing.ToolTip = action;
             Text("NextLabel", PacingDisplay.NextLabel(weekly));
             Get<Border>("Marker").ToolTip = weekly ? "Balance for a pace of zero" : "Daily stop point";
+        }
+
+        public void ShowRollover(bool enabled)
+        {
+            bool available = shown.CanRollover && !Layout.IsCompact;
+            bool active = available && enabled;
+            Rollover.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+            Rollover.IsChecked = active;
+            Rollover.ToolTip = "Rollover Mode (" + (active ? "On" : "Off") + ")\n" +
+                System.Windows.Automation.AutomationProperties.GetHelpText(Rollover);
+            DailyMode.ToolTip = active ? "Use earlier days’ unused points today" : "Keep an equal share for each day";
         }
 
         public void ShowAlwaysOnTop(bool enabled)

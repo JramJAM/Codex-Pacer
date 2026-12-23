@@ -64,6 +64,8 @@ namespace Pacer
             this.startup = startup;
             this.budget = budget;
             // Accessible toggles change the checked state without raising Click.
+            view.Rollover.Checked += ChangeRollover;
+            view.Rollover.Unchecked += ChangeRollover;
             stacking = new AlwaysOnTopChoice(directory);
             placement.SetAlwaysOnTop(stacking.AlwaysOnTop);
             view.ShowAlwaysOnTop(stacking.AlwaysOnTop);
@@ -210,6 +212,15 @@ namespace Pacer
             placement.SetAlwaysOnTop(Locked || stacking.AlwaysOnTop);
         }
 
+        void ChangeRollover(object sender, RoutedEventArgs args)
+        {
+            if (!view.Rollover.IsVisible || view.Layout.IsCompact || mode.Weekly) return;
+            bool enabled = view.Rollover.IsChecked == true;
+            if (enabled == budget.Rollover) return;
+            budget.SetRollover(enabled);
+            Draw();
+        }
+
         void ChangeMode(bool weekly)
         {
             if (mode.Weekly == weekly) return;
@@ -347,8 +358,9 @@ namespace Pacer
             refreshItem.Enabled = task == null;
             string warning = string.Join(" ", budget.Warning, placement.Warning, trayChoice.Warning,
                 stacking.Warning, compactLock.Warning, forecast.Warning, view.Layout.IsCompact ? null : opacity.Notice).Trim();
-            if (!mode.Weekly && budget.TimeWarning != null) warning = (warning + " " + budget.TimeWarning).Trim();
+            if (!mode.Weekly) warning = string.Join(" ", warning, budget.TimeWarning, budget.RolloverWarning).Trim();
             var hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
+            view.ShowRollover(budget.Rollover);
             UpdateIcon();
             TrayToolTip.Set(tray, hint);
         }

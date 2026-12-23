@@ -189,6 +189,14 @@
                     <TextBlock Name="Unit" HorizontalAlignment="Center" Margin="0,-2,0,6"
                                Foreground="{DynamicResource Secondary}" FontSize="13"/>
                   </StackPanel>
+                  <!-- A canvas has no desired size. Anchor the button to the dial's empty corner. -->
+                  <Canvas UseLayoutRounding="False">
+                    <ToggleButton Name="Rollover" Style="{DynamicResource RolloverToggle}" Width="18" Height="18"
+                                  Canvas.Left="-4" Canvas.Top="-4" TabIndex="4" Cursor="Hand" Visibility="Collapsed"
+                                  IsEnabled="{Binding IsVisible, RelativeSource={RelativeSource Self}}"
+                                  AutomationProperties.Name="Rollover Mode"
+                                  AutomationProperties.HelpText="Use earlier days’ unused points today. Keep a normal share for each later day."/>
+                  </Canvas>
                 </Grid>
                 <DockPanel>
                   <TextBlock Name="CompactStatus" DockPanel.Dock="Top" Margin="0,0,30,0" TextAlignment="Right"

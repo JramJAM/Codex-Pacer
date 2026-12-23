@@ -26,6 +26,12 @@ for line in sys.stdin:
         time.sleep(.05)
     used = 40 if os.path.exists(os.path.join(os.environ['HOME'], 'ahead')) else 55
     window = dict(usedPercent=used, windowDurationMins=10080, resetsAt=int(time.time())+4731*60)
+    fixture = os.path.join(os.environ['HOME'], 'rollover-reading')
+    if method != 'initialize' and os.path.exists(fixture):
+        with open(os.path.join(os.environ['HOME'], 'reads'), 'a') as log:
+            log.write('1')
+        with open(fixture) as stream:
+            window.update(json.load(stream))
     if method != 'initialize' and os.path.exists(os.path.join(os.environ['HOME'], 'offline')):
         print(json.dumps(dict(id=request['id'], error=dict(message='private diagnostic'))), flush=True)
         continue
@@ -308,7 +314,8 @@ def run():
         original = card.fraction
         cases = {"positive": .25, "negative": -.25}
         if name:
-            cases.update(zero=0, small=.000001, tiny_minus=-.000001, half=-.5, full=1, over=-1.5)
+            cases.update(zero=0, small=.000001, tiny_minus=-.000001, half=-.5, full=1, over=-1.5,
+                         corner_positive=.875, corner_negative=-.125)
         try:
             for case, fraction in cases.items():
                 surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
@@ -540,6 +547,141 @@ def run():
             check_input_shape(app.widget, locked)
         check_x11_above(app.window, app.data["AlwaysOnTop"] or (app.place.compact and locked))
 
+    def check_rollover():
+        import math
+        marker = Path.home() / "rollover-reading"
+        reads = Path.home() / "reads"
+        saved = legacy.parent / "rollover.txt"
+        window, card = app.full, app.full.card
+        toggle = card.rollover
+        day_four = int(time.time()) + 5400 * 60
+
+        def reading(remaining, reset):
+            # Keep the reset identical for several readings of the same day.
+            marker.write_text(json.dumps(dict(usedPercent=100 - remaining, resetsAt=reset)))
+            app.refresh()
+            while "refresh" in app.pending or app.data["Checking"]:
+                yield
+            yield
+
+        def unavailable():
+            assert not app.data["CanRollover"]
+            assert not toggle.get_visible() and not toggle.get_mapped()
+            assert not toggle.get_sensitive() and not toggle.get_active()
+            assert not toggle.get_can_focus() and window.get_focus() != toggle
+
+        unavailable()  # 45 points over four days.
+        yield from reading(100, day_four)
+        assert app.data["CanRollover"] and not app.data["Rollover"] and app.data["Target"] == 75
+        assert not saved.exists()
+        assert toggle.get_mapped() and toggle.get_accessible().get_name() == "Rollover Mode"
+        assert toggle.get_can_focus() and toggle.get_sensitive() and not toggle.get_active()
+        assert toggle.translate_coordinates(card.meter, 0, 0) == (0, 0)
+        side = card.meter.get_allocated_width()
+        corner = toggle.get_allocated_width()
+        assert corner == toggle.get_allocated_height() and corner >= 17
+        # Even at the closest angle (fraction .875 or -.125), the tip
+        # stays inside this circle. The entire hit target is outside it.
+        assert math.hypot(side / 2 - corner, side / 2 - corner) > side / 2
+        controls = [window, card.box, card.meter, card.left, card.unit, card.status,
+                    card.advice, card.goal, card.detail, window.heading, window.compact,
+                    window.refresh, window.daily, window.weekly, window.settings,
+                    window.track, window.hide_button]
+
+        def geometry():
+            return [(item.translate_coordinates(window, 0, 0), item.get_allocated_width(),
+                     item.get_allocated_height()) for item in controls]
+
+        initial = geometry()
+        toggle.hide()
+        yield
+        assert geometry() == initial
+        toggle.show()
+        toggle.grab_focus()
+        toggle.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+        yield
+        assert window.get_focus() == toggle and geometry() == initial
+        toggle.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+        toggle.clicked()
+        while "rollover" in app.pending:
+            yield
+        yield
+        assert not app.data["Weekly"] and app.data["Rollover"] and toggle.get_active()
+        assert "On" in toggle.get_tooltip_text() and card.left.get_text() == "57.1"
+        assert card.advice.get_text() == "Stop at 42.9%" and app.data["TrayLabel"] == "57.1"
+        assert not hasattr(app.widget.card, "rollover") and app.widget.card.left.get_text() == "57.1"
+        assert geometry() == initial and card.advice.get_layout().get_line_count() == 1
+        assert saved.read_text() == "on"
+        snapshot("rollover")
+        window.compact.clicked()
+        yield
+        widget = app.widget
+        assert widget.get_mapped() and widget.get_focus() == widget.switch
+        assert widget.card.advice.get_text() == "Stop at 42.9%" and widget.card.left.get_text() == "57.1"
+        assert widget.card.advice.get_layout().get_line_count() == 1
+        compact_size = widget.get_size()
+        ring_position = widget.card.meter.translate_coordinates(widget, 0, 0)
+        snapshot("rollover-compact")
+        assert reads.read_text() == "1"
+        yield from reading(70, day_four)
+        assert widget.card.left.get_text() == "27.1" and widget.card.advice.get_text() == "Stop at 42.9%"
+        assert widget.card.meter.translate_coordinates(widget, 0, 0) == ring_position
+        assert widget.card.advice.get_layout().get_line_count() == 1
+        assert widget.card.advice.get_layout().get_pixel_size().width <= widget.card.advice.get_allocated_width()
+        print("Compact rollover opening and after spending 30", compact_size, widget.get_size(), flush=True)
+        widget.back.clicked()
+        yield
+        # Remaining/4 is now below pace, but the opening still qualifies.
+        yield from reading(50, day_four)
+        assert app.data["CanRollover"] and toggle.get_active() and card.left.get_text() == "7.1"
+        assert widget.card.left.get_text() == "7.1" and app.data["TrayLabel"] == "7.1"
+        toggle.grab_focus()
+        offline = Path.home() / "offline"
+        offline.touch()
+        yield from reading(50, day_four)
+        unavailable()
+        assert app.data["Rollover"] and saved.read_text() == "on"
+        offline.unlink()
+
+        # Different reset timestamps start independent plans. Nine points
+        # per day and exactly 100/7 both leave the saved preference dormant.
+        for remaining, reset, left in ((36, day_four + 600, "9"),
+                                       (100, int(time.time()) + 10080 * 60, "14.3")):
+            yield from reading(remaining, reset)
+            unavailable()
+            assert app.data["Rollover"] and saved.read_text() == "on"
+            assert card.left.get_text() == widget.card.left.get_text() == app.data["TrayLabel"] == left
+        yield from reading(100, day_four)
+        assert app.data["CanRollover"] and toggle.get_mapped() and toggle.get_can_focus()
+        assert toggle.get_active() and card.left.get_text() == "57.1"
+        window.weekly.set_active(True)
+        while "weekly" in app.pending:
+            yield
+        unavailable()
+        assert app.data["Weekly"] and app.data["Rollover"]
+        window.daily.set_active(True)
+        while "daily" in app.pending:
+            yield
+        yield
+        assert toggle.get_mapped() and toggle.get_active() and card.left.get_text() == "57.1"
+        before = reads.read_text()
+        toggle.clicked()
+        while "standard" in app.pending:
+            yield
+        yield
+        assert not app.data["Rollover"] and card.left.get_text() == "25"
+        assert geometry() == initial and saved.read_text() == "off"
+        window.compact.clicked()
+        yield
+        assert widget.get_size() == compact_size and widget.card.left.get_text() == "25"
+        widget.back.clicked()
+        yield
+        assert reads.read_text() == before
+        marker.unlink()
+        app.refresh()
+        while "refresh" in app.pending or app.data["Checking"]:
+            yield
+
     def check_lock_workflow():
         button, w, tray = app.full.settings, app.widget, app.tray
         check_lock(False)
@@ -701,6 +843,7 @@ def run():
         yield
         snapshot("daily")
         check_meter(app.full.card, "dashboard-ring")
+        yield from check_rollover()
         sample = Path.home() / "new-state"
         placement = Placement(sample)
         placement.size = [510, 655]
@@ -740,6 +883,7 @@ def run():
         app.full.weekly.set_active(True)
         yield
         assert app.full.settings.get_visible()
+        assert not app.full.card.rollover.get_visible()
         assert app.data["Weekly"] and "3h 15m" in app.data["Texts"]["Goal"]
         # The old enabled schedule must not change the target for 4,731 minutes left.
         assert abs(app.data["Target"] - 100 * 4731 / 10080) < .01

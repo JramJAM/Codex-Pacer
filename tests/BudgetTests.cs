@@ -23,6 +23,9 @@ namespace Pacer
                 TestStorage(directory);
                 TestClock();
                 TestCustomTime(Path.Combine(directory, "time"));
+                TestRollover(Path.Combine(directory, "rollover"));
+                TestRolloverEligibility(Path.Combine(directory, "eligibility"));
+                TestRolloverClock(Path.Combine(directory, "rollover-time"));
             }
             finally
             {
@@ -74,6 +77,145 @@ namespace Pacer
             Check(plan.Days == 7 && plan.Allowance == 100m / 7m, "new week includes weekend");
             plan = budget.Update(new Reading(50m, reset.AddDays(5)), reset.AddHours(1));
             Check(plan.Days == 5 && plan.Left == 10m, "changed weekly reset");
+        }
+
+        static void TestRollover(string directory)
+        {
+            var utc = TimeZoneInfo.Utc;
+            var config = Path.Combine(directory, "config");
+            var file = Path.Combine(config, "rollover.txt");
+            var budget = new Budget(directory, utc, config);
+            var day4 = new DateTimeOffset(2026, 12, 14, 8, 0, 0, TimeSpan.Zero);
+            var reset = day4.AddDays(4);
+            var ordinary = budget.Update(new Reading(100, reset), day4);
+            Check(!budget.Rollover && ordinary.CanRollover && budget.RolloverWarning == null && ordinary.Left == 25 &&
+                ordinary.Target == 75 && !File.Exists(file), "rollover defaults off");
+            budget.SetRollover(true);
+            var p = budget.Last;
+            const decimal stop = 300m / 7;
+            Check(p.Target == stop && p.Left == 400m / 7 && p.Allowance == p.Left &&
+                p.NextDay == ordinary.NextDay, "all three unused shares available on day four");
+            Check(new WeeklyPace(p, day4).Points == new WeeklyPace(ordinary, day4).Points,
+                "weekly pace ignores rollover");
+
+            var spent = day4.AddHours(4);
+            p = budget.Update(new Reading(400m / 7, reset), spent);
+            Check(p.Target == stop && p.Left == 100m / 7, "normal share remains after using the surplus");
+            string saved = File.ReadAllText(Path.Combine(directory, "budget.txt"));
+            budget.SetRollover(false);
+            Check(budget.Last.Target == 75 && budget.Last.Left == 0 && budget.Last.Opening == 100,
+                "switching off retains spending");
+            var standard = new PacingDisplay(budget.Last, spent, false, null, null, null, true);
+            var rolled = new PacingDisplay(p, spent, false, null, null, null, true);
+            Check(standard.Texts["CompactSummary"] == rolled.Texts["CompactSummary"] &&
+                standard.Texts["Advice"] == rolled.StandardAdvice && rolled.Texts["Left"] == PacingDisplay.Points(100m / 7),
+                "compact retains the next allowance line and shows the extra points");
+            budget.SetRollover(true);
+            budget = new Budget(directory, utc, config);
+            p = budget.Last;
+            Check(budget.Rollover && p.Opening == 100 && p.Checked == spent && p.Left == 100m / 7 &&
+                saved == File.ReadAllText(Path.Combine(directory, "budget.txt")), "toggle and restart without a grant");
+            Check(new PacingDisplay(p, p.NextDay, false, null, null, null, false).TrayLabel == "?",
+                "rollover waits for a reading after the cutoff");
+            var atStop = budget.Update(new Reading(stop, reset), spent.AddMinutes(1));
+            Check(atStop.Left == 0 && atStop.DailyBalance == 0 && RefreshPolicy.Alert(p, atStop, false) != null,
+                "exact rollover stop alerts once");
+            p = budget.Update(new Reading(stop - 2, reset), spent.AddMinutes(2));
+            Check(p.CanRollover && p.Left == 0 && p.DailyBalance == -2 && RefreshPolicy.Alert(atStop, p, false) == null,
+                "overage keeps the same stop");
+            p = budget.Update(new Reading(stop - 2, reset), day4.AddDays(1));
+            Check(!p.CanRollover && p.Allowance == (stop - 2) / 3, "behind pace rebalances over remaining days");
+            p = budget.Update(new Reading(0, reset), day4.AddDays(2));
+            Check(p.Allowance == 0 && p.Left == 0 && p.Target == 0, "nothing left to roll over");
+            p = budget.Update(new Reading(100, reset.AddDays(7)), reset);
+            Check(!p.CanRollover && p.Opening == 100 && p.Allowance == 100m / 7 && p.Target == 100 - 100m / 7,
+                "new week starts exactly on pace");
+            for (int days = 6; days > 0; days--)
+            {
+                decimal opening = 100m * days / 7;
+                p = budget.Update(new Reading(opening, p.Reset), p.NextDay);
+                Check(!p.CanRollover && p.Allowance == opening / days && p.Target == opening - opening / days,
+                    "exact pace keeps the ordinary calculation with " + days + " days left");
+            }
+
+            File.WriteAllText(file, "bad");
+            budget = new Budget(directory, utc, config);
+            Check(!budget.Rollover && budget.RolloverWarning != null && budget.Last != null,
+                "damaged setting falls back without losing plan");
+            budget.SetRollover(true);
+            Check(budget.RolloverWarning == null && Directory.GetFiles(config, "*.damaged").Length == 1,
+                "repair keeps damaged setting");
+        }
+
+        static void TestRolloverEligibility(string directory)
+        {
+            var utc = TimeZoneInfo.Utc;
+            var start = new DateTimeOffset(2026, 12, 14, 8, 0, 0, TimeSpan.Zero);
+            var reset = start.AddDays(4);
+            var budget = new Budget(directory, utc);
+            budget.SetRollover(true);
+            var p = budget.Update(new Reading(36, reset), start);
+            Check(!p.CanRollover && p.Left == 9 && p.Target == 27 &&
+                !new PacingDisplay(p, start, false, null, null, null, false).CanRollover,
+                "nine daily points cannot offer rollover");
+            budget = new Budget(directory, utc);
+            Check(budget.Rollover && !budget.Last.CanRollover && budget.Last.Left == 9,
+                "restart preserves the dormant choice");
+            p = budget.Update(new Reading(36, reset), p.NextDay);
+            Check(!p.CanRollover && p.Left == 12, "saved choice stays dormant while below pace");
+            p = budget.Update(new Reading(36, reset), p.NextDay);
+            Check(p.CanRollover && p.Target == 100m / 7 && p.Left > 18, "saved choice resumes on the first eligible day");
+            p = budget.Update(new Reading(10, reset), p.Checked.AddMinutes(1));
+            var now = p.Checked;
+            Check(p.CanRollover && p.Left == 0 && new PacingDisplay(p, now, false, null, null, null, false).CanRollover,
+                "spending below pace cannot change today's eligibility");
+            var mode = new ModeChoice(directory);
+            mode.Set(true);
+            Check(!new PacingDisplay(p, now, false, null, null, mode, false).CanRollover,
+                "no rollover on Weekly Pace");
+            Check(!new PacingDisplay(null, now, true, null, null, null, false).CanRollover &&
+                !new PacingDisplay(p, now, false, "Offline", null, null, false).CanRollover &&
+                !new PacingDisplay(p, now + PacingDisplay.MaxAge, false, null, null, null, false).CanRollover,
+                "no rollover without a current reading");
+            p = budget.Update(new Reading(10, reset), p.NextDay.AddSeconds(-1));
+            Check(new PacingDisplay(p, p.Checked, false, null, null, null, false).CanRollover &&
+                !new PacingDisplay(p, p.NextDay, true, null, null, null, false).CanRollover,
+                "refresh restores the offer until the cutoff");
+
+            const decimal even = 300m / 7;
+            var exact = new Plan(new Reading(even, reset), start.AddDays(1), utc, even);
+            var above = new Plan(new Reading(even + .001m, reset), start.AddDays(1), utc, even + .001m);
+            Check(!exact.CanRollover && above.CanRollover &&
+                PacingDisplay.Points(exact.Allowance) == PacingDisplay.Points(above.Allowance),
+                "unrounded opening balance decides eligibility even when both allowances display the same");
+        }
+
+        static void TestRolloverClock(string directory)
+        {
+            var start = new DateTimeOffset(2026, 12, 12, 4, 0, 0, TimeSpan.Zero);
+            var reset = start.AddDays(7);
+            var budget = new Budget(directory, TimeZoneInfo.Utc);
+            budget.SetRollover(true);
+            Check(budget.Last == null && budget.SetAllowanceTime(960, start), "toggle before any reading");
+            var p = budget.Update(new Reading(100, reset), start);
+            Check(!p.CanRollover && p.Allowance == 50m / 7 && p.NextDay == start.AddHours(12),
+                "first half day is on pace");
+            p = budget.Update(new Reading(100, reset), p.NextDay);
+            Check(p.CanRollover && p.Target == 550m / 7 && p.NextDay == start.AddHours(36),
+                "unused half day rolls forward");
+            p = budget.Update(new Reading(550m / 7, reset), p.NextDay);
+            Check(!p.CanRollover && p.Target == p.StandardTarget, "weighted equality has no surplus");
+            p = budget.Update(new Reading(80, reset), reset.AddDays(-1));
+            Check(p.Target == 50m / 7 && p.NextDay == reset.AddHours(-12), "reserve final half day");
+            Check(budget.SetAllowanceTime(900, p.Checked.AddMinutes(1)), "edit clock with rollover");
+            budget = new Budget(directory, TimeZoneInfo.Utc);
+            Check(budget.Last.NextDay == reset.AddHours(-13) && budget.Last.Opening == 80 &&
+                Math.Round(budget.Last.Target, 12) == Math.Round(100m * 13 / 168, 12), "edited fractional reserve");
+            p = budget.Update(new Reading(5, reset), budget.Last.NextDay);
+            Check(p.Target == 0 && p.Left == 5 && p.NextDay == reset, "no reserve beyond weekly reset");
+            Check(budget.SetAllowanceTime(244, reset), "set allowance four minutes after reset time");
+            p = budget.Update(new Reading(3.75m, reset.AddDays(7)), reset.AddDays(7).AddMinutes(-1));
+            Check(!p.CanRollover && p.Target == p.StandardTarget, "ineligible final fraction keeps ordinary target");
         }
 
         private static void TestStorage(string directory)
@@ -177,12 +319,18 @@ namespace Pacer
             Check(plan.Days == 2 && plan.NextDay == fall.AddDays(-1), "repeated 01:30 occurs once");
             plan = new Plan(new Reading(70m, spring), spring.AddDays(-7), east, 70m);
             Check(plan.Days == 7, "no eighth share across DST");
-            DateTimeOffset next;
-            AllowanceClock.Allowance(70, spring.AddHours(-25), spring.AddHours(6), east, 150, out next);
+            plan = new Plan(new Reading(100, spring), spring.AddDays(-1), east, 100, rollover: true);
+            Check(plan.Target == 100m / 7 && plan.NextDay == spring.AddDays(-1).AddMinutes(30),
+                "rollover reserves one full share across spring-forward");
+            plan = new Plan(new Reading(100, fall), fall.AddHours(-25), east, 100, rollover: true);
+            Check(plan.Target == 100m / 7 && plan.NextDay == fall.AddDays(-1),
+                "rollover reserves one full share across fall-back");
+            decimal first, total;
+            var next = AllowanceClock.PeriodWeights(spring.AddHours(-25), spring.AddHours(6), east, 150, out first, out total);
             Check(next == spring.AddDays(-1).AddMinutes(30), "custom time skips to 03:00");
-            AllowanceClock.Allowance(70, fall.AddHours(-25), fall.AddHours(6), east, 90, out next);
+            next = AllowanceClock.PeriodWeights(fall.AddHours(-25), fall.AddHours(6), east, 90, out first, out total);
             Check(next == fall.AddDays(-1), "custom time uses later 01:30");
-            AllowanceClock.Allowance(70, next, fall.AddHours(6), east, 90, out next);
+            next = AllowanceClock.PeriodWeights(next, fall.AddHours(6), east, 90, out first, out total);
             Check(next == fall, "no second rollover on fall-back day");
         }
     }
