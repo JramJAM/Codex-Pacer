@@ -111,13 +111,27 @@ namespace Pacer
         public readonly Appearance Appearance;
         internal readonly DashboardLayout Layout;
 
-        public Dashboard(AppearanceChoice choice, ThemeCatalog catalog = null)
+        Dashboard()
         {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Dashboard.xaml"))
                 Window = (Window)XamlReader.Load(stream);
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Controls.xaml"))
                 Window.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
             Layout = new DashboardLayout(Window);
+            Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
+            Get<Canvas>("BalanceTrack").SizeChanged += delegate { ResizeBar(); };
+        }
+
+        internal static Dashboard CreateCard()
+        {
+            var card = new Dashboard();
+            card.Layout.SetCompact(true);
+            return card;
+        }
+
+        public Dashboard(AppearanceChoice choice, ThemeCatalog catalog = null) : this()
+        {
+            ShowCompactCommand(false);
             var menu = Settings.ContextMenu;
             menu.Resources.MergedDictionaries.Add(Window.Resources);
             menu.PlacementTarget = Settings;
@@ -129,8 +143,17 @@ namespace Pacer
             menu.Opened += delegate { AllowanceTime.Focus(); };
             Appearance = new Appearance(Window, Layout, choice, catalog);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
-            Get<Border>("Bar").Loaded += delegate { ResizeBar(); };
-            Get<Canvas>("BalanceTrack").SizeChanged += delegate { ResizeBar(); };
+        }
+
+        internal void ShowCompactCommand(bool open)
+        {
+            var button = CompactMode;
+            button.Content = open ? "Close _Compact" : "_Compact";
+            string name = open ? "Close Compact Window" : "Compact mode";
+            string help = open ? name : "Compact mode. Shift-click or press Shift+Enter to keep the dashboard open.";
+            button.ToolTip = help;
+            System.Windows.Automation.AutomationProperties.SetName(button, name);
+            System.Windows.Automation.AutomationProperties.SetHelpText(button, help);
         }
 
         T Get<T>(string name) { return (T)Window.FindName(name); }

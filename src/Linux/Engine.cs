@@ -116,8 +116,13 @@ namespace Pacer
                 tray.Warning, stacking.Warning, compactLock.Warning, forecast.Warning, appearance.Warning,
                 catalog.Warning, appearance.ThemeId != null && theme == null ?
                 "Saved theme unavailable. Using System Default." : null).Trim();
-            var view = new PacingDisplay(budget.Last, DateTimeOffset.Now, reading != null, error,
+            var displayTime = DateTimeOffset.Now;
+            var view = new PacingDisplay(budget.Last, displayTime, reading != null, error,
                 notices, mode, compact, budget.AllowanceTime);
+            // Weekly guidance uses different line breaks in the narrow card.
+            if (command[0] == "both" && mode.Weekly)
+                view.Texts["CompactGoal"] = new PacingDisplay(budget.Last, displayTime, reading != null,
+                    error, notices, mode, true, budget.AllowanceTime).Texts["Goal"];
             return new {
                 ForecastSample = PacingDisplay.ResetLead + PacingDisplay.ResetResult,
                 view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, Hint = view.Tip.Text,

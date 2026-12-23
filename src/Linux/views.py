@@ -238,7 +238,8 @@ class Card:
         for item, key in ((self.left, "Left"), (self.unit, "Unit"), (self.status, "Status"),
                           (self.advice, "Advice"), (self.goal, "Goal"),
                           (self.detail, "CompactSummary" if self.compact else "Spent")):
-            item.set_text(t[key])
+            text = t["CompactGoal"] if self.compact and key == "Goal" and "CompactGoal" in t else t[key]
+            item.set_text(text)
             item.set_visible(bool(t[key]))
         if self.compact and changed:
             self.standard_advice = data["StandardAdvice"]
@@ -406,7 +407,9 @@ class Dashboard(Gtk.ApplicationWindow):
         self.heading = label("", "title-value")
         self.remaining = self.target = 0
         self.refresh = button("_Refresh", app.refresh)
-        self.compact = button("_Compact Mode", lambda: app.select(True))
+        self.compact = button("_Compact Mode", self.compact_clicked)
+        self.compact.connect("style-updated", self.size_compact_label)
+        self.set_independent(False)
         for item in (self.compact, self.refresh):
             item.set_valign(Gtk.Align.CENTER)
         main.add(row(self.heading, self.compact, self.refresh))
@@ -459,6 +462,28 @@ class Dashboard(Gtk.ApplicationWindow):
         main.connect("size-allocate", self.schedule_fit)
         self.labels["Days"].connect("style-updated", self.schedule_fit)
         scroll.show_all()
+
+    def compact_clicked(self):
+        active, state = Gtk.get_current_event_state()
+        self.get_application().compact_action(active and bool(state & Gdk.ModifierType.SHIFT_MASK))
+
+    def size_compact_label(self, *_):
+        # Reserve the wider caption in the current font, so a change never
+        # displaces the heading or the refresh button.
+        caption = self.compact.get_child()
+        width = max(caption.create_pango_layout(text).get_pixel_size().width
+                    for text in ("Compact Mode", "Close Compact"))
+        caption.set_size_request(width, -1)
+
+    def set_independent(self, opened):
+        name = "Close Compact Window" if opened else "Compact Mode"
+        hint = (name if opened else
+                "Compact Mode replaces the dashboard. Shift-click or press Shift+Enter to keep both windows open.")
+        self.compact.set_label("_Close Compact" if opened else "_Compact Mode")
+        self.compact.get_accessible().set_name(name)
+        self.compact.get_accessible().set_description(hint)
+        self.compact.set_tooltip_text(hint)
+        self.size_compact_label()
 
     def daily_focus(self, *_):
         if not self.daily.has_visible_focus():

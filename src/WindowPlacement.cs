@@ -15,6 +15,7 @@ namespace Pacer
     internal sealed class WindowPlacement
     {
         readonly Window window;
+        readonly WindowPlacement primary;
         readonly PlacementFile dashboard, widget;
         internal bool StartCompact { get; private set; }
         bool ready;
@@ -61,7 +62,7 @@ namespace Pacer
 
         internal void SetAlwaysOnTop(bool enabled)
         {
-            // Both views share this window. Set the initial state before creating its handle.
+            // Set the initial state before creating the handle.
             window.Topmost = enabled;
             if (!enabled || !window.IsVisible) return;
 
@@ -124,6 +125,61 @@ namespace Pacer
             if (!bounds.IsEmpty) Place(bounds);
         }
 
+        // An independent card shares the saved widget position, but never changes
+        // the dashboard position or requests compact startup.
+        internal WindowPlacement(Window window, WindowPlacement primary, double textScale)
+        {
+            this.window = window;
+            this.primary = primary;
+            dashboard = primary.dashboard;
+            widget = primary.widget;
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            SetWidgetFrame();
+            new WindowInteropHelper(window).EnsureHandle();
+            PlaceWidget(primary.widgetBounds, textScale);
+            PlaceBesideDashboard();
+            WidgetCorners.Attach(window);
+            ready = true;
+        }
+
+        Rectangle Pixels()
+        {
+            var bounds = NormalBounds();
+            bounds.Width = (int)Math.Round(bounds.Width * Scale);
+            bounds.Height = (int)Math.Round(bounds.Height * Scale);
+            return bounds;
+        }
+
+        void PlaceBesideDashboard()
+        {
+            var main = primary.Pixels();
+            var card = Pixels();
+            if (!primary.widgetBounds.IsEmpty && !card.IntersectsWith(main)) return;
+            var work = Screen.FromRectangle(main).WorkingArea;
+            int gap = (int)Math.Round(8 * primary.Scale);
+            int x = Math.Max(work.Left, Math.Min(main.Left, work.Right - card.Width));
+            int y = Math.Max(work.Top, Math.Min(main.Top, work.Bottom - card.Height));
+            if (main.Right + gap + card.Width <= work.Right) x = main.Right + gap;
+            else if (main.Left - gap - card.Width >= work.Left) x = main.Left - gap - card.Width;
+            else if (main.Bottom + gap + card.Height <= work.Bottom) y = main.Bottom + gap;
+            else y = Math.Max(work.Top, main.Top - gap - card.Height);
+            var bounds = NormalBounds();
+            bounds.X = x;
+            bounds.Y = y;
+            Place(bounds);
+        }
+
+        void SetWidgetFrame()
+        {
+            window.WindowState = WindowState.Normal;
+            window.ResizeMode = ResizeMode.NoResize;
+            window.WindowStyle = WindowStyle.None;
+            window.MinWidth = 0;
+            window.MinHeight = 0;
+        }
+
+        bool IsWidget { get { return primary != null || !fullBounds.IsEmpty; } }
+
         // Each view owns its placement. The widget always uses the current text scale.
         internal void SetCompact(bool compact, double textScale)
         {
@@ -133,11 +189,7 @@ namespace Pacer
                 fullMinimum = new Size(window.MinWidth, window.MinHeight);
                 fullStyle = window.WindowStyle;
                 fullResize = window.ResizeMode;
-                window.WindowState = WindowState.Normal;
-                window.ResizeMode = ResizeMode.NoResize;
-                window.WindowStyle = WindowStyle.None;
-                window.MinWidth = 0;
-                window.MinHeight = 0;
+                SetWidgetFrame();
                 PlaceWidget(widgetBounds.IsEmpty ? fullBounds : widgetBounds, textScale);
                 WidgetCorners.Attach(window);
             }
@@ -157,7 +209,7 @@ namespace Pacer
 
         internal void MoveWidget(Point anchor, Point current)
         {
-            if (fullBounds.IsEmpty || window.WindowState != WindowState.Normal) return;
+            if (!IsWidget || window.WindowState != WindowState.Normal) return;
             // The pointer is in virtual desktop pixels. Keep the grab point in DIPs
             // so it tracks the same part of the card across monitor DPI changes.
             var pointer = window.PointToScreen(current);
@@ -177,7 +229,7 @@ namespace Pacer
 
         internal void ResizeWidget(double textScale)
         {
-            if (!fullBounds.IsEmpty && window.WindowState == WindowState.Normal)
+            if (IsWidget && window.WindowState == WindowState.Normal)
                 PlaceWidget(NormalBounds(), textScale);
         }
 
@@ -212,6 +264,16 @@ namespace Pacer
         internal void Save()
         {
             if (!ready || new WindowInteropHelper(window).Handle == IntPtr.Zero) return;
+            if (primary != null)
+            {
+                var bounds = NormalBounds();
+                if (!bounds.IsEmpty)
+                {
+                    primary.widgetBounds = bounds;
+                    widget.Save(Encode(bounds, false));
+                }
+                return;
+            }
             dashboard.Save(Current());
             bool compact = !fullBounds.IsEmpty;
             if (compact) widgetBounds = NormalBounds();

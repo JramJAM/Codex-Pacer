@@ -31,6 +31,9 @@ namespace Pacer
         readonly TrayMenu menu;
         readonly Forms.ToolStripItem refreshItem;
         readonly Dashboard view;
+        Dashboard independent;
+        WindowPlacement cardPlacement;
+        internal Window IndependentWindow { get { return independent == null ? null : independent.Window; } }
         readonly ModeChoice mode;
         readonly WindowPlacement placement;
         readonly WidgetOpacity opacity;
@@ -57,6 +60,7 @@ namespace Pacer
             view.SetMode(mode);
             placement = new WindowPlacement(Window, directory);
             opacity = new WidgetOpacity(Window, directory);
+            opacity.Changed += delegate { if (independent != null) ApplyCompactLock(); };
             WidgetDrag.Attach(Window, view.SwitchPacing, placement);
             view.Layout.TextScaleChanged += placement.ResizeWidget;
             view.DailyMode.Checked += delegate { ChangeMode(false); };
@@ -126,7 +130,10 @@ namespace Pacer
                 if (view.Layout.IsCompact && !Locked) ChangeMode(!mode.Weekly);
             };
             view.ReturnDashboard.Click += delegate { if (!Locked) SetCompact(false); };
-            view.CompactMode.Click += delegate { SetCompact(true); };
+            view.CompactMode.PreviewKeyDown += (s, e) => {
+                if (e.IsRepeat && (e.Key == Key.Enter || e.Key == Key.Space)) e.Handled = true;
+            };
+            view.CompactMode.Click += delegate { ToggleCompact(Keyboard.Modifiers); };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
             menu.Opening += delegate { if (!Window.IsLoaded) Appearance.Apply(); };
@@ -151,11 +158,14 @@ namespace Pacer
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("&Quit", null, delegate { Exit(); }).Name = "Quit";
             tray.ContextMenuStrip = menu;
-            tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
+            tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(dashboard: compactLock.Locked); };
             tray.MouseDoubleClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(dashboard: true); };
             pointsIcon = new PointsIcon(tray);
             traySize = PointsIcon.TraySize();
-            Appearance.Changed += UpdateIcon;
+            Appearance.Changed += delegate {
+                if (independent != null) Appearance.StyleCard(independent);
+                UpdateIcon();
+            };
             timer.Tick += delegate {
                 if (DateTimeOffset.Now >= due && task == null) Refresh();
                 else Draw();
@@ -176,11 +186,60 @@ namespace Pacer
             else pointsIcon.Update(view.TrayLabel, traySize, TrayMenu.Token(Window, "Card"), TrayMenu.Token(Window, "Ink"));
         }
 
+        internal void ToggleCompact(ModifierKeys modifiers)
+        {
+            if (closing || view.Layout.IsCompact) return;
+            if (independent != null) independent.Window.Close();
+            else if ((modifiers & ModifierKeys.Shift) != 0) OpenIndependent();
+            else SetCompact(true);
+        }
+
+        void OpenIndependent()
+        {
+            // Keep the card unowned so hiding the dashboard cannot hide it.
+            var card = independent = Dashboard.CreateCard();
+            var window = card.Window;
+            window.ShowInTaskbar = false;
+            card.SetMode(mode);
+            Appearance.StyleCard(card);
+            cardPlacement = new WindowPlacement(window, placement, card.Layout.TextScale);
+            card.Layout.TextScaleChanged += cardPlacement.ResizeWidget;
+            WidgetDrag.Attach(window, card.SwitchPacing, cardPlacement);
+            card.SwitchPacing.Click += delegate { if (!compactLock.Locked) ChangeMode(!mode.Weekly); };
+            card.ReturnDashboard.Click += delegate { if (!compactLock.Locked) window.Close(); };
+            window.PreviewKeyDown += (s, e) => {
+                if (compactLock.Locked) { e.Handled = true; return; }
+                if (e.Key == Key.Escape) { if (!e.IsRepeat) window.Close(); }
+                else if (e.Key == Key.F5) Refresh();
+                else if (e.Key == Key.Q && Keyboard.Modifiers == ModifierKeys.Control) Exit();
+                else return;
+                e.Handled = true;
+            };
+            window.Closing += delegate {
+                cardPlacement.Save();
+                opacity.SetCompact(window, false, false);
+            };
+            window.Closed += delegate {
+                independent = null;
+                cardPlacement = null;
+                if (closing) return;
+                view.ShowCompactCommand(false);
+                if (!Window.IsVisible) Show(dashboard: true);
+                else Draw();
+            };
+            view.ShowCompactCommand(true);
+            ApplyCompactLock();
+            if (independent == null) return;
+            Draw();
+            window.ShowActivated = false;
+            window.Show();
+        }
+
         void SetCompact(bool compact)
         {
             if (view.Layout.IsCompact == compact) return;
             // Restore the opaque surface before WPF changes the native frame.
-            if (!compact) opacity.SetCompact(false, false);
+            if (!compact) opacity.SetCompact(Window, false, false);
             view.Layout.SetCompact(compact);
             placement.SetCompact(compact, view.Layout.TextScale);
             if (compact) ApplyCompactLock();
@@ -196,20 +255,23 @@ namespace Pacer
             compactLock.Set(locked);
             view.ShowCompactLock(locked);
             trayLock.Checked = locked;
-            if (view.Layout.IsCompact) ApplyCompactLock();
+            if (view.Layout.IsCompact || independent != null) ApplyCompactLock();
             Draw();
         }
 
         void ApplyCompactLock()
         {
+            var card = independent ?? view;
+            bool locked = compactLock.Locked;
             // If the native layer fails, keep Settings reachable and show its error.
-            if (!opacity.SetCompact(true, Locked) && Locked)
+            if (!opacity.SetCompact(card.Window, true, locked) && locked)
             {
-                SetCompact(false);
+                if (independent != null) card.Window.Close();
+                else SetCompact(false);
                 return;
             }
-            view.Layout.SetCompactInput(Locked);
-            placement.SetAlwaysOnTop(Locked || stacking.AlwaysOnTop);
+            card.Layout.SetCompactInput(locked);
+            (cardPlacement ?? placement).SetAlwaysOnTop(locked || stacking.AlwaysOnTop);
         }
 
         void ChangeRollover(object sender, RoutedEventArgs args)
@@ -226,6 +288,7 @@ namespace Pacer
             if (mode.Weekly == weekly) return;
             mode.Set(weekly);
             view.SetMode(mode);
+            if (independent != null) independent.SetMode(mode);
             Draw();
         }
 
@@ -246,6 +309,7 @@ namespace Pacer
         {
             stacking.Set(view.AlwaysOnTop.IsChecked);
             placement.SetAlwaysOnTop(stacking.AlwaysOnTop);
+            if (cardPlacement != null) cardPlacement.SetAlwaysOnTop(compactLock.Locked || stacking.AlwaysOnTop);
             view.ShowAlwaysOnTop(stacking.AlwaysOnTop);
             Draw();
         }
@@ -320,7 +384,7 @@ namespace Pacer
         public void Show()
         {
             // Explicit Open and a second launch must reach Settings even without a tray.
-            Show(dashboard: compactLock.Locked);
+            Show(dashboard: compactLock.Locked || (Window.IsVisible && view.Layout.IsCompact));
         }
 
         void Show(bool dashboard)
@@ -361,6 +425,8 @@ namespace Pacer
             if (!mode.Weekly) warning = string.Join(" ", warning, budget.TimeWarning, budget.RolloverWarning).Trim();
             var hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
             view.ShowRollover(budget.Rollover);
+            if (independent != null)
+                independent.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
             UpdateIcon();
             TrayToolTip.Set(tray, hint);
         }
@@ -384,7 +450,7 @@ namespace Pacer
                 var plan = budget.Update(reading, DateTimeOffset.Now);
                 error = null;
                 string alert = Alert(previous, plan, mode.Weekly);
-                if (alert != null && !Window.IsVisible)
+                if (alert != null && !Window.IsVisible && independent == null)
                     tray.ShowBalloonTip(6000, Program.Title, alert, Forms.ToolTipIcon.Info);
             }
             catch (OperationCanceledException) { if (!closing) error = "Check cancelled. Refresh to retry."; }

@@ -20,6 +20,7 @@ namespace Pacer
         readonly AppearanceChoice choice;
         internal readonly ThemeCatalog Catalog;
         bool dark;
+        ThemeColors colors;
         internal event Action Changed;
         internal ThemePicker Picker { get; private set; }
         internal Theme Active { get { return Catalog.Find(choice.ThemeId); } }
@@ -88,7 +89,7 @@ namespace Pacer
             var system = ThemeColors.Windows(paper, ink, accent, contrast, windowsDark);
             var custom = contrast ? null : Active;
             dark = contrast ? windowsDark : custom != null ? custom.Dark : choice.Dark ?? windowsDark;
-            var colors = custom != null ? ThemeColors.Custom(custom) :
+            colors = custom != null ? ThemeColors.Custom(custom) :
                 dark == windowsDark ? system : ThemeColors.Windows(ink, paper, accent, false, dark);
 
             string action = contrast ? "Use system default" :
@@ -114,6 +115,12 @@ namespace Pacer
                 TitleBar(Picker.Window, custom, dark && !contrast);
                 Picker.Update(Active, choice.Dark, contrast, scale, warning ?? Catalog.Warning);
             }
+        }
+
+        internal void StyleCard(Dashboard card)
+        {
+            colors.Apply(card.Window);
+            card.Layout.SetTextScale(layout.TextScale);
         }
 
         internal double StyleDialog(Window dialog)

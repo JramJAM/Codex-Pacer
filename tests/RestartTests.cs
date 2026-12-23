@@ -48,7 +48,7 @@ namespace Pacer
                 string widget = Path.Combine(directory, "widget.txt");
                 var oversized = new Rectangle(work.X + 24, work.Y + 24, 3000, 2000);
                 File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 305), false));
-                foreach (string step in new[] { "rollover", "cached", "reopen", "larger",
+                foreach (string step in new[] { "independent", "independent-restart", "rollover", "cached", "reopen", "larger",
                     "footer", "footer-restart", "close", "legacy", "hidden", "tray", "compact", "pinned",
                     "lock", "locked", "locked-tray", "full", "max", "missing", "invalid" })
                 {
@@ -62,7 +62,7 @@ namespace Pacer
                     if (step == "invalid") File.WriteAllText(widget, "damaged");
                     var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
                         "--placement-test " + id.ToString("N") + " " + step) { UseShellExecute = false };
-                    using (var target = step == "lock" ? CompactLockTests.ShowTarget(start) : null)
+                    using (var target = step == "lock" || step == "independent" ? CompactLockTests.ShowTarget(start) : null)
                     using (var child = Process.Start(start))
                     {
                         var elapsed = Stopwatch.StartNew();
@@ -93,6 +93,7 @@ namespace Pacer
         {
             var dir = Profile(id);
             if (step == "rollover") dir = Path.Combine(dir, step);
+            if (step.StartsWith("independent")) dir = Path.Combine(dir, "independent");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var startup = new WindowsStartup(@"Software\PacerRestart-" + id, Assembly.GetExecutingAssembly().Location);
             bool cached = step == "cached" || step == "reopen" || step == "larger" || step.StartsWith("footer");
@@ -100,9 +101,11 @@ namespace Pacer
             if (step == "cached")
                 new Budget(dir).Update(new Reading(60, reset), DateTimeOffset.Now.AddMinutes(-10));
             var budget = new Budget(dir);
+            int readings = 0;
             using (var release = new ManualResetEventSlim(!cached))
             using (var pacer = new Controller(budget, token => {
                 release.Wait(token);
+                if (step == "independent") return new Reading(Interlocked.Increment(ref readings) == 1 ? 55 : 54, reset);
                 return new Reading(step == "rollover" ? 100 : 55, reset);
             },
                 startup, new AppearanceChoice(dir), new ModeChoice(dir), dir))
@@ -111,6 +114,8 @@ namespace Pacer
                     try
                     {
                         if (cached) await CheckCachedStart(pacer, release, step);
+                        else if (step.StartsWith("independent"))
+                            await IndependentCompactTests.Run(pacer, release, step == "independent-restart");
                         else if (step == "rollover") await RolloverTests.Run(pacer, budget, dir);
                         else if (step.StartsWith("lock")) await CompactLockTests.Run(pacer, release, dir, step);
                         else await Inspect(pacer, dir, step);

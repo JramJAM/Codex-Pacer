@@ -15,7 +15,7 @@ namespace Pacer
 {
     internal sealed class WidgetOpacity : SavedPreference<int>
     {
-        readonly Window window;
+        internal event Action Changed;
         readonly Slider slider;
         readonly TextBlock percentage;
         readonly DispatcherTimer save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -28,7 +28,6 @@ namespace Pacer
                 "Invalid compact opacity. Adjust Compact Mode opacity in Settings to repair it.",
                 Parse, value => value.ToString(CultureInfo.InvariantCulture))
         {
-            this.window = window;
             slider = (Slider)window.FindName("CompactOpacity");
             percentage = (TextBlock)window.FindName("OpacityPercent");
             var item = (MenuItem)window.FindName("OpacitySetting");
@@ -50,6 +49,7 @@ namespace Pacer
                 UpdateLabel();
                 save.Stop();
                 save.Start();
+                if (Changed != null) Changed();
             };
         }
 
@@ -69,11 +69,11 @@ namespace Pacer
             UpdateLabel();
         }
 
-        internal bool SetCompact(bool enabled, bool locked)
+        internal bool SetCompact(Window window, bool enabled, bool locked)
         {
-            Flush();
+            if (!enabled) Flush();
             if (enabled) error = null;
-            bool ok = Apply(enabled ? (int)Math.Round(slider.Value) : 100, locked);
+            bool ok = Apply(window, enabled ? (int)Math.Round(slider.Value) : 100, locked);
             UpdateLabel();
             return ok;
         }
@@ -127,7 +127,7 @@ namespace Pacer
             return actual == target;
         }
 
-        bool Apply(int percent, bool locked)
+        bool Apply(Window window, int percent, bool locked)
         {
             // WS_EX_TRANSPARENT on a layered window passes input to other processes
             // even at 100% opacity. WPF hit testing alone cannot do that.

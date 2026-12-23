@@ -42,9 +42,9 @@ namespace Pacer
         [DllImport("user32.dll")]
         static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint key, out byte alpha, out uint flags);
 
-        internal static void CheckOpacity(Window window, int? compactPercent, bool locked = false)
+        internal static void CheckOpacity(Window window, int? compactPercent, bool locked = false, Window dashboard = null)
         {
-            var slider = (Slider)window.FindName("CompactOpacity");
+            var slider = (Slider)(dashboard ?? window).FindName("CompactOpacity");
             Check(window.FindName("OpacityIcon") == null && (!compactPercent.HasValue ||
                 (!slider.IsVisible && slider.Value == compactPercent.Value)), "opacity is a dashboard setting");
 

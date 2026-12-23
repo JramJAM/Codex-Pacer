@@ -26,6 +26,7 @@ namespace Pacer
             scroll = (ScrollViewer)window.FindName("DashboardScroll");
             body = (StackPanel)window.FindName("Body");
             window.SourceInitialized += delegate {
+                if (IsCompact) return;
                 MeasureDashboard();
                 // Seed placement with the measured client width before the frame is available.
                 window.Width = Math.Ceiling(body.Width * MinimumDensity * TextScale);

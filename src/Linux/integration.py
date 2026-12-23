@@ -141,7 +141,7 @@ class Tray:
         self.owner = self.bus = None
         self.objects = []
         self.menu = Gtk.Menu()
-        for text, action in (("Open " + TITLE, show), ("Refresh", refresh), ("Quit", quit)):
+        for text, action in (("Open " + TITLE, dashboard), ("Refresh", refresh), ("Quit", quit)):
             item = Gtk.MenuItem.new_with_label(text)
             item.connect("activate", lambda _, fn=action: fn())
             self.menu.append(item)

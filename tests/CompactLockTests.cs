@@ -42,7 +42,7 @@ namespace Pacer
             return target;
         }
 
-        static void CheckHits(Window window, bool locked)
+        internal static void CheckHits(Window window, bool locked)
         {
             var card = new WindowInteropHelper(window).Handle;
             var target = new IntPtr(long.Parse(Environment.GetEnvironmentVariable("PACER_TEST_TARGET")));

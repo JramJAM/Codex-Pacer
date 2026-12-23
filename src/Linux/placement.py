@@ -115,7 +115,7 @@ class Placement:
                     window.move(x, y)
             self.positions["widget" if compact else "dashboard"] = [x, y]
 
-    def restore(self, window, compact):
+    def restore(self, window, compact, beside=None):
         display = window.get_display()
         position = self.positions.get("widget" if compact else "dashboard")
         x, y = position or self.positions.get("dashboard", (0, 0))
@@ -128,6 +128,18 @@ class Placement:
         if "X11" in type(display).__name__:
             if not position:
                 x, y = area.x + (area.width-width)//2, area.y + (area.height-height)//2
+            x, y = clamp(x, y, width, height, area)
+            if beside is not None:
+                frame = beside.get_window().get_frame_extents()
+                right, bottom = frame.x + frame.width, frame.y + frame.height
+                if not position or (x < right and y < bottom and x + width > frame.x and y + height > frame.y):
+                    area = display.get_monitor_at_window(beside.get_window()).get_workarea()
+                    for px, py in ((right + 8, frame.y), (frame.x - width - 8, frame.y),
+                                   (frame.x, bottom + 8), (frame.x, frame.y - height - 8)):
+                        px, py = clamp(px, py, width, height, area)
+                        if px >= right or py >= bottom or px + width <= frame.x or py + height <= frame.y:
+                            x, y = px, py
+                            break
             window.move(*clamp(x, y, width, height, area))
 
     def save(self):

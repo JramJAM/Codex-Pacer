@@ -228,6 +228,185 @@ def check_compact_restart():
     assert (app.full, True, False) in requests and (app.widget, True, False) in requests
 
 
+def check_independent():
+    """Exercise the two-window session with its own settings and real GTK windows."""
+    sys.path.insert(0, str(ROOT / "app/Linux"))
+    from pacer import Pacer, Gdk, GLib, Gtk
+    from placement import Placement
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    app = Pacer()
+    state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"
+    errors = []
+
+    def launch(*args):
+        with subprocess.Popen([str(LAUNCHER), *args]) as proc:
+            deadline = time.monotonic() + 6
+            while proc.poll() is None:
+                assert time.monotonic() < deadline
+                yield
+            assert proc.returncode == 0
+
+    def workflow():
+        while not app.ready or app.data["Checking"]:
+            yield
+        full, card = app.full, app.widget
+        button = full.compact
+        assert full.get_mapped() and not card.get_visible()
+        assert "Shift" in button.get_tooltip_text()
+        shift = Gdk.ModifierType.SHIFT_MASK
+        escape = SimpleNamespace(keyval=Gdk.KEY_Escape, state=0)
+
+        def shifted_click():
+            with patch.object(Gtk, "get_current_event_state", return_value=(True, shift)):
+                button.clicked()
+
+        def header():
+            return [(item.translate_coordinates(full, 0, 0), item.get_allocated_width(),
+                     item.get_allocated_height()) for item in (full, full.heading, button, full.refresh)]
+
+        def both():
+            assert app.independent and not app.place.compact and app.window is full
+            assert full.get_mapped() and card.get_mapped()
+            assert len(app.get_windows()) == 2 and app.widget is card
+            assert button.get_child().get_text() == "Close Compact"
+            assert button.get_tooltip_text() == button.get_accessible().get_name() == "Close Compact Window"
+            assert button.get_child().get_layout().get_pixel_size().width <= button.get_child().get_allocated_width()
+
+        yield
+        initial = header()
+        shifted_click()
+        yield
+        yield
+        both()
+        assert header() == initial and not card.get_focus_on_map()
+        if "X11" in type(card.get_display()).__name__:
+            frame = full.get_window().get_frame_extents()
+            x, y = card.get_position()
+            area = card.get_display().get_monitor_at_window(full.get_window()).get_workarea()
+            if area.width > frame.width + 2 * card.get_size().width + 32:
+                assert x >= frame.x + frame.width or x + card.get_size().width <= frame.x
+            card.move(area.x + 12, area.y + 14)
+            yield
+        position = card.get_position()
+        card.switch.clicked()
+        yield
+        assert app.data["Weekly"] and full.weekly.get_active()
+        assert full.card.left.get_text() == card.card.left.get_text()
+        assert card.card.goal.get_text().replace("\u00a0", " ") == full.card.goal.get_text()
+        full.daily.set_active(True)
+        yield
+        assert not app.data["Weekly"] and full.card.left.get_text() == card.card.left.get_text()
+        app.tray.available = True
+        full.hide_button.clicked()
+        assert not full.get_visible() and card.get_mapped()
+        marker = Path.home() / "ahead"
+        marker.touch()
+        app.refresh()
+        while "refresh" in app.pending or app.data["Checking"]:
+            yield
+        marker.unlink()
+        assert app.data["Remaining"] == 60 and card.card.left.get_text() == app.data["Texts"]["Left"]
+        assert not full.get_visible() and card.get_mapped()
+        yield from launch("--tray")
+        assert not full.get_visible()
+        yield from launch()
+        both()
+        for restore in (app.show_dashboard, app.tray.menu.get_children()[0].activate):
+            assert app.key(full, escape)
+            yield
+            assert not full.get_visible() and card.get_mapped()
+            restore()
+            yield
+            both()
+            assert card.get_position() == position
+        app.tray.available = False
+        full.hide_button.clicked()
+        yield
+        assert card.get_mapped() and not card.get_window().get_state() & Gdk.WindowState.ICONIFIED
+        app.show()
+        yield
+        both()
+        assert not full.get_window().get_state() & Gdk.WindowState.ICONIFIED
+        for locked in (True, False):
+            full.settings.lock.clicked()
+            while "lock" in app.pending or "unlock" in app.pending:
+                yield
+            yield
+            assert card.locked == locked and full.get_accept_focus()
+            check_input_shape(card, locked)
+            check_x11_above(card, locked)
+            check_x11_above(full, False)
+            app.show()
+            yield
+            both()
+            assert card.get_position() == position
+        app.save()
+        saved = Placement(state)
+        assert not saved.compact
+        if "X11" in type(card.get_display()).__name__:
+            assert tuple(saved.positions["widget"]) == position
+        button.clicked()
+        yield
+        assert not app.independent and full.get_mapped() and not card.get_visible()
+        assert header() == initial and button.get_child().get_text() == "Compact Mode"
+        for close in (shifted_click, card.back.clicked, lambda: app.key(card, escape), card.close):
+            button.grab_focus()
+            key = SimpleNamespace(keyval=Gdk.KEY_Return, state=shift)
+            assert app.key(full, key) and app.key(full, key)  # Holding Enter opens only once.
+            assert app.release_compact_key(full, key)
+            yield
+            both()
+            app.tray.available = True
+            if close != shifted_click:
+                app.dismiss()
+                assert not full.get_visible() and card.get_mapped()
+            close()
+            yield
+            assert full.get_mapped() and not card.get_visible() and not app.independent
+        button.clicked()
+        yield
+        assert not full.get_visible() and card.get_mapped() and app.place.compact and card.get_focus_on_map()
+        app.tray.menu.get_children()[0].activate()
+        yield
+        assert full.get_mapped() and not card.get_visible() and not app.place.compact
+        full.settings.lock.clicked()
+        while "lock" in app.pending:
+            yield
+        shifted_click()
+        yield
+        both()
+        assert card.locked
+        button.clicked()
+        yield
+        assert not app.independent and not card.get_visible() and full.get_mapped()
+        shifted_click()
+        yield
+        both()
+        full.close()
+
+    steps = workflow()
+
+    def advance():
+        try:
+            next(steps)
+            return True
+        except StopIteration:
+            return False
+        except Exception as exc:
+            errors.append(exc)
+            app.quit()
+            return False
+
+    GLib.timeout_add(120, advance)
+    assert app.run([str(LAUNCHER)]) == 0
+    if errors:
+        raise errors[0]
+    assert app.closing and app.engine.returncode == 0 and not Placement(state).compact
+    print("Independent compact window and dashboard restore passed.", flush=True)
+
+
 def run():
     assert {path.name for path in ROOT.iterdir()} == {"app", LAUNCHER.name}
     assert os.access(LAUNCHER, os.X_OK)
@@ -277,6 +456,9 @@ def run():
     # Run the GTK close request in a separate process so hiding fails by timeout.
     subprocess.run([sys.executable, "-B", __file__, "close"], check=True, timeout=12,
                    env=dict(os.environ, XDG_STATE_HOME=str(Path.home() / "close-state")))
+    subprocess.run([sys.executable, "-B", __file__, "independent"], check=True, timeout=25,
+                   env=dict(os.environ, XDG_STATE_HOME=str(Path.home() / "independent-state"),
+                            XDG_CONFIG_HOME=str(Path.home() / "independent-config")))
     app = Pacer()
     errors = []
 
@@ -1433,5 +1615,7 @@ if __name__ == "__main__":
         check_close()
     elif sys.argv[1] == "compact-restart":
         check_compact_restart()
+    elif sys.argv[1] == "independent":
+        check_independent()
     else:
         run()

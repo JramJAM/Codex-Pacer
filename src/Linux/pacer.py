@@ -42,6 +42,11 @@ class Pacer(Gtk.Application):
         self.timer = self.saver = 0
         self.startup_warning = ""
         self.want_show = self.want_restore = False
+        # A second visible window is session-only. Placement still tracks
+        # the primary view to restore at the next launch.
+        self.independent = False
+        self.compact_key = None
+        self.remap_dashboard = False
         self.pending = []
 
     def do_startup(self):
@@ -92,7 +97,9 @@ class Pacer(Gtk.Application):
             window.connect("key-press-event", self.key)
             window.connect("configure-event", self.moved)
         self.full.connect("delete-event", lambda *_: self.quit() or True)
-        self.widget.connect("delete-event", lambda *_: self.dismiss() or True)
+        self.full.connect("focus-in-event", self.dashboard_focused)
+        self.full.connect("key-release-event", self.release_compact_key)
+        self.widget.connect("delete-event", self.widget_closed)
         self.full.get_screen().connect("monitors-changed", self.monitors_changed)
         self.tray = Tray(self.show, self.show_dashboard, self.refresh, self.quit, self.tray_changed, self.set_locked)
         self.startup()
@@ -150,18 +157,30 @@ class Pacer(Gtk.Application):
         if restore and self.place.compact and self.widget.locked:
             self.select(False)
             return
-        locked = self.place.compact and self.widget.locked
-        if not self.window.get_visible():
-            self.place.restore(self.window, self.place.compact)
-            if self.window.get_realized():
-                self.window.set_keep_above(locked or self.data["AlwaysOnTop"])
-        if locked:
-            self.widget.show()
-        else:
-            self.window.present()
-            if self.place.compact:
-                self.widget.switch.grab_focus()
+        self.present_window(self.window)
         self.command("tick")
+
+    def present_window(self, window):
+        compact = window == self.widget
+        locked = compact and self.widget.locked
+        if compact:
+            window.set_focus_on_map(not locked and not self.independent)
+        elif self.remap_dashboard:
+            # Wayland has no unminimize request. A fresh map restores the
+            # dashboard even if the compositor ignored present() while minimized.
+            self.remap_dashboard = False
+            window.hide()
+        if not window.get_visible():
+            beside = self.full if compact and self.independent else None
+            self.place.restore(window, compact, beside)
+            if window.get_realized():
+                window.set_keep_above(locked or self.data["AlwaysOnTop"])
+        if compact and (locked or self.independent):
+            window.show()
+        else:
+            window.present()
+            if compact:
+                self.widget.switch.grab_focus()
 
     def show_dashboard(self):
         if self.place.compact:
@@ -169,12 +188,18 @@ class Pacer(Gtk.Application):
         else:
             self.show()
 
+    def dashboard_focused(self, *_):
+        self.remap_dashboard = False
+        self.compact_key = None
+
     def monitors_changed(self, *_):
-        if self.ready and self.window.get_mapped():
-            self.place.restore(self.window, self.place.compact)
+        if self.ready:
+            for window in (self.full, self.widget):
+                if window.get_mapped():
+                    self.place.restore(window, window == self.widget)
 
     def moved(self, window, event):
-        if self.ready and window == self.window:
+        if self.ready and window.get_mapped():
             if self.saver:
                 GLib.source_remove(self.saver)
             self.saver = GLib.timeout_add(300, self.save)
@@ -184,10 +209,36 @@ class Pacer(Gtk.Application):
         if self.saver:
             GLib.source_remove(self.saver)
             self.saver = 0
-        self.place.remember(self.window, self.place.compact)
+        self.place.remember(self.full, False)
+        self.place.remember(self.widget, True)
         self.place.save()
 
+    def compact_action(self, shift):
+        if self.independent:
+            self.select(False)
+        elif shift:
+            self.independent = True
+            self.full.set_independent(True)
+            self.present_window(self.widget)
+            self.command("tick")
+        else:
+            self.select(True)
+
+    def widget_closed(self, *_):
+        if self.independent:
+            self.select(False)
+        else:
+            self.dismiss()
+        return True
+
     def select(self, compact):
+        if self.independent:
+            self.save()
+            self.widget.hide()
+            self.independent = False
+            self.full.set_independent(False)
+            self.show(restore=False)
+            return
         if compact == self.place.compact:
             return
         self.place.remember(self.window, self.place.compact)
@@ -201,19 +252,34 @@ class Pacer(Gtk.Application):
         if self.tray.available:
             self.window.hide()
         else:
+            if self.window == self.full and "Wayland" in type(self.full.get_display()).__name__:
+                self.remap_dashboard = True
             self.window.iconify()
+
+    def release_compact_key(self, window, event):
+        if event.keyval == self.compact_key:
+            self.compact_key = None
+            return True
+        return False
 
     def key(self, window, event):
         if window == self.widget and self.widget.locked:
             return True
+        if window == self.full and event.keyval == self.compact_key:
+            return True
         if event.keyval == Gdk.KEY_Escape:
-            if self.place.compact:
+            if window == self.widget:
                 self.select(False)
             elif self.full.settings.get_active():
                 self.full.settings.get_popover().hide()
             else:
                 self.dismiss()
-        elif self.place.compact and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+        elif (window == self.full and self.full.get_focus() == self.full.compact
+              and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space)
+              and event.state & Gdk.ModifierType.SHIFT_MASK):
+            self.compact_key = event.keyval
+            self.compact_action(True)
+        elif window == self.widget and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             if self.widget.get_focus() == self.widget.back:
                 self.widget.back.clicked()
             else:
@@ -229,7 +295,8 @@ class Pacer(Gtk.Application):
     def command(self, action, *args):
         if self.updating or self.closing:
             return
-        message = ["compact" if self.place.compact else "full", action, *args]
+        view = "both" if self.independent else "compact" if self.place.compact else "full"
+        message = [view, action, *args]
         self.pending.append(action)
         try:
             self.engine.stdin.write(json.dumps(message) + "\n")
@@ -273,7 +340,7 @@ class Pacer(Gtk.Application):
             self.ready = True
             if self.want_show:
                 self.show(restore=self.want_restore)
-        if data["Alert"] and not self.window.get_visible():
+        if data["Alert"] and not (self.full.get_visible() or self.widget.get_visible()):
             notification = Gio.Notification.new(TITLE)
             notification.set_body(data["Alert"])
             self.send_notification("pace", notification)

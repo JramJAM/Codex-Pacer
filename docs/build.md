@@ -39,6 +39,10 @@ Open **Settings** with the gear beside the color palette in either dashboard mod
 
 Select **Always on top** in **Settings** to keep both the dashboard and Compact Mode above ordinary windows. It starts off and Pacer remembers your choice across restarts.
 
+Choose **Compact** to replace the dashboard with the card. To keep both windows open, Shift-click **Compact** or focus it and press **Shift+Enter**. Verify that switching pace on either window updates both and that hiding and restoring the dashboard leaves the separate card in place.
+
+Choose **Close Compact** to close just the separate card, even when it is locked. The card’s return arrow or Escape also ends the two-window session and brings back the dashboard. Closing the dashboard quits Pacer. A separate card never opens automatically at startup.
+
 Choose **Lock Compact Mode** in the dashboard’s gear menu or the tray menu. Both checkmarks follow the same preference in `compact-lock.txt`, which starts off. While locked, the card stays above ordinary windows and updates in place. The return arrow disappears and clicks and drags pass through to the window behind it, even at 100% opacity. The dashboard stays interactive and keeps its own **Always on top** setting.
 
 Clear the tray checkmark to unlock in place. To reach Settings without using the card, choose **Open JAM Codex Pacer** in the tray or launch Pacer again while it is running. Both open the dashboard when the card is locked. A first launch still restores the last view and lock. The Windows tests check the native input target against a separate process at 100% and 75% opacity.
