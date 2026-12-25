@@ -30,7 +30,7 @@ if (!($metadata | Where-Object { $_.Key -eq 'License' -and $_.Value -eq 'MIT + C
     throw 'Missing Windows license metadata.'
 }
 $resources = $assembly.GetManifestResourceNames()
-foreach ($resource in 'Dashboard.xaml','Controls.xaml','Themes.xaml','AllowanceDialog.xaml','ThemeManager.xaml') {
+foreach ($resource in 'Dashboard.xaml','Controls.xaml','Themes.xaml','AllowanceDialog.xaml','ThemeManager.xaml','LicenseDialog.xaml') {
     if ($resources -cnotcontains $resource) { throw "Missing embedded resource: $resource" }
 }
 if ($resources -like '*.json') { throw 'Unexpected bundled JSON in the Windows executable.' }

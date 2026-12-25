@@ -1046,6 +1046,118 @@ def run():
         assert app.data["AllowanceTime"] is None and button.allowance.get_tooltip_text() == "Automatic"
         assert app.full.labels["Next"].get_text() != restored["Texts"]["Next"]
 
+    def check_license(dismiss):
+        from integration import TITLE
+        window = app.full
+        layout = window.get_child()
+        viewport = layout.get_child()
+        viewer = window.license_view
+        native = viewport.get_bin_window()
+        compressed = native.get_event_compression()
+        dx, dy = native.get_position()
+        x, y = viewport.get_child().translate_coordinates(layout, 0, 0)
+        assert x >= 10 or y >= 10
+        # Check which mapped GDK window receives input in the blank corner.
+        target = viewport.get_window()
+        px, py = layout.translate_coordinates(viewport, 2, 2)
+        while True:
+            for child in target.get_children():
+                left, top, width, height = child.get_geometry()
+                if (child.is_visible() and not child.get_pass_through()
+                        and left <= px < left + width and top <= py < top + height):
+                    target = child
+                    px, py = px - left, py - top
+                    break
+            else:
+                break
+        assert target == native and (px, py) == (2 - dx, 2 - dy)
+        for flag in (Gdk.EventMask.BUTTON_PRESS_MASK, Gdk.EventMask.BUTTON_RELEASE_MASK,
+                     Gdk.EventMask.BUTTON1_MOTION_MASK):
+            assert native.get_events() & flag
+        assert not hasattr(app.widget, "license_view")
+        size, focus = window.get_size(), window.get_focus()
+        shift = Gdk.ModifierType.SHIFT_MASK
+        held = shift | Gdk.ModifierType.BUTTON1_MASK
+        press, motion, release = Gdk.EventType.BUTTON_PRESS, Gdk.EventType.MOTION_NOTIFY, Gdk.EventType.BUTTON_RELEASE
+        seat = window.get_display().get_default_seat()
+
+        def send(kind, x=8, y=8, state=None, button=1):
+            event = Gdk.Event.new(kind)
+            event.window = native
+            event.set_device(seat.get_pointer())
+            event.x, event.y = x - dx, y - dy
+            event.state = (shift if kind == press else held) if state is None else state
+            if kind == motion:
+                return viewport.emit("motion-notify-event", event)
+            event.button.button = button
+            return viewport.emit("button-press-event" if kind == press else "button-release-event", event)
+
+        def interrupt(signal, kind):
+            event = Gdk.Event.new(kind)
+            event.window = window.get_window()
+            event.set_device(seat.get_keyboard())
+            if kind == Gdk.EventType.KEY_RELEASE:
+                event.keyval = Gdk.KEY_Shift_L
+            window.emit(signal, event)
+
+        if dismiss == "close":
+            for options in (dict(state=0), dict(state=shift | Gdk.ModifierType.CONTROL_MASK),
+                            dict(state=shift | Gdk.ModifierType.MOD1_MASK), dict(button=3),
+                            dict(x=1.99), dict(y=1.99), dict(x=10), dict(y=10)):
+                send(press, **options)
+                send(release)
+                assert viewer.dialog is None
+            for cancel in (lambda: send(release, x=10), lambda: send(release, state=0),
+                           lambda: send(release, button=3), lambda: send(press, button=2),
+                           lambda: send(motion, x=10), lambda: send(motion, state=0),
+                           lambda: send(motion, state=held | Gdk.ModifierType.CONTROL_MASK),
+                           lambda: viewport.emit("grab-notify", False),
+                           lambda: interrupt("focus-out-event", Gdk.EventType.FOCUS_CHANGE),
+                           lambda: interrupt("key-release-event", Gdk.EventType.KEY_RELEASE)):
+                assert send(press)
+                cancel()
+                send(motion)
+                send(release)
+                assert viewer.dialog is None
+            with patch.object(Gtk.Widget, "drag_check_threshold", return_value=True):
+                assert send(press)
+                send(motion, x=9)
+            send(release)
+            assert viewer.dialog is None and window.get_focus() == focus
+
+        for edge in (2, 9.99):
+            assert send(press, edge, edge)
+            assert not native.get_event_compression()
+            send(motion, edge, edge)
+            assert send(release, edge, edge)
+            assert native.get_event_compression() == compressed
+            yield
+            dialog = viewer.dialog
+            assert dialog.get_mapped() and dialog.get_transient_for() == window
+            assert dialog.get_modal() and dialog.get_resizable() and TITLE in dialog.get_title()
+            assert "License" in dialog.get_title() and window.get_size() == size
+            send(press)
+            send(release)
+            assert viewer.dialog is dialog
+            box = dialog.get_content_area()
+            scroll = next(child for child in box if isinstance(child, Gtk.ScrolledWindow))
+            view = scroll.get_child()
+            assert not view.get_editable() and view.get_wrap_mode() == Gtk.WrapMode.WORD_CHAR
+            buf = view.get_buffer()
+            assert buf.get_text(*buf.get_bounds(), True) == (repo / "LICENSE").read_text(encoding="utf-8")
+            assert scroll.get_vadjustment().get_value() == 0
+            buf.select_range(*buf.get_bounds())
+            assert buf.get_has_selection()
+            if dismiss == "escape":
+                view.grab_focus()
+                assert Gtk.bindings_activate(dialog, Gdk.KEY_Escape, 0)
+            elif dismiss == "window":
+                dialog.close()
+            else:
+                dialog.get_widget_for_response(Gtk.ResponseType.CLOSE).clicked()
+            yield
+            assert viewer.dialog is None and window.get_mapped()
+
     def workflow():
         while not app.ready or app.data["Checking"]:
             yield
@@ -1056,6 +1168,7 @@ def run():
         yield
         snapshot("daily")
         check_meter(app.full.card, "dashboard-ring")
+        yield from check_license("close")
         yield from check_rollover()
         sample = Path.home() / "new-state"
         placement = Placement(sample)
@@ -1105,6 +1218,7 @@ def run():
         check_height()
         weekly_size = app.full.get_size()
         assert daily_size.width == weekly_size.width == width
+        yield from check_license("escape")
 
         def switch(weekly, expected):
             (app.full.weekly if weekly else app.full.daily).set_active(True)
@@ -1324,6 +1438,7 @@ def run():
             toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
             assert toolbar.picker is None and app.full.get_focus() == toolbar.palette
             assert app.style.current == theme_id
+            yield from check_license("window")
             settings = app.full.settings
             settings.clicked()
             scale = settings.opacity.scale

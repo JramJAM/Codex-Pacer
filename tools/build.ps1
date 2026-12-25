@@ -19,7 +19,8 @@ try {
     $options = @("/win32icon:$icon",'/nologo','/optimize+','/warnaserror+','/win32manifest:src\Windows.manifest',
         '/resource:src\Dashboard.xaml,Dashboard.xaml', '/resource:src\Themes.xaml,Themes.xaml',
         '/resource:src\Controls.xaml,Controls.xaml', '/resource:src\AllowanceDialog.xaml,AllowanceDialog.xaml',
-        '/resource:src\ThemeManager.xaml,ThemeManager.xaml', '/resource:LICENSE,LICENSE')
+        '/resource:src\ThemeManager.xaml,ThemeManager.xaml', '/resource:src\LicenseDialog.xaml,LicenseDialog.xaml',
+        '/resource:LICENSE,LICENSE')
     if ($Test) {
         $file = Join-Path ([IO.Path]::GetTempPath()) ("PacerChecks-" + [guid]::NewGuid() + ".exe")
         try {

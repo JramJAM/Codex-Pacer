@@ -8,6 +8,7 @@ from gi.repository import Gtk, Gdk, GLib, Pango
 from integration import TITLE
 from allowance import SettingsButton
 from appearance import Appearance
+from license_view import LicenseView
 from placement import clamp
 
 
@@ -402,6 +403,7 @@ class Dashboard(Gtk.ApplicationWindow):
         main = column(12)
         main.set_border_width(16)
         scroll.add(main)
+        self.license_view = LicenseView(self, scroll.get_child())
         self.labels = {name: label() for name in
                        ("Days", "Weekly", "Reset", "NextLabel", "Next", "Notice", "Forecast")}
         self.heading = label("", "title-value")

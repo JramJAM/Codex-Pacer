@@ -35,6 +35,12 @@ button.rollover:focus { outline: 1px solid currentColor; outline-offset: -2px; }
 CUSTOM = """
 window, menu, popover, .background { background-color: %(appBackground)s; color: %(primaryText)s; }
 label { color: inherit; }
+textview.license-view, textview.license-view text {
+ background-color: %(inputBackground)s; color: %(inputText)s; caret-color: %(inputText)s;
+}
+textview.license-view text selection {
+ background-color: %(selectedBackground)s; color: %(selectedForeground)s;
+}
 entry {
  background: %(inputBackground)s; color: %(inputText)s; caret-color: %(inputText)s;
  border-color: %(inputBorder)s; box-shadow: none;

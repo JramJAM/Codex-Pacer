@@ -31,6 +31,7 @@ namespace Pacer
         readonly TrayMenu menu;
         readonly Forms.ToolStripItem refreshItem;
         readonly Dashboard view;
+        internal readonly DashboardCorner Corner;
         Dashboard independent;
         WindowPlacement cardPlacement;
         internal Window IndependentWindow { get { return independent == null ? null : independent.Window; } }
@@ -49,6 +50,7 @@ namespace Pacer
             AppearanceChoice choice, ModeChoice mode, string directory)
         {
             view = new Dashboard(choice);
+            Corner = new DashboardCorner(view);
             forecast = new ForecastInterval(directory);
             timer.Interval = TimeSpan.FromSeconds(forecast.Seconds);
             view.ConfigureForecastRefresh(forecast.Seconds, seconds => {

@@ -48,7 +48,7 @@ namespace Pacer
                 string widget = Path.Combine(directory, "widget.txt");
                 var oversized = new Rectangle(work.X + 24, work.Y + 24, 3000, 2000);
                 File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 305), false));
-                foreach (string step in new[] { "independent", "independent-restart", "rollover", "cached", "reopen", "larger",
+                foreach (string step in new[] { "corner", "independent", "independent-restart", "rollover", "cached", "reopen", "larger",
                     "footer", "footer-restart", "close", "legacy", "hidden", "tray", "compact", "pinned",
                     "lock", "locked", "locked-tray", "full", "max", "missing", "invalid" })
                 {
@@ -92,6 +92,12 @@ namespace Pacer
         internal static int Child(Guid id, string step)
         {
             var dir = Profile(id);
+            if (step == "corner")
+            {
+                dir = Path.Combine(dir, step);
+                Directory.CreateDirectory(dir);
+                File.Copy("tests/themes.json", Path.Combine(dir, "themes.json"));
+            }
             if (step == "rollover") dir = Path.Combine(dir, step);
             if (step.StartsWith("independent")) dir = Path.Combine(dir, "independent");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -113,7 +119,8 @@ namespace Pacer
                 app.Startup += async delegate {
                     try
                     {
-                        if (cached) await CheckCachedStart(pacer, release, step);
+                        if (step == "corner") await DashboardCornerTests.Run(pacer);
+                        else if (cached) await CheckCachedStart(pacer, release, step);
                         else if (step.StartsWith("independent"))
                             await IndependentCompactTests.Run(pacer, release, step == "independent-restart");
                         else if (step == "rollover") await RolloverTests.Run(pacer, budget, dir);
