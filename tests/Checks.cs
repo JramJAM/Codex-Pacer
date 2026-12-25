@@ -19,6 +19,8 @@ namespace Pacer
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Length == 3 && args[0] == "--placement-test" && args[2] == "corner")
+                return DashboardMouseTests.Isolate(Guid.ParseExact(args[1], "N"));
             if (args.Length == 3 && args[0] == "--placement-test")
                 return RestartTests.Child(Guid.ParseExact(args[1], "N"), args[2]);
             string directory = Path.Combine(Path.GetTempPath(), "Pacer UI " + Guid.NewGuid().ToString("N"));

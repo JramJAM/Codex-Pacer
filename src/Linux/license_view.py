@@ -12,19 +12,27 @@ class LicenseView:
     def __init__(self, owner, viewport):
         self.owner = owner
         self.start = self.dialog = None
-        # Use the existing viewport's implicit button grab. No extra widget,
-        # focus target or input window is needed in the dashboard margin.
-        viewport.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
-                            Gdk.EventMask.BUTTON1_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
-        viewport.connect("button-press-event", self.press)
-        viewport.connect("motion-notify-event", self.motion)
-        viewport.connect("button-release-event", self.release)
+        # Capture before descendants, including controls scrolled under the
+        # corner. GTK reports gesture coordinates in the fixed client widget.
+        self.click = Gtk.GestureMultiPress.new(owner.get_child())
+        self.click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self.click.set_button(1)
+        self.click.connect("pressed", self.press)
+        self.click.connect("update", self.motion)
+        self.click.connect("released", self.release)
+        self.click.connect("cancel", self.cancel)
         for signal in ("leave-notify-event", "grab-broken-event", "grab-notify", "unmap"):
             viewport.connect(signal, self.cancel)
-        for signal in ("focus-out-event", "key-press-event", "key-release-event", "grab-broken-event"):
+        for signal in ("focus-out-event", "key-release-event", "grab-broken-event"):
             owner.connect(signal, self.cancel)
+        owner.connect("key-press-event", self.key_press)
         viewport.get_hadjustment().connect("value-changed", self.cancel)
         viewport.get_vadjustment().connect("value-changed", self.cancel)
+
+    def key_press(self, owner, event):
+        if event.keyval not in (Gdk.KEY_Shift_L, Gdk.KEY_Shift_R):
+            self.cancel()
+        return False
 
     def cancel(self, *_):
         if self.start:
@@ -34,50 +42,41 @@ class LicenseView:
         return False
 
     @staticmethod
-    def inside(viewport, event, held):
+    def inside(event, x, y, held):
+        if not event or not (0 <= x < 8 and 0 <= y < 8) or event.get_pointer_emulated():
+            return False
         # Ignore Caps Lock and the conventional Num Lock mask.
         mod = Gdk.ModifierType
         expected = mod.SHIFT_MASK | (mod.BUTTON1_MASK if held else 0)
         if event.state & ~(mod.LOCK_MASK | mod.MOD2_MASK) != expected:
             return False
-        if event.window != viewport.get_bin_window() or event.get_pointer_emulated():
-            return False
         device = event.get_source_device() or event.get_device()
-        if not device or device.get_source() not in (Gdk.InputSource.MOUSE, Gdk.InputSource.TOUCHPAD,
-                                                     Gdk.InputSource.TRACKPOINT):
-            return False
-        # The bin moves as the viewport scrolls. Anchor to the client corner
-        # and reject content if both axes have scrolled past the blank margin.
-        border = viewport.get_child().get_border_width()
-        if event.x >= border and event.y >= border:
-            return False
-        dx, dy = event.window.get_position()
-        return 2 <= event.x + dx < 10 and 2 <= event.y + dy < 10
+        return device and device.get_source() in (Gdk.InputSource.MOUSE, Gdk.InputSource.TOUCHPAD,
+                                                  Gdk.InputSource.TRACKPOINT)
 
-    def press(self, viewport, event):
+    def press(self, gesture, count, x, y):
         self.cancel()
-        if (self.dialog is None and event.type == Gdk.EventType.BUTTON_PRESS
-                and event.button == 1 and self.inside(viewport, event, False)):
-            self.start = (event.window, event.window.get_event_compression(), int(event.x), int(event.y))
+        event = gesture.get_last_event(None)
+        if self.dialog is None and self.inside(event, x, y, False):
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            self.start = (event.window, event.window.get_event_compression(), int(x), int(y))
             event.window.set_event_compression(False)
-            return True
-        return False
 
-    def motion(self, viewport, event):
+    def motion(self, gesture, sequence):
         if self.start:
-            _, _, x, y = self.start
-            if (not self.inside(viewport, event, True)
-                    or viewport.drag_check_threshold(x, y, int(event.x), int(event.y))):
+            valid, x, y = gesture.get_point(sequence)
+            _, _, left, top = self.start
+            if (not valid or not self.inside(gesture.get_last_event(sequence), x, y, True)
+                    or self.owner.drag_check_threshold(left, top, int(x), int(y))):
                 self.cancel()
-        return False
 
-    def release(self, viewport, event):
-        self.motion(viewport, event)
-        activate = self.start is not None and event.button == 1
-        self.cancel()
-        if activate:
-            self.open()
-        return activate
+    def release(self, gesture, count, x, y):
+        if self.start:
+            _, _, left, top = self.start
+            self.cancel()
+            if (self.inside(gesture.get_last_event(None), x, y, True)
+                    and not self.owner.drag_check_threshold(left, top, int(x), int(y))):
+                self.open()
 
     def open(self):
         if self.dialog:

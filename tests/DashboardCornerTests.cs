@@ -40,7 +40,7 @@ namespace Pacer
             foreach (var other in new[] { ModifierKeys.None, ModifierKeys.Control, shift | ModifierKeys.Control,
                 shift | ModifierKeys.Alt, shift | ModifierKeys.Windows })
                 Check(!corner.Press(center, left, other, true) && !release(), "modifiers");
-            foreach (var outside in new[] { new Point(1.99, 6), new Point(6, 1.99), new Point(10, 6), new Point(6, 10) })
+            foreach (var outside in new[] { new Point(-.01, 6), new Point(6, -.01), new Point(8, 6), new Point(6, 8) })
             {
                 Check(!corner.Press(outside, left, shift, true), "press outside");
                 Check(press(), "press center");
@@ -67,7 +67,7 @@ namespace Pacer
             }
             Check(press() && !corner.Release(center, left, ModifierKeys.None, true), "release shift");
             Check(press() && !corner.Release(center, MouseButton.Right, shift, true), "release button");
-            var start = new Point(2, 2);
+            var start = new Point(0, 0);
             Check(corner.Press(start, left, shift, true), "drag start");
             corner.Move(new Point(2 + SystemParameters.MinimumHorizontalDragDistance, 2), shift, true);
             Check(!corner.Release(start, left, shift, true) && Keyboard.FocusedElement == focus, "drag and focus");
@@ -79,7 +79,7 @@ namespace Pacer
                     pacer.Appearance.Style(Colors.White, Colors.Black, Colors.Blue, false, 1.5);
                 await Task.Delay(120);
                 var size = owner.RenderSize;
-                var edge = new Point(9.99, 9.99);
+                var edge = new Point(7.99, 7.99);
                 Check(client.InputHitTest(start) == owner.FindName("DashboardHeader") &&
                     client.InputHitTest(edge) == owner.FindName("DashboardHeader"), "blank header " + mode);
                 var point = mode == "system" ? start : edge;
@@ -117,6 +117,7 @@ namespace Pacer
                 Check(await showing, "completed click");
                 Check(owner.OwnedWindows.Count == 0 && owner.IsVisible && owner.RenderSize == size, "dismiss");
             }
+            DashboardMouseTests.Run(owner);
             ((Button)owner.FindName("CompactMode")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(((Button)owner.FindName("SwitchPacing")).IsVisible && !press(), "compact drag surface");
             Console.WriteLine("Dashboard pointer and modal checks passed.");

@@ -24,9 +24,10 @@ namespace Pacer
                 else Cancel();
             };
             client.PreviewMouseMove += (s, e) => {
+                // WPF can route the release position as a move before MouseUp,
+                // with the left button already up. Validate the path until MouseUp.
                 if (start.HasValue)
-                    Move(e.GetPosition(client), Keyboard.Modifiers, client.IsMouseCaptured && MouseOnly(e) &&
-                        e.LeftButton == MouseButtonState.Pressed);
+                    Move(e.GetPosition(client), Keyboard.Modifiers, client.IsMouseCaptured && MouseOnly(e));
             };
             client.PreviewMouseUp += (s, e) => {
                 if (start.HasValue && Release(e.GetPosition(client), e.ChangedButton, Keyboard.Modifiers,
@@ -40,7 +41,11 @@ namespace Pacer
             var owner = dashboard.Window;
             owner.Deactivated += delegate { Cancel(); };
             owner.LostKeyboardFocus += delegate { Cancel(); };
-            owner.PreviewKeyDown += delegate { Cancel(); };
+            owner.PreviewKeyDown += (s, e) => {
+                if (e.IsRepeat && (e.Key == Key.LeftShift || e.Key == Key.RightShift) &&
+                    Keyboard.Modifiers == ModifierKeys.Shift) return;
+                Cancel();
+            };
             owner.PreviewKeyUp += delegate { Cancel(); };
             owner.IsVisibleChanged += delegate {
                 Cancel();
@@ -55,13 +60,11 @@ namespace Pacer
                 e.XButton2 == MouseButtonState.Released;
         }
 
-        // The scroll viewer is outside the body's text scale transform. Even at
-        // minimum density the 12-unit header inset leaves 10 client units free.
+        // The viewport stays at the client origin as the body scrolls or scales.
         bool Inside(Point p, ModifierKeys modifiers, bool mouseOnly)
         {
             return mouseOnly && modifiers == ModifierKeys.Shift && !dashboard.Layout.IsCompact &&
-                client.HorizontalOffset == 0 && client.VerticalOffset == 0 &&
-                p.X >= 2 && p.X < 10 && p.Y >= 2 && p.Y < 10;
+                p.X >= 0 && p.X < 8 && p.Y >= 0 && p.Y < 8;
         }
 
         internal bool Press(Point p, MouseButton button, ModifierKeys modifiers, bool mouseOnly)

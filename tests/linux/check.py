@@ -1056,10 +1056,10 @@ def run():
         compressed = native.get_event_compression()
         dx, dy = native.get_position()
         x, y = viewport.get_child().translate_coordinates(layout, 0, 0)
-        assert x >= 10 or y >= 10
+        assert x >= 8 or y >= 8
         # Check which mapped GDK window receives input in the blank corner.
         target = viewport.get_window()
-        px, py = layout.translate_coordinates(viewport, 2, 2)
+        px, py = layout.translate_coordinates(viewport, 0, 0)
         while True:
             for child in target.get_children():
                 left, top, width, height = child.get_geometry()
@@ -1070,10 +1070,8 @@ def run():
                     break
             else:
                 break
-        assert target == native and (px, py) == (2 - dx, 2 - dy)
-        for flag in (Gdk.EventMask.BUTTON_PRESS_MASK, Gdk.EventMask.BUTTON_RELEASE_MASK,
-                     Gdk.EventMask.BUTTON1_MOTION_MASK):
-            assert native.get_events() & flag
+        assert target == native and (px, py) == (-dx, -dy)
+        assert viewer.click.get_widget() == layout
         assert not hasattr(app.widget, "license_view")
         size, focus = window.get_size(), window.get_focus()
         shift = Gdk.ModifierType.SHIFT_MASK
@@ -1081,16 +1079,15 @@ def run():
         press, motion, release = Gdk.EventType.BUTTON_PRESS, Gdk.EventType.MOTION_NOTIFY, Gdk.EventType.BUTTON_RELEASE
         seat = window.get_display().get_default_seat()
 
-        def send(kind, x=8, y=8, state=None, button=1):
+        def send(kind, x=6, y=6, state=None, button=1):
             event = Gdk.Event.new(kind)
             event.window = native
             event.set_device(seat.get_pointer())
             event.x, event.y = x - dx, y - dy
             event.state = (shift if kind == press else held) if state is None else state
-            if kind == motion:
-                return viewport.emit("motion-notify-event", event)
-            event.button.button = button
-            return viewport.emit("button-press-event" if kind == press else "button-release-event", event)
+            if kind != motion:
+                event.button.button = button
+            return viewer.click.handle_event(event)
 
         def interrupt(signal, kind):
             event = Gdk.Event.new(kind)
@@ -1103,13 +1100,13 @@ def run():
         if dismiss == "close":
             for options in (dict(state=0), dict(state=shift | Gdk.ModifierType.CONTROL_MASK),
                             dict(state=shift | Gdk.ModifierType.MOD1_MASK), dict(button=3),
-                            dict(x=1.99), dict(y=1.99), dict(x=10), dict(y=10)):
+                            dict(x=-.01), dict(y=-.01), dict(x=8), dict(y=8)):
                 send(press, **options)
                 send(release)
                 assert viewer.dialog is None
-            for cancel in (lambda: send(release, x=10), lambda: send(release, state=0),
+            for cancel in (lambda: send(release, x=8), lambda: send(release, state=0),
                            lambda: send(release, button=3), lambda: send(press, button=2),
-                           lambda: send(motion, x=10), lambda: send(motion, state=0),
+                           lambda: send(motion, x=8), lambda: send(motion, state=0),
                            lambda: send(motion, state=held | Gdk.ModifierType.CONTROL_MASK),
                            lambda: viewport.emit("grab-notify", False),
                            lambda: interrupt("focus-out-event", Gdk.EventType.FOCUS_CHANGE),
@@ -1121,11 +1118,11 @@ def run():
                 assert viewer.dialog is None
             with patch.object(Gtk.Widget, "drag_check_threshold", return_value=True):
                 assert send(press)
-                send(motion, x=9)
+                send(motion, x=7)
             send(release)
             assert viewer.dialog is None and window.get_focus() == focus
 
-        for edge in (2, 9.99):
+        for edge in (0, 7.99):
             assert send(press, edge, edge)
             assert not native.get_event_compression()
             send(motion, edge, edge)
