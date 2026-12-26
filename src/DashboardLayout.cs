@@ -205,7 +205,8 @@ namespace Pacer
             ((StackPanel)window.FindName("MainContent")).Margin = IsCompact ?
                 new Thickness(0) : new Thickness(NarrowInset, 2, NarrowInset, 8);
             var overview = (Border)window.FindName("Overview");
-            overview.MinHeight = IsCompact ? Math.Floor(scroll.ActualHeight / (MinimumDensity * TextScale)) : 0;
+            // Round to the nearest layout unit so scaled cards do not leave a dead strip at the bottom.
+            overview.MinHeight = IsCompact ? Math.Round(scroll.ActualHeight / (MinimumDensity * TextScale)) : 0;
             // Trade horizontal padding for width without scaling the dial or text.
             overview.Padding = IsCompact ? new Thickness(3, CardPadding, 3, CardPadding) : new Thickness(CardPadding);
             bool stacked = !IsCompact && width < 380;

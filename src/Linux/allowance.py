@@ -92,7 +92,8 @@ class SettingsButton(Gtk.MenuButton):
             self.intervals[seconds] = choice
             submenu.append(choice)
             choice.show()
-        for item in (self.allowance, self.startup, self.topmost, self.lock, self.forecast):
+        self.options = (self.topmost, self.allowance, self.forecast, self.lock, self.startup)
+        for item in self.options:
             box.add(item)
         self.opacity = CompactOpacity(app.widget)
         box.add(Gtk.Separator())
@@ -153,7 +154,8 @@ class SettingsButton(Gtk.MenuButton):
         if self.picker:
             self.picker.present()
             return
-        dialog = Gtk.Dialog(title="Daily allowance time", transient_for=self.owner,
+        dialog = Gtk.Dialog(title="Daily allowance time", application=self.app,
+                            transient_for=self.owner if self.owner.get_mapped() else None,
                             modal=True, destroy_with_parent=True)
         self.picker = dialog
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)

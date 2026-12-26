@@ -12,6 +12,8 @@ using Screen = System.Windows.Forms.Screen;
 
 namespace Pacer
 {
+    internal enum CompactCorner { TopLeft, TopRight, BottomLeft, BottomRight }
+
     internal sealed class WindowPlacement
     {
         readonly Window window;
@@ -97,16 +99,41 @@ namespace Pacer
             var work = initial ? current.WorkingArea : Screen.FromRectangle(requested).WorkingArea;
             bool center = initial || !work.IntersectsWith(requested);
             var minimum = new Size(window.MinWidth, window.MinHeight);
+            Position(handle, scale => Fit(requested, work, scale, minimum, center));
+        }
+
+        void Position(IntPtr handle, Func<double, Rectangle> layout)
+        {
             double scale = Scale;
-            var bounds = Fit(requested, work, scale, minimum, center);
+            var bounds = layout(scale);
             // Do not activate, change z-order, or show a hidden tray window.
             const uint flags = 0x0004 | 0x0010;
             SetWindowPos(handle, IntPtr.Zero, bounds.X, bounds.Y, bounds.Width, bounds.Height, flags);
+            // A move to another monitor can change both size and corner offsets.
             if (Scale != scale)
             {
-                bounds = Fit(requested, work, Scale, minimum, center);
+                bounds = layout(Scale);
                 SetWindowPos(handle, IntPtr.Zero, bounds.X, bounds.Y, bounds.Width, bounds.Height, flags);
             }
+        }
+
+        internal static Rectangle CornerBounds(Rectangle work, CompactCorner corner, System.Drawing.Size size, double scale)
+        {
+            // Fit clamps the chosen edges using the card's size in target pixels.
+            int x = corner == CompactCorner.TopRight || corner == CompactCorner.BottomRight ? work.Right : work.Left;
+            int y = corner == CompactCorner.BottomLeft || corner == CompactCorner.BottomRight ? work.Bottom : work.Top;
+            return Fit(new Rectangle(x, y, size.Width, size.Height), work, scale, new Size(), false);
+        }
+
+        internal void Snap(Rectangle workArea, CompactCorner corner)
+        {
+            if (!IsWidget || window.WindowState != WindowState.Normal || workArea.Width <= 0 || workArea.Height <= 0)
+                return;
+            var bounds = NormalBounds();
+            if (bounds.IsEmpty) return;
+            Position(new WindowInteropHelper(window).Handle, scale => CornerBounds(workArea, corner, bounds.Size, scale));
+            // The first tray command can run before Loaded. Save only the card.
+            SaveWidget();
         }
 
         Rectangle NormalBounds()
@@ -152,9 +179,17 @@ namespace Pacer
 
         void PlaceBesideDashboard()
         {
+            if (!primary.window.IsVisible) return;
             var main = primary.Pixels();
             var card = Pixels();
-            if (!primary.widgetBounds.IsEmpty && !card.IntersectsWith(main)) return;
+            if (!primary.widgetBounds.IsEmpty)
+            {
+                if (!card.IntersectsWith(main)) return;
+                // Preserve a saved corner even if the dashboard overlaps it.
+                var area = Screen.FromRectangle(card).WorkingArea;
+                if ((card.Left == area.Left || card.Right == area.Right) &&
+                    (card.Top == area.Top || card.Bottom == area.Bottom)) return;
+            }
             var work = Screen.FromRectangle(main).WorkingArea;
             int gap = (int)Math.Round(8 * primary.Scale);
             int x = Math.Max(work.Left, Math.Min(main.Left, work.Right - card.Width));
@@ -261,23 +296,20 @@ namespace Pacer
             return new Rectangle(numbers[0], numbers[1], numbers[2], numbers[3]);
         }
 
+        void SaveWidget()
+        {
+            var bounds = NormalBounds();
+            if (bounds.IsEmpty) return;
+            (primary ?? this).widgetBounds = bounds;
+            widget.Save(Encode(bounds, primary == null));
+        }
+
         internal void Save()
         {
             if (!ready || new WindowInteropHelper(window).Handle == IntPtr.Zero) return;
-            if (primary != null)
-            {
-                var bounds = NormalBounds();
-                if (!bounds.IsEmpty)
-                {
-                    primary.widgetBounds = bounds;
-                    widget.Save(Encode(bounds, false));
-                }
-                return;
-            }
-            dashboard.Save(Current());
-            bool compact = !fullBounds.IsEmpty;
-            if (compact) widgetBounds = NormalBounds();
-            if (!widgetBounds.IsEmpty) widget.Save(Encode(widgetBounds, compact));
+            if (primary == null) dashboard.Save(Current());
+            if (IsWidget) SaveWidget();
+            else if (!widgetBounds.IsEmpty) widget.Save(Encode(widgetBounds, false));
         }
     }
 }

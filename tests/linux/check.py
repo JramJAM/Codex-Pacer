@@ -88,16 +88,19 @@ def check_tray_tip(tray, hint):
 
 
 def check_tray_startup():
-    from integration import Tray, ITEM, PATH
+    from integration import Tray, Gtk, ITEM, PATH
+    from allowance import SettingsButton
     from unittest.mock import Mock
-    command = Mock()
-    tray = Tray(Mock(), Mock(), Mock(), Mock(), Mock(), command)
+    app = Mock(updating=True, widget=Gtk.Window())
+    app.full.settings = SettingsButton(app.full, app)
+    tray = Tray(app)
     try:
         check_tray_tip(tray, "Daily Allowance · Checking…\nWeekly Pace · Checking…\nForecast unavailable")
         tray.registered = True
         tray.bus = Mock()
-        tray.update_lock(True)
-        command.assert_not_called()
+        app.full.settings.lock.set_active(True)
+        tray.update_settings()
+        app.set_locked.assert_not_called()
         changed = tray.bus.emit_signal.call_args.args
         assert changed[1:4] == ("/Menu", "com.canonical.dbusmenu", "ItemsPropertiesUpdated")
         assert changed[4].unpack() == ([(tray.lock_id, {"toggle-state": 1})], [])
@@ -109,6 +112,8 @@ def check_tray_startup():
         check_tray_tip(tray, hint)
     finally:
         tray.close()
+        app.full.settings.destroy()
+        app.widget.destroy()
 
 
 def check_close():
@@ -426,7 +431,7 @@ def run():
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
     assert ENGINE == ROOT / "app/Linux/Pacer.Engine.dll"
-    from placement import OpacityPreference, Placement, clamp
+    from placement import OpacityPreference, Placement, clamp, corner_position
     from integration import ITEM, PATH, set_startup, startup_enabled
     from types import SimpleNamespace
     from unittest.mock import patch
@@ -449,6 +454,9 @@ def run():
     assert OpacityPreference(sample).percent == 84
     assert clamp(-8000, 5000, 320, 140, SimpleNamespace(
         x=0, y=0, width=800, height=600)) == (0, 460)
+    area = SimpleNamespace(x=-1700, y=-820, width=1600, height=800)
+    assert corner_position(area, 300, 150, "Bottom Right") == (-400, -170)
+    assert corner_position(area, 1700, 810, "Bottom Right") == (-1700, -820)
     state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"
     legacy = Path(os.environ["XDG_CONFIG_HOME"]) / "jam-codex-pacer" / "sleep.txt"
     legacy.parent.mkdir(parents=True, exist_ok=True)
@@ -547,7 +555,7 @@ def run():
         assert menu.get_mapped() and slider.get_mapped()
         # Wayland can defer the first allocation until the next frame.
         menu.check_resize()
-        button.forecast.grab_focus()
+        button.startup.grab_focus()
         menu.child_focus(Gtk.DirectionType.TAB_FORWARD)
         assert app.full.get_focus() == slider
         assert opacity.value.get_text() == "100%"
@@ -571,12 +579,143 @@ def run():
         yield
         assert app.full.get_mapped() and app.full.get_focus() == button
         assert not slider.get_mapped() and opacity.preference.path.read_text() == "75"
+        tray_slider = app.tray.opacity
+        assert "75%" in tray_slider.get_label()
+        tray_slider.activate()
+        yield
+        control = opacity.dialog.get_focus()
+        assert control.get_adjustment() == slider.get_adjustment()
+        control.set_value(67)
+        assert slider.get_value() == 67 and "67%" in tray_slider.get_label()
+        opacity.dialog.response(Gtk.ResponseType.CLOSE)
+        assert opacity.dialog is None and opacity.preference.path.read_text() == "67"
+        slider.set_value(75)
+        opacity.flush()
+
+    def panel(method, signature, *args):
+        reply = []
+        app.tray._method(None, "panel", "/Menu", "com.canonical.dbusmenu", method,
+                         GLib.Variant(signature, args), SimpleNamespace(return_value=reply.append))
+        return reply[0].unpack() if reply[0] else None
+
+    def check_tray_settings():
+        tray, gear = app.tray, app.full.settings
+        layout = panel("GetLayout", "(iias)", 0, -1, [])[1][2]
+        labels = [props.get("label", "|") for _, props, _ in layout]
+        assert labels == ["Open JAM Codex Pacer", "Refresh", "Snap Compact Window To", "|",
+                          "Always on top", "Daily allowance time…", "Forecast refresh",
+                          "Lock Compact Mode", "Start at sign-in", "Compact Mode opacity (100%)…", "|", "Quit"]
+        intervals = layout[6][2]
+        assert [(props["label"], props["toggle-type"], props["toggle-state"]) for _, props, _ in intervals] == [
+            (f"{value} seconds", "radio", int(value == 60)) for value in (5, 15, 30, 60)]
+        for choice, value in ((intervals[1], 15), (intervals[-1], 60)):
+            panel("Event", "(isvu)", choice[0], "clicked", GLib.Variant("i", 0), 0)
+            while "interval" in app.pending:
+                yield
+            assert app.data["ForecastSeconds"] == value
+            assert gear.intervals[value].get_active() and tray.controls[gear.intervals[value]].get_active()
+        for enabled in (True, False):
+            tray.controls[gear.startup].activate()
+            assert startup_enabled() == gear.startup.get_active() == enabled
+            tray.controls[gear.topmost].activate()
+            yield
+            check_topmost(enabled)
+        tray.controls[gear.allowance].activate()
+        yield
+        assert gear.picker.get_mapped()
+        gear.picker.response(Gtk.ResponseType.CANCEL)
+
+    def check_snap():
+        tray, card, full = app.tray, app.widget, app.full
+        submenu = tray.snap.get_submenu().get_children()
+        index = tray.items.index(tray.snap)
+        children = panel("GetLayout", "(iias)", index, 1, [])[1][2]
+        assert [props["label"] for _, props, _ in children] == [
+            "Top Left", "Top Right", "Bottom Left", "Bottom Right"]
+        assert tray.snap.get_sensitive() == tray.x11
+        tray.snap.set_sensitive(False)
+        with patch.object(app, "snap_compact") as move:
+            panel("Event", "(isvu)", children[0][0], "clicked", GLib.Variant("i", 0), 0)
+            move.assert_not_called()
+        tray.update_settings()
+        if not tray.x11:
+            return
+        # Simulate a monitor with panels on all four sides. Opening a submenu
+        # or moving the pointer after the root opens must not change target.
+        display = full.get_display()
+        work = display.get_monitor_at_window(full.get_window()).get_workarea()
+        area = SimpleNamespace(x=work.x + 32, y=work.y + 45, width=work.width - 76, height=work.height - 95)
+        original = full.get_position()
+        with patch.object(display, "get_monitor_at_point") as monitor, \
+                patch.object(tray.menu, "popup_at_rect") as popup:
+            tray._method(None, "panel", PATH, ITEM, "ContextMenu", GLib.Variant("(ii)", (-240, 80)),
+                         SimpleNamespace(return_value=lambda _: None))
+            scale = Gdk.get_default_root_window().get_scale_factor()
+            monitor.assert_called_once_with(-240 // scale, 80 // scale)
+            popup.assert_called_once()
+        with patch.object(display, "get_monitor_at_point") as monitor:
+            monitor.return_value.get_workarea.return_value = area
+            panel("AboutToShow", "(i)", 0)
+            monitor.return_value.get_workarea.return_value = work
+            panel("Event", "(isvu)", 0, "opened", GLib.Variant("i", 0), 0)
+            panel("AboutToShow", "(i)", index)
+            panel("Event", "(isvu)", children[0][0], "clicked", GLib.Variant("i", 0), 0)
+            monitor.assert_called_once()
+        yield
+        assert card.get_mapped() and app.independent and full.get_mapped()
+        assert card.get_position() == (area.x, area.y)
+        for item in submenu[1:]:
+            item.activate()
+            yield
+            expected = corner_position(area, *card.get_size(), item.get_label())
+            assert card.get_position() == expected and full.get_position() == original
+            assert tuple(Placement(state).positions["widget"]) == expected
+        tray.available = True
+        app.dismiss()
+        submenu[0].activate()
+        yield
+        assert not full.get_visible() and card.get_mapped() and app.independent
+        app.select(False)
+        yield
+        # Exercise the legacy GTK popup signal separately from D-Bus,
+        # restoring even an intentionally overlapping card on Shift+Compact.
+        with patch.object(display, "get_monitor_at_point") as monitor, \
+                patch.object(tray.menu, "popup_at_pointer") as popup:
+            monitor.return_value.get_workarea.return_value = SimpleNamespace(
+                x=original[0], y=original[1], width=work.width, height=work.height)
+            tray.icon.emit("popup-menu", 3, 0)
+            popup.assert_called_once()
+            submenu[0].activate()
+            monitor.assert_called_once()
+        yield
+        assert card.get_position() == original
+        app.select(False)
+        app.compact_action(True)
+        yield
+        assert card.get_position() == original
+        app.select(False)
+        tray.area = area
+        full.compact.clicked()
+        tray.lock.activate()
+        yield
+        app.dismiss()
+        assert not card.get_visible()
+        submenu[-1].activate()
+        yield
+        assert card.get_mapped() and card.locked and app.place.compact and not app.independent
+        assert card.get_position() == corner_position(area, *card.get_size(), "Bottom Right")
+        assert not full.get_visible()
+        tray.lock.activate()
+        app.select(False)
+        yield
+        assert full.get_mapped() and not card.get_visible() and not card.locked
 
     def check_startup():
         button = app.full.settings
         menu = button.get_popover()
         item = button.startup
-        assert menu.get_child().get_children()[:5] == [button.allowance, item, button.topmost, button.lock, button.forecast]
+        assert menu.get_child().get_children()[:5] == [button.topmost, button.allowance, button.forecast, button.lock, item]
+        assert menu.get_child().get_children()[-1] == button.opacity
         assert isinstance(item, Gtk.CheckButton)
         assert button.get_accessible().get_name() == button.get_tooltip_text() == "Settings"
 
@@ -587,6 +726,10 @@ def run():
             assert item.get_active() == (value is True)
             assert item.get_sensitive() == (value is not None)
             assert item.get_inconsistent() == (value is None)
+            tray_item = app.tray.controls[item]
+            assert tray_item.get_active() == item.get_active()
+            assert tray_item.get_sensitive() == item.get_sensitive()
+            assert tray_item.get_inconsistent() == item.get_inconsistent()
 
         button.grab_focus()
         button.clicked()
@@ -721,8 +864,9 @@ def run():
         app.tray._method(None, "panel", "/Menu", "com.canonical.dbusmenu", "GetLayout",
                          GLib.Variant("(iias)", (0, -1, [])), SimpleNamespace(return_value=reply.append))
         children = reply[0].unpack()[1][2]
-        props = [attrs for _, attrs, _ in children if attrs["label"] == "Lock Compact Mode"]
-        assert props == [{"label": "Lock Compact Mode", "toggle-type": "checkmark", "toggle-state": int(locked)}]
+        props = [attrs for _, attrs, _ in children if attrs.get("label") == "Lock Compact Mode"]
+        assert props == [{"label": "Lock Compact Mode", "enabled": True,
+                          "toggle-type": "checkmark", "toggle-state": int(locked)}]
         if app.place.compact:
             assert app.widget.get_mapped() and app.widget.back.get_visible() != locked
             assert app.widget.get_accept_focus() != locked and app.widget.switch.get_can_focus() != locked
@@ -1126,7 +1270,10 @@ def run():
             assert send(press, edge, edge)
             assert not native.get_event_compression()
             send(motion, edge, edge)
-            assert send(release, edge, edge)
+            # GTK can return False after the modal dialog takes the grab.
+            assert viewer.start is not None
+            send(release, edge, edge)
+            assert viewer.start is None and viewer.dialog is not None
             assert native.get_event_compression() == compressed
             yield
             dialog = viewer.dialog
@@ -1177,6 +1324,7 @@ def run():
         main = app.full.get_child().get_child().get_child()
         assert [item for item in main if isinstance(item, Gtk.CheckButton)] == [app.full.points]
         yield from check_startup()
+        yield from check_tray_settings()
         yield from check_intervals()
         check_topmost(False)
         yield from toggle_topmost(True)
@@ -1556,6 +1704,7 @@ def run():
         check_height()
         yield from toggle_topmost(False)
         yield from check_lock_workflow()
+        yield from check_snap()
         app.full.compact.clicked()
         yield
         assert w.get_mapped() and w.get_focus() == w.switch

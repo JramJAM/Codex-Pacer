@@ -25,7 +25,6 @@ namespace Pacer
         readonly TrayIconChoice trayChoice;
         readonly AlwaysOnTopChoice stacking;
         readonly CompactLockChoice compactLock;
-        readonly Forms.ToolStripMenuItem trayLock;
         bool Locked { get { return view.Layout.IsCompact && compactLock.Locked; } }
         int traySize;
         readonly TrayMenu menu;
@@ -62,7 +61,7 @@ namespace Pacer
             view.SetMode(mode);
             placement = new WindowPlacement(Window, directory);
             opacity = new WidgetOpacity(Window, directory);
-            opacity.Changed += delegate { if (independent != null) ApplyCompactLock(); };
+            opacity.Changed += delegate { if (view.Layout.IsCompact || independent != null) ApplyCompactLock(); };
             WidgetDrag.Attach(Window, view.SwitchPacing, placement);
             view.Layout.TextScaleChanged += placement.ResizeWidget;
             view.DailyMode.Checked += delegate { ChangeMode(false); };
@@ -122,11 +121,7 @@ namespace Pacer
                 else return;
                 e.Handled = true;
             };
-            view.AllowanceTime.Click += delegate {
-                AllowanceDialog.Show(Window, Appearance, budget.AllowanceTime,
-                    budget.Last == null ? (DateTimeOffset?)null : budget.Last.Reset, SaveAllowanceTime);
-                view.Settings.Focus();
-            };
+            view.AllowanceTime.Click += delegate { EditAllowanceTime(); view.Settings.Focus(); };
             view.Hide.Click += delegate { Hide(); };
             view.SwitchPacing.Click += delegate {
                 if (view.Layout.IsCompact && !Locked) ChangeMode(!mode.Weekly);
@@ -138,7 +133,10 @@ namespace Pacer
             view.CompactMode.Click += delegate { ToggleCompact(Keyboard.Modifiers); };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
-            menu.Opening += delegate { if (!Window.IsLoaded) Appearance.Apply(); };
+            menu.Opening += delegate {
+                if (!Window.IsLoaded) Appearance.Apply();
+                SyncStartup(null);
+            };
             menu.Items.Add("&Open JAM Codex Pacer", null, delegate { Show(); }).Font = menu.DefaultItemFont;
             refreshItem = menu.Items.Add("&Refresh", null, delegate { Refresh(); });
             trayChoice = new TrayIconChoice(directory);
@@ -151,12 +149,9 @@ namespace Pacer
                 Draw();
             };
             menu.Items.Add(showPoints);
-            trayLock = new Forms.ToolStripMenuItem("&Lock Compact Mode") {
-                Name = "LockCompact", AccessibleName = "Lock Compact Mode",
-                CheckOnClick = true, Checked = compactLock.Locked
-            };
-            trayLock.CheckedChanged += delegate { ChangeCompactLock(trayLock.Checked); };
-            menu.Items.Add(trayLock);
+            menu.AddSnap(SnapCompact);
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.AddSettings(view, EditAllowanceTime, opacity.Flush);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("&Quit", null, delegate { Exit(); }).Name = "Quit";
             tray.ContextMenuStrip = menu;
@@ -194,6 +189,25 @@ namespace Pacer
             if (independent != null) independent.Window.Close();
             else if ((modifiers & ModifierKeys.Shift) != 0) OpenIndependent();
             else SetCompact(true);
+        }
+
+        void SnapCompact(System.Drawing.Rectangle workArea, CompactCorner corner)
+        {
+            if (closing) return;
+            if (view.Layout.IsCompact || (!Window.IsLoaded && placement.StartCompact))
+            {
+                if (!Window.IsVisible || Window.WindowState == WindowState.Minimized)
+                    Show(dashboard: false);
+                if (view.Layout.IsCompact) placement.Snap(workArea, corner);
+                return;
+            }
+            // Leave the dashboard exactly as it was, including a hidden tray start.
+            if (independent == null) OpenIndependent();
+            if (independent == null) return;
+            if (!independent.Window.IsVisible) independent.Window.Show();
+            if (independent.Window.WindowState == WindowState.Minimized)
+                independent.Window.WindowState = WindowState.Normal;
+            cardPlacement.Snap(workArea, corner);
         }
 
         void OpenIndependent()
@@ -256,7 +270,6 @@ namespace Pacer
             if (compactLock.Locked == locked) return;
             compactLock.Set(locked);
             view.ShowCompactLock(locked);
-            trayLock.Checked = locked;
             if (view.Layout.IsCompact || independent != null) ApplyCompactLock();
             Draw();
         }
@@ -294,6 +307,12 @@ namespace Pacer
             Draw();
         }
 
+        void EditAllowanceTime()
+        {
+            AllowanceDialog.Show(Window, Appearance, budget.AllowanceTime,
+                budget.Last == null ? (DateTimeOffset?)null : budget.Last.Reset, SaveAllowanceTime);
+        }
+
         bool SaveAllowanceTime(int? minutes)
         {
             var now = DateTimeOffset.Now;
@@ -310,7 +329,7 @@ namespace Pacer
         void ChangeAlwaysOnTop(object sender, RoutedEventArgs args)
         {
             stacking.Set(view.AlwaysOnTop.IsChecked);
-            placement.SetAlwaysOnTop(stacking.AlwaysOnTop);
+            placement.SetAlwaysOnTop(Locked || stacking.AlwaysOnTop);
             if (cardPlacement != null) cardPlacement.SetAlwaysOnTop(compactLock.Locked || stacking.AlwaysOnTop);
             view.ShowAlwaysOnTop(stacking.AlwaysOnTop);
             Draw();

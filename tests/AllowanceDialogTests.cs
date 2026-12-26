@@ -103,7 +103,7 @@ namespace Pacer
             foreach (string input in new[] { "2", "1430", null })
             {
                 await SettingsTests.Open(window);
-                var open = window.Dispatcher.InvokeAsync(() => SettingsTests.Enter((MenuItem)gear.ContextMenu.Items[0]));
+                var open = window.Dispatcher.InvokeAsync(() => SettingsTests.Enter((MenuItem)window.FindName("AllowanceTime")));
                 await Task.Delay(150);
                 if (open.Task.IsCompleted) await open.Task;
                 var dialog = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);

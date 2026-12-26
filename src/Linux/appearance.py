@@ -164,6 +164,7 @@ class CompactOpacity(Gtk.Box):
         self.owner = owner
         self.preference = OpacityPreference(directory("XDG_CONFIG_HOME", ".config"))
         self.pending = 0
+        self.dialog = None
         self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 50, 100, 1)
         self.scale.set_draw_value(False)
         self.scale.set_round_digits(0)
@@ -182,6 +183,33 @@ class CompactOpacity(Gtk.Box):
         self.add(self.scale)
         owner.connect("composited-changed", self.apply)
         self.apply()
+
+    def open_dialog(self):
+        # Panel-rendered D-Bus menus cannot embed a GTK slider. Both trays
+        # use a slider sharing the dashboard's adjustment and save callback.
+        if self.dialog:
+            self.dialog.present()
+            return
+        app = self.owner.get_application()
+        title = "Compact Mode opacity"
+        self.dialog = Gtk.Dialog(title=title, application=app, resizable=False,
+                                 transient_for=app.full if app.full.get_mapped() else None)
+        self.dialog.add_button("_Done", Gtk.ResponseType.CLOSE)
+        self.dialog.connect("response", lambda dialog, _: dialog.destroy())
+        self.dialog.connect("destroy", self.closed)
+        slider = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.scale.get_adjustment(),
+                           digits=0, width_request=260, margin=16)
+        slider.set_round_digits(0)
+        slider.connect("format-value", lambda _, value: f"{value:.0f}%")
+        slider.get_style_context().add_class("compact-opacity")
+        slider.get_accessible().set_name(self.scale.get_accessible().get_name())
+        self.dialog.get_content_area().add(slider)
+        self.dialog.show_all()
+        slider.grab_focus()
+
+    def closed(self, *_):
+        self.dialog = None
+        self.flush()
 
     def apply(self, *_):
         percent = round(self.scale.get_value())

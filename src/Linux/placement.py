@@ -20,6 +20,13 @@ def clamp(x, y, width, height, area):
             max(area.y, min(y, area.y + area.height - height)))
 
 
+def corner_position(area, width, height, corner):
+    # Work areas and window sizes are both in GDK logical pixels.
+    x = area.x + (area.width - width if corner.endswith("Right") else 0)
+    y = area.y + (area.height - height if corner.startswith("Bottom") else 0)
+    return clamp(x, y, width, height, area)
+
+
 class OpacityPreference:
     def __init__(self, config):
         self.path = config / "opacity.txt"
@@ -129,17 +136,18 @@ class Placement:
             if not position:
                 x, y = area.x + (area.width-width)//2, area.y + (area.height-height)//2
             x, y = clamp(x, y, width, height, area)
-            if beside is not None:
+            # Only choose an adjacent spot for the first independent card.
+            # A saved position is intentional, even over the dashboard.
+            if not position and beside is not None:
                 frame = beside.get_window().get_frame_extents()
                 right, bottom = frame.x + frame.width, frame.y + frame.height
-                if not position or (x < right and y < bottom and x + width > frame.x and y + height > frame.y):
-                    area = display.get_monitor_at_window(beside.get_window()).get_workarea()
-                    for px, py in ((right + 8, frame.y), (frame.x - width - 8, frame.y),
-                                   (frame.x, bottom + 8), (frame.x, frame.y - height - 8)):
-                        px, py = clamp(px, py, width, height, area)
-                        if px >= right or py >= bottom or px + width <= frame.x or py + height <= frame.y:
-                            x, y = px, py
-                            break
+                area = display.get_monitor_at_window(beside.get_window()).get_workarea()
+                for px, py in ((right + 8, frame.y), (frame.x - width - 8, frame.y),
+                               (frame.x, bottom + 8), (frame.x, frame.y - height - 8)):
+                    px, py = clamp(px, py, width, height, area)
+                    if px >= right or py >= bottom or px + width <= frame.x or py + height <= frame.y:
+                        x, y = px, py
+                        break
             window.move(*clamp(x, y, width, height, area))
 
     def save(self):

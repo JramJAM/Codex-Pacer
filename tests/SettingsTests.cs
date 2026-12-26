@@ -30,10 +30,12 @@ namespace Pacer
             gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(100);
             var menu = gear.ContextMenu;
-            var time = (MenuItem)menu.Items[0];
-            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear && menu.Items.Count == 6 &&
-                time.IsKeyboardFocused && new MenuItemAutomationPeer(time).GetName() == "Daily allowance time…",
-                "open at gear with editor focused, open " + menu.IsOpen + ", visible " + menu.IsVisible +
+            var names = menu.Items.Cast<MenuItem>().Select(item => item.Name);
+            Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear &&
+                names.SequenceEqual(new[] { "AlwaysOnTop", "AllowanceTime", "ForecastRefresh",
+                    "LockCompact", "Startup", "OpacitySetting" }) &&
+                ((MenuItem)menu.Items[0]).IsKeyboardFocused,
+                "sorted menu at gear with first command focused, open " + menu.IsOpen + ", visible " + menu.IsVisible +
                 ", focus " + Keyboard.FocusedElement);
             return menu;
         }
@@ -71,12 +73,11 @@ namespace Pacer
         {
             var settings = await Open(pacer.Window);
             var menu = (MenuItem)pacer.Window.FindName("ForecastRefresh");
-            var compactLock = (MenuItem)pacer.Window.FindName("LockCompact");
+            var time = (MenuItem)pacer.Window.FindName("AllowanceTime");
             CheckInterval(menu, 60);
-            Check(((MenuItem)settings.Items[2]).Focus() &&
-                ((MenuItem)settings.Items[2]).MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
-                compactLock.IsKeyboardFocused &&
-                compactLock.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
+            Check(((MenuItem)settings.Items[0]).MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
+                time.IsKeyboardFocused && new MenuItemAutomationPeer(time).GetName() == "Daily allowance time…" &&
+                time.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
                 menu.IsKeyboardFocused, "navigate to forecast refresh");
             Press(menu, Key.Right);
             await Task.Delay(100);
@@ -119,9 +120,10 @@ namespace Pacer
         internal static async Task Toggle(Window window, bool initial)
         {
             var menu = await Open(window);
-            var item = (MenuItem)menu.Items[1];
+            var item = (MenuItem)window.FindName("Startup");
             CheckState(item, initial);
-            Check(((MenuItem)menu.Items[0]).MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
+            var compactLock = (MenuItem)window.FindName("LockCompact");
+            Check(compactLock.Focus() && compactLock.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
                 item.IsKeyboardFocused, "navigate to startup");
             Enter(item);
             await Task.Delay(100);
@@ -145,7 +147,7 @@ namespace Pacer
         {
             CheckTopmost(window, !enable);
             var menu = await Open(window);
-            var item = (MenuItem)menu.Items[2];
+            var item = (MenuItem)window.FindName("AlwaysOnTop");
             var peer = new MenuItemAutomationPeer(item);
             var toggle = (IToggleProvider)peer.GetPattern(PatternInterface.Toggle);
             Check(toggle != null && item.IsChecked != enable && item.Focus(), "focus checkable Always on top");
@@ -169,11 +171,18 @@ namespace Pacer
             await ForecastRefresh(pacer);
             await Toggle(window, false);
             Check(startup.Enabled, "enable persisted");
+            var trayStartup = (System.Windows.Forms.ToolStripMenuItem)Checks.Menu(pacer).Items["Startup"];
+            Check(trayStartup.Checked, "gear updates tray startup");
+            trayStartup.PerformClick();
+            Check(!startup.Enabled && !((MenuItem)window.FindName("Startup")).IsChecked, "tray disables sign-in");
+            trayStartup.PerformClick();
+            Check(startup.Enabled && ((MenuItem)window.FindName("Startup")).IsChecked, "tray enables sign-in");
             using (var key = Registry.CurrentUser.OpenSubKey(keyPath, true))
             {
                 key.SetValue(Program.Title, "other");
                 var menu = await Open(window);
-                CheckState((MenuItem)menu.Items[1], null);
+                CheckState((MenuItem)window.FindName("Startup"), null);
+                Check(!Checks.Menu(pacer).Items["Startup"].Enabled, "tray startup conflict");
                 Check((string)key.GetValue(Program.Title) == "other" && ((MenuItem)menu.Items[0]).IsEnabled &&
                     ((TextBlock)window.FindName("StartupNotice")).IsVisible, "protect conflicting entry");
                 menu.IsOpen = false;
@@ -183,9 +192,9 @@ namespace Pacer
             Check(startup.Enabled, "recovered after external change");
             await ToggleTopmost(window, true);
             var settings = await Open(window);
-            var time = (MenuItem)settings.Items[0];
-            var item = (MenuItem)settings.Items[1];
-            var top = (MenuItem)settings.Items[2];
+            var time = (MenuItem)window.FindName("AllowanceTime");
+            var item = (MenuItem)window.FindName("Startup");
+            var top = (MenuItem)window.FindName("AlwaysOnTop");
             var compactLock = (MenuItem)window.FindName("LockCompact");
             compactLock.IsChecked = true;
             var toggle = (IToggleProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Toggle);

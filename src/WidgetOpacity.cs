@@ -38,7 +38,9 @@ namespace Pacer
             };
             slider.PreviewKeyDown += (sender, e) => {
                 if (e.Key != Key.Up && e.Key != Key.Down) return;
-                ((MenuItem)window.FindName(e.Key == Key.Up ? "ForecastRefresh" : "AllowanceTime")).Focus();
+                var startup = (MenuItem)window.FindName("Startup");
+                var previous = startup.IsEnabled ? startup : (MenuItem)window.FindName("LockCompact");
+                (e.Key == Key.Up ? previous : (MenuItem)window.FindName("AlwaysOnTop")).Focus();
                 e.Handled = true;
             };
             menu.Closed += delegate { Flush(); };

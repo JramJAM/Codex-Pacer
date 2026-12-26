@@ -114,10 +114,10 @@ namespace Pacer
             var bounds = window.RestoreBounds;
             var menu = await SettingsTests.Open(window);
             Check(slider.Value == (weekly == true ? 75 : 100), "saved opacity on menu reopen");
-            var forecast = (MenuItem)window.FindName("ForecastRefresh");
-            forecast.Focus();
-            forecast.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
-            Check(slider.IsKeyboardFocused, "navigate down to opacity from forecast, got " + Keyboard.FocusedElement);
+            var startup = (MenuItem)window.FindName("Startup");
+            startup.Focus();
+            startup.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
+            Check(slider.IsKeyboardFocused, "navigate down to opacity from startup, got " + Keyboard.FocusedElement);
             var peer = new SliderAutomationPeer(slider);
             var range = (IRangeValueProvider)peer.GetPattern(PatternInterface.RangeValue);
             foreach (int percent in new[] { 50, 100, 75 })
@@ -133,8 +133,8 @@ namespace Pacer
             Check(slider.Value == 76, "increment one percent");
             Slider.DecreaseSmall.Execute(null, slider);
             Press(slider, Key.Up);
-            Check(forecast.IsKeyboardFocused && slider.Value == 75, "Up returns to Forecast refresh");
-            forecast.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
+            Check(startup.IsKeyboardFocused && slider.Value == 75, "Up returns to startup");
+            startup.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
             Press(slider, Key.Down);
             Check(((MenuItem)menu.Items[0]).IsKeyboardFocused && slider.Value == 75, "Down wraps to first command");
             await Task.Delay(400);

@@ -35,6 +35,7 @@ namespace Pacer
                 WeeklyPaceTests.Run();
                 ForecastTests.Run();
                 WindowPlacementTests.Run();
+                CompactSnapTests.Run();
                 RestartTests.Run();
                 ThemeCatalogTests.Run();
                 ReaderTests.Run();

@@ -140,7 +140,7 @@ namespace Pacer
             ConfigureDailyHint();
             Settings.Click += delegate { menu.IsOpen = true; };
             Settings.IsVisibleChanged += delegate { if (!Settings.IsVisible) menu.IsOpen = false; };
-            menu.Opened += delegate { AllowanceTime.Focus(); };
+            menu.Opened += delegate { AlwaysOnTop.Focus(); };
             Appearance = new Appearance(Window, Layout, choice, catalog);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
         }

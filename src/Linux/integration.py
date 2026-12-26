@@ -127,36 +127,59 @@ _ITEM = _interface(ITEM, {"Activate": ("i i",), "SecondaryActivate": ("i i",),
                           "ContextMenu": ("i i",)}, _PROPERTIES)
 _MENU = _interface("com.canonical.dbusmenu", {
     "GetLayout": ("i i as", "u (ia{sv}av)"), "Event": ("i s v u",),
+    "AboutToShowGroup": ("ai", "ai ai"), "EventGroup": ("a(isvu)", "ai"),
     "AboutToShow": ("i", "b"), "GetGroupProperties": ("ai as", "a(ia{sv})"),
 }, {"Version": "u"})
 
 
+def menu_item(menu, text, action=None):
+    item = Gtk.MenuItem.new_with_label(text)
+    if action:
+        item.connect("activate", lambda _: action())
+    else:
+        item.set_submenu(Gtk.Menu())
+    menu.append(item)
+    return item
+
+
 class Tray:
-    def __init__(self, show, dashboard, refresh, quit, changed, set_locked):
-        self.changed = changed
-        self.show = show
-        self.dashboard = dashboard
+    def __init__(self, app):
+        self.app = app
+        self.changed = app.tray_changed
+        self.show = app.show
+        self.dashboard = app.show_dashboard
         self.last_activation = None
         self.available = self.registered = False
         self.owner = self.bus = None
         self.objects = []
+        self.x11 = Gdk.Display.get_default().__class__.__name__ == "X11Display"
+        self.area = None
+        self.prepared = False
+        self.settings = app.full.settings
         self.menu = Gtk.Menu()
-        for text, action in (("Open " + TITLE, dashboard), ("Refresh", refresh), ("Quit", quit)):
-            item = Gtk.MenuItem.new_with_label(text)
-            item.connect("activate", lambda _, fn=action: fn())
-            self.menu.append(item)
-        self.lock = Gtk.CheckMenuItem.new_with_label("Lock Compact Mode")
-        self.lock_handler = self.lock.connect("toggled", lambda item: set_locked(item.get_active()))
-        self.menu.insert(self.lock, 2)
-        self.items = self.menu.get_children()
-        self.lock_id = self.items.index(self.lock) + 1
-        self.locked = False
+        menu_item(self.menu, "Open " + TITLE, self.dashboard)
+        menu_item(self.menu, "Refresh", app.refresh)
+        self.snap = menu_item(self.menu, "Snap Compact Window To")
+        for corner in ("Top Left", "Top Right", "Bottom Left", "Bottom Right"):
+            menu_item(self.snap.get_submenu(), corner, lambda name=corner: self._snap(name))
+        self.menu.append(Gtk.SeparatorMenuItem())
+        self._settings_menu()
+        self.menu.append(Gtk.SeparatorMenuItem())
+        menu_item(self.menu, "Quit", app.quit)
+        # Stable IDs for both top-level items and submenu children.
+        self.items = [self.menu] + self.menu.get_children()
+        for item in self.menu.get_children():
+            if item.get_submenu():
+                self.items.extend(item.get_submenu().get_children())
+        self.lock_id = self.items.index(self.lock)
+        self.properties = {}
+        self.update_settings()
         self.menu.show_all()
         self.icon = None
-        if Gdk.Display.get_default().__class__.__name__ == "X11Display":
+        if self.x11:
             self.icon = Gtk.StatusIcon()
             self.icon.set_title(TITLE)
-            self.icon.connect("activate", lambda _: show())
+            self.icon.connect("activate", lambda _: self.show())
             self.icon.connect("button-press-event", self._press)
             self.icon.connect("popup-menu", lambda *args: self._popup())
             self.icon.connect("notify::embedded", self._check)
@@ -174,19 +197,94 @@ class Tray:
             return True
         return False
 
-    def update_lock(self, locked):
-        if self.locked == locked:
-            return
-        self.locked = locked
-        with self.lock.handler_block(self.lock_handler):
-            self.lock.set_active(locked)
-        if self.registered:
-            changes = [(self.lock_id, {"toggle-state": V("i", int(locked))})]
-            self.bus.emit_signal(None, "/Menu", _MENU.name, "ItemsPropertiesUpdated",
-                                 V("(a(ia{sv})a(ias))", (changes, [])))
+    def _settings_menu(self):
+        gear = self.settings
+        self.controls = {}
+        for source in gear.options:
+            label = source.get_label().lstrip("_")
+            if source == gear.forecast:
+                item = menu_item(self.menu, label)
+                group = None
+                for choice in gear.intervals.values():
+                    radio = Gtk.RadioMenuItem.new_with_label_from_widget(group, choice.get_label().lstrip("_"))
+                    radio.connect_after("activate", self._choose_interval, choice)
+                    item.get_submenu().append(radio)
+                    group = radio
+                    self.controls[choice] = radio
+            elif source == gear.allowance:
+                item = menu_item(self.menu, label, gear.open)
+            else:
+                item = Gtk.CheckMenuItem.new_with_label(label)
+                item.connect("toggled", self._toggle, source)
+                self.menu.append(item)
+            self.controls[source] = item
+        self.lock = self.controls[gear.lock]
+        self.opacity = menu_item(self.menu, "", gear.opacity.open_dialog)
+        gear.opacity.scale.connect("value-changed", lambda _: self.update_settings())
 
-    def _popup(self):
-        self.menu.popup_at_pointer(None)
+    def _toggle(self, item, source):
+        if not self.syncing and item.get_sensitive():
+            source.set_active(item.get_active())
+
+    def _choose_interval(self, item, source):
+        if not self.syncing and item.get_active():
+            source.activate()
+
+    def update_settings(self):
+        self.syncing = True
+        try:
+            ready = self.app.data is not None
+            self.snap.set_sensitive(ready and self.x11)
+            for child in self.snap.get_submenu().get_children():
+                child.set_sensitive(self.snap.get_sensitive())
+            for source, item in self.controls.items():
+                enabled = ready and source.get_sensitive()
+                if isinstance(item, Gtk.RadioMenuItem):
+                    enabled = enabled and self.settings.forecast.get_sensitive()
+                item.set_sensitive(enabled)
+                if isinstance(item, Gtk.CheckMenuItem):
+                    item.set_active(source.get_active())
+                    item.set_inconsistent(source.get_inconsistent())
+            startup = self.settings.startup
+            suffix = " (Unavailable)" if startup.get_inconsistent() else ""
+            self.controls[startup].set_label("Start at sign-in" + suffix)
+            scale = self.settings.opacity.scale
+            self.opacity.set_sensitive(ready and scale.get_sensitive())
+            self.opacity.set_label(f"Compact Mode opacity ({scale.get_value():.0f}%)…")
+        finally:
+            self.syncing = False
+        self._publish_properties()
+
+    def _prepare(self, point=None):
+        # Snapshot the work area once, before a submenu can cross a display.
+        if self.x11:
+            display = self.menu.get_display()
+            if point is None:
+                point = display.get_default_seat().get_pointer().get_position()[1:]
+            self.area = display.get_monitor_at_point(*point).get_workarea()
+        self.app.startup()
+
+    def _snap(self, corner):
+        if self.snap.get_sensitive():
+            # A panel that sends only a clicked event gives no tray location.
+            display = self.menu.get_display()
+            area = self.area or (display.get_primary_monitor() or display.get_monitor(0)).get_workarea()
+            self.app.snap_compact(area, corner)
+
+    def _popup(self, point=None):
+        if point is None or not self.x11:
+            self._prepare()
+            self.menu.popup_at_pointer(None)
+            return
+        # StatusNotifier ContextMenu supplies X11 screen pixels without a
+        # GTK trigger event. Anchor the popup at the same logical point.
+        root = Gdk.get_default_root_window()
+        scale = root.get_scale_factor()
+        rect = Gdk.Rectangle()
+        rect.x, rect.y = (n // scale for n in point)
+        rect.width = rect.height = 1
+        self._prepare((rect.x, rect.y))
+        self.menu.popup_at_rect(root, rect, Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_WEST, None)
 
     def _check(self, *_):
         available = self.registered or (self.icon is not None and self.icon.is_embedded())
@@ -268,29 +366,88 @@ class Tray:
         self.last_activation = sender, x, y, now
         return self.show
 
+    def _publish_properties(self):
+        # Export the GTK menu itself so panel-rendered menus use the same
+        # labels, enabled states, radio groups and activation callbacks.
+        changes = []
+        for index, item in enumerate(self.items):
+            if index == 0:
+                props = {"children-display": V("s", "submenu")}
+            elif isinstance(item, Gtk.SeparatorMenuItem):
+                props = {"type": V("s", "separator")}
+            else:
+                props = {"label": V("s", item.get_label()), "enabled": V("b", item.get_sensitive())}
+                if item.get_submenu():
+                    props["children-display"] = V("s", "submenu")
+                if isinstance(item, Gtk.CheckMenuItem):
+                    props["toggle-type"] = V("s", "radio" if isinstance(item, Gtk.RadioMenuItem) else "checkmark")
+                    props["toggle-state"] = V("i", -1 if item.get_inconsistent() else int(item.get_active()))
+            old = self.properties.get(index, {})
+            if props != old:
+                changes.append((index, {key: value for key, value in props.items() if old.get(key) != value}))
+                self.properties[index] = props
+        if self.registered and changes:
+            self.bus.emit_signal(None, "/Menu", _MENU.name, "ItemsPropertiesUpdated",
+                                 V("(a(ia{sv})a(ias))", (changes, [])))
+
+    def _layout(self, index, depth):
+        item = self.items[index]
+        menu = item if index == 0 else item.get_submenu()
+        children = []
+        if menu and depth:
+            children = [V("(ia{sv}av)", self._layout(self.items.index(child), depth - 1))
+                        for child in menu.get_children()]
+        return index, self.properties[index], children
+
+    def _event(self, index, event, data, timestamp):
+        if index == 0:
+            if event == "opened":
+                if not self.prepared:
+                    self._prepare()
+                self.prepared = False
+            elif event == "closed":
+                self.prepared = False
+        elif event == "clicked":
+            item = self.items[index]
+            parent = item.get_parent().get_attach_widget()
+            if item.get_sensitive() and not item.get_submenu() and (not parent or parent.get_sensitive()):
+                item.activate()
+
     def _method(self, bus, sender, path, interface, method, params, reply):
         action = result = None
         if path == PATH and method == "Activate":
             action = self._primary_action(sender, params)
         elif path == PATH:
             self.last_activation = None
-            action = self._popup if method == "ContextMenu" else self.show
-        elif method == "Event":
-            self.last_activation = None
-            index, event, _, _ = params.unpack()
-            if event == "clicked" and 1 <= index <= len(self.items):
-                action = self.items[index - 1].activate
-        elif method == "AboutToShow":
-            result = V("(b)", (False,))
-        else:
-            items = [(i, {"label": V("s", item.get_label())}) for i, item in enumerate(self.items, 1)]
-            items[self.lock_id - 1][1].update({"toggle-type": V("s", "checkmark"),
-                                              "toggle-state": V("i", int(self.locked))})
-            if method == "GetLayout":
-                children = [V("(ia{sv}av)", (i, attrs, [])) for i, attrs in items]
-                result = V("(u(ia{sv}av))", (1, (0, {"children-display": V("s", "submenu")}, children)))
+            if method == "ContextMenu":
+                action = lambda: self._popup(params.unpack())
             else:
-                result = V("(a(ia{sv}))", (items,))
+                action = self.show
+        elif method in ("Event", "EventGroup"):
+            self.last_activation = None
+            events = [params.unpack()] if method == "Event" else params.unpack()[0]
+            for event in events:
+                if event[0] in self.properties:
+                    self._event(*event)
+            if method == "EventGroup":
+                result = V("(ai)", ([e[0] for e in events if e[0] not in self.properties],))
+        elif method in ("AboutToShow", "AboutToShowGroup"):
+            ids = params.unpack() if method == "AboutToShow" else params.unpack()[0]
+            if 0 in ids:
+                self._prepare()
+                self.prepared = True
+            result = (V("(b)", (False,)) if method == "AboutToShow" else
+                      V("(aiai)", ([], [i for i in ids if i not in self.properties])))
+        elif method == "GetLayout":
+            index, depth, _ = params.unpack()
+            if index not in self.properties:
+                reply.return_dbus_error(_MENU.name + ".InvalidMenuitem", "Unknown menu item")
+                return
+            result = V("(u(ia{sv}av))", (1, self._layout(index, depth)))
+        elif method == "GetGroupProperties":
+            ids, _ = params.unpack()
+            items = [(i, self.properties[i]) for i in ids or self.properties if i in self.properties]
+            result = V("(a(ia{sv}))", (items,))
         reply.return_value(result)
         if action:
             action()

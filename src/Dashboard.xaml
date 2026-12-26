@@ -114,15 +114,15 @@
                   AutomationProperties.Name="Settings" ToolTip="Settings">
             <Button.ContextMenu>
               <ContextMenu Placement="Bottom" AutomationProperties.Name="Settings">
-                <MenuItem Name="AllowanceTime" Header="_Daily allowance time…"/>
-                <MenuItem Name="Startup" Header="Start with _Windows" IsCheckable="True"
-                          StaysOpenOnClick="True" ToolTipService.ShowOnDisabled="True"/>
                 <MenuItem Name="AlwaysOnTop" Header="_Always on top" IsCheckable="True" StaysOpenOnClick="True"
                           ToolTip="Keep the dashboard and Compact Mode above other windows."/>
-                <MenuItem Name="LockCompact" Header="_Lock Compact Mode" IsCheckable="True" StaysOpenOnClick="True"
-                          ToolTip="Keep the card on top and pass clicks through it. Unlock from the tray or reopen Pacer."/>
+                <MenuItem Name="AllowanceTime" Header="_Daily allowance time…"/>
                 <MenuItem Name="ForecastRefresh" Header="_Forecast refresh"
                           ToolTip="How often to recalculate the forecast using the latest reading."/>
+                <MenuItem Name="LockCompact" Header="_Lock Compact Mode" IsCheckable="True" StaysOpenOnClick="True"
+                          ToolTip="Keep the card on top and pass clicks through it. Unlock from the tray or reopen Pacer."/>
+                <MenuItem Name="Startup" Header="Start with _Windows" IsCheckable="True"
+                          StaysOpenOnClick="True" ToolTipService.ShowOnDisabled="True"/>
                 <MenuItem Name="OpacitySetting" StaysOpenOnClick="True"
                           AutomationProperties.Name="Compact Mode opacity">
                   <MenuItem.Header>

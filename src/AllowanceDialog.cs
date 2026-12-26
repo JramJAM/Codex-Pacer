@@ -23,7 +23,9 @@ namespace Pacer
             Window dialog;
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AllowanceDialog.xaml"))
                 dialog = (Window)XamlReader.Load(stream);
-            dialog.Owner = owner;
+            // A tray-only launch may not have created the dashboard HWND yet.
+            if (owner.IsVisible) dialog.Owner = owner;
+            else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             dialog.Resources.MergedDictionaries.Add(owner.Resources);
             var page = (StackPanel)dialog.FindName("Page");
             var automatic = (RadioButton)dialog.FindName("Automatic");
@@ -78,8 +80,9 @@ namespace Pacer
             Action apply = delegate {
                 double scale = appearance.StyleDialog(dialog);
                 page.LayoutTransform = new ScaleTransform(scale, scale);
-                var area = Screen.FromHandle(new WindowInteropHelper(owner).Handle).WorkingArea;
-                var dpi = VisualTreeHelper.GetDpi(owner);
+                var target = dialog.Owner ?? dialog;
+                var area = Screen.FromHandle(new WindowInteropHelper(target).Handle).WorkingArea;
+                var dpi = VisualTreeHelper.GetDpi(target);
                 dialog.MaxWidth = area.Width / dpi.DpiScaleX;
                 dialog.MaxHeight = area.Height / dpi.DpiScaleY;
             };

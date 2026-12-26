@@ -4,6 +4,8 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using MenuOption = System.Windows.Controls.MenuItem;
+using Slider = System.Windows.Controls.Slider;
 using Window = System.Windows.Window;
 using SolidColorBrush = System.Windows.Media.SolidColorBrush;
 
@@ -14,6 +16,7 @@ namespace Pacer
     internal sealed class TrayMenu : ContextMenuStrip
     {
         public readonly Font DefaultItemFont;
+        Rectangle invocationArea;
 
         internal static Color Token(Window window, string key)
         {
@@ -27,6 +30,109 @@ namespace Pacer
             ShowCheckMargin = true;
             DefaultItemFont = new Font(Font, FontStyle.Bold);
             Renderer = new ThemeRenderer(window);
+        }
+
+        protected override void OnOpening(System.ComponentModel.CancelEventArgs e)
+        {
+            // The popup and its children can cross monitors before the click.
+            invocationArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+            base.OnOpening(e);
+        }
+
+        ToolStripMenuItem Submenu(string name, string text, bool checkMargin = false)
+        {
+            var item = new ToolStripMenuItem(text) { Name = name };
+            var popup = (ToolStripDropDownMenu)item.DropDown;
+            popup.ShowImageMargin = false;
+            popup.ShowCheckMargin = checkMargin;
+            popup.Renderer = Renderer;
+            Items.Add(item);
+            return item;
+        }
+
+        internal void AddSnap(System.Action<Rectangle, CompactCorner> snap)
+        {
+            var menu = Submenu("SnapCompact", "&Snap Compact Window To");
+            System.Action<string, CompactCorner> add = (label, corner) =>
+                menu.DropDownItems.Add(label, null, delegate { snap(invocationArea, corner); });
+            add("Top Left", CompactCorner.TopLeft);
+            add("Top Right", CompactCorner.TopRight);
+            add("Bottom Left", CompactCorner.BottomLeft);
+            add("Bottom Right", CompactCorner.BottomRight);
+        }
+
+        static void MatchEnabled(ToolStripItem item, System.Windows.UIElement source)
+        {
+            item.Enabled = source.IsEnabled;
+            source.IsEnabledChanged += delegate { item.Enabled = source.IsEnabled; };
+        }
+
+        // Let the dashboard's handlers own validation, persistence and live updates.
+        static ToolStripMenuItem Toggle(MenuOption source, string text)
+        {
+            var item = new ToolStripMenuItem(text) {
+                Name = source.Name, AccessibleName = text.Replace("&", ""),
+                CheckOnClick = true, Checked = source.IsChecked
+            };
+            source.Checked += delegate { item.Checked = source.IsChecked; };
+            source.Unchecked += delegate { item.Checked = source.IsChecked; };
+            MatchEnabled(item, source);
+            item.Click += delegate {
+                source.IsChecked = item.Checked;
+                item.Checked = source.IsChecked;
+            };
+            return item;
+        }
+
+        internal void AddSettings(Dashboard view, System.Action editTime, System.Action flush)
+        {
+            Items.Add(Toggle(view.AlwaysOnTop, "&Always on top"));
+            var allowance = Items.Add("&Daily allowance time…", null, delegate { editTime(); });
+            allowance.Name = "AllowanceTime";
+            MatchEnabled(allowance, view.AllowanceTime);
+            var forecast = Submenu("ForecastRefresh", "&Forecast refresh", true);
+            var choices = (MenuOption)view.Window.FindName("ForecastRefresh");
+            MatchEnabled(forecast, choices);
+            foreach (MenuOption option in choices.Items)
+            {
+                var item = Toggle(option, option.Header.ToString().Replace("_", ""));
+                forecast.DropDownItems.Add(item);
+                var label = "&Forecast refresh (" + item.Text + ")";
+                option.Checked += delegate { forecast.Text = label; };
+                if (option.IsChecked) forecast.Text = label;
+            }
+            Items.Add(Toggle(view.LockCompact, "&Lock Compact Mode"));
+            var startup = Toggle(view.Startup, "Start with &Windows");
+            Items.Add(startup);
+            Opening += delegate {
+                startup.Text = view.Startup.IsEnabled ? "Start with &Windows" : "Start with &Windows (Unavailable)";
+                startup.ToolTipText = (string)view.Startup.ToolTip;
+            };
+            AddOpacity(view.Window, flush);
+        }
+
+        void AddOpacity(Window window, System.Action flush)
+        {
+            var source = (Slider)window.FindName("CompactOpacity");
+            var item = Submenu("OpacitySetting", "Compact Mode opacity");
+            MatchEnabled(item, source);
+            var slider = new TrackBar {
+                AccessibleName = "Compact Mode opacity (percent)", TickStyle = TickStyle.None,
+                Minimum = (int)source.Minimum, Maximum = (int)source.Maximum,
+                SmallChange = (int)source.SmallChange, LargeChange = (int)source.LargeChange,
+                Value = (int)source.Value, Width = 200
+            };
+            item.DropDownItems.Add(new ToolStripControlHost(slider) { Name = "CompactOpacity" });
+            System.Action sync = delegate {
+                slider.Value = (int)System.Math.Round(source.Value);
+                item.Text = "Compact Mode &opacity (" + slider.Value + "%)";
+            };
+            sync();
+            source.ValueChanged += delegate { sync(); };
+            slider.ValueChanged += delegate { source.Value = slider.Value; };
+            item.DropDownOpening += delegate { slider.BackColor = Token(window, "Card"); };
+            item.DropDownOpened += delegate { slider.Focus(); };
+            item.DropDownClosed += delegate { flush(); };
         }
 
         protected override void Dispose(bool disposing)
@@ -84,6 +190,12 @@ namespace Pacer
             {
                 string role = !e.Item.Enabled ? "Disabled" : e.Item.Selected ? "OnSelected" : "Ink";
                 TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, Token(role), e.TextFormat);
+            }
+
+            protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+            {
+                e.ArrowColor = Token(!e.Item.Enabled ? "Disabled" : e.Item.Selected ? "OnSelected" : "Ink");
+                base.OnRenderArrow(e);
             }
 
             protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)

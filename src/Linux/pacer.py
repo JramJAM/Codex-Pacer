@@ -16,7 +16,7 @@ gi.require_foreign("cairo")
 from gi.repository import Gtk, Gdk, Gio, GLib
 
 from integration import Tray, TITLE, startup_enabled, set_startup
-from placement import Placement, directory
+from placement import Placement, corner_position, directory
 from style import Style
 from views import Dashboard, Widget
 
@@ -101,7 +101,7 @@ class Pacer(Gtk.Application):
         self.full.connect("key-release-event", self.release_compact_key)
         self.widget.connect("delete-event", self.widget_closed)
         self.full.get_screen().connect("monitors-changed", self.monitors_changed)
-        self.tray = Tray(self.show, self.show_dashboard, self.refresh, self.quit, self.tray_changed, self.set_locked)
+        self.tray = Tray(self)
         self.startup()
         self.full.hide_button.set_label("_Hide" if self.tray.available else "_Minimize")
         self.command("tick")
@@ -160,7 +160,7 @@ class Pacer(Gtk.Application):
         self.present_window(self.window)
         self.command("tick")
 
-    def present_window(self, window):
+    def present_window(self, window, target=None):
         compact = window == self.widget
         locked = compact and self.widget.locked
         if compact:
@@ -171,8 +171,11 @@ class Pacer(Gtk.Application):
             self.remap_dashboard = False
             window.hide()
         if not window.get_visible():
-            beside = self.full if compact and self.independent else None
-            self.place.restore(window, compact, beside)
+            if target is not None:
+                window.move(*target)
+            else:
+                beside = self.full if compact and self.independent else None
+                self.place.restore(window, compact, beside)
             if window.get_realized():
                 window.set_keep_above(locked or self.data["AlwaysOnTop"])
         if compact and (locked or self.independent):
@@ -181,6 +184,21 @@ class Pacer(Gtk.Application):
             window.present()
             if compact:
                 self.widget.switch.grab_focus()
+
+    def snap_compact(self, area, corner):
+        if not self.place.compact and not self.independent:
+            self.independent = True
+            self.full.set_independent(True)
+        # Skip normal restore, including placement beside a dashboard that
+        # might never have been mapped on a hidden sign-in launch.
+        size = self.widget.get_preferred_size()[1]
+        self.present_window(self.widget, corner_position(area, size.width, size.height, corner))
+        self.widget.deiconify()
+        target = corner_position(area, *self.widget.get_size(), corner)
+        self.widget.move(*target)
+        self.place.positions["widget"] = list(target)
+        self.place.save()
+        self.command("tick")
 
     def show_dashboard(self):
         if self.place.compact:
@@ -330,7 +348,6 @@ class Pacer(Gtk.Application):
         if stacking_changed or self.data["Locked"] != data["Locked"]:
             self.widget.set_keep_above(data["AlwaysOnTop"] or data["Locked"])
         self.widget.set_locked(data["Locked"])
-        self.tray.update_lock(data["Locked"])
         self.data = data
         if not self.ready or self.style.current != data["Theme"]:
             self.style.apply(data["Theme"])
@@ -358,6 +375,7 @@ class Pacer(Gtk.Application):
         try:
             self.full.update(d, self.style.roles, notice)
             self.widget.update(d, self.style.roles, notice)
+            self.tray.update_settings()
             self.tray.update(d["TrayLabel"], d["Hint"], d["ShowPoints"], self.full)
         finally:
             self.updating = False
