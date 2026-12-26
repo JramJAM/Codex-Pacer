@@ -581,7 +581,7 @@ def run():
         assert not slider.get_mapped() and opacity.preference.path.read_text() == "75"
         tray_slider = app.tray.opacity
         assert "75%" in tray_slider.get_label()
-        tray_slider.activate()
+        panel("Event", "(isvu)", app.tray.items.index(tray_slider), "clicked", GLib.Variant("i", 0), 0)
         yield
         control = opacity.dialog.get_focus()
         assert control.get_adjustment() == slider.get_adjustment()
@@ -620,10 +620,30 @@ def run():
             tray.controls[gear.topmost].activate()
             yield
             check_topmost(enabled)
-        tray.controls[gear.allowance].activate()
+        panel("Event", "(isvu)", tray.items.index(tray.controls[gear.allowance]), "clicked", GLib.Variant("i", 0), 0)
         yield
         assert gear.picker.get_mapped()
-        gear.picker.response(Gtk.ResponseType.CANCEL)
+        # Both editors can submit before the first engine reply. A new
+        # draft must survive even when its earlier save succeeds.
+        gear.custom.set_active(True)
+        gear.entry.set_text("800")
+        gear.picker.response(Gtk.ResponseType.OK)
+        editor = tray.allowance
+        editor.reset()
+        editor.custom.set_active(True)
+        editor.entry.set_text("900")
+        editor.submit()
+        editor.entry.set_text("1015")
+        assert app.pending.count("allowance") == 2
+        while "allowance" in app.pending:
+            yield
+        assert gear.picker is None and editor.save.get_sensitive()
+        assert app.data["AllowanceTime"] == 540 and editor.entry.get_text() == "1015"
+        editor.automatic.set_active(True)
+        editor.submit()
+        while "allowance" in app.pending:
+            yield
+        assert app.data["AllowanceTime"] is None
 
     def check_corner_menu():
         # Dispatch to the mapped GTK menus inside this process only. Direct
@@ -632,12 +652,11 @@ def run():
         root, corners = tray.menu, tray.snap.get_submenu()
         items = corners.get_children()
 
-        def click(item=None):
+        def click(item=None, offset=8):
             if item is None:
                 window, offset = root.get_window(), -12
             else:
                 window = next(w for w in item.get_window().get_children() if w.get_user_data() == hash(item))
-                offset = 8
             _, x, y = window.get_origin()
             for kind in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.BUTTON_RELEASE):
                 event = Gdk.Event.new(kind)
@@ -645,8 +664,8 @@ def run():
                 event.set_device(window.get_display().get_default_seat().get_pointer())
                 event.button.button = 1
                 event.time = (GLib.get_monotonic_time() // 1000) & 0xffffffff
-                event.x = event.y = offset
-                event.x_root, event.y_root = x + offset, y + offset
+                event.x, event.y = offset, 8 if item else offset
+                event.x_root, event.y_root = x + event.x, y + event.y
                 if kind == Gdk.EventType.BUTTON_RELEASE:
                     event.state = Gdk.ModifierType.BUTTON1_MASK
                 Gtk.main_do_event(event)
@@ -683,6 +702,92 @@ def run():
                 assert Gtk.bindings_activate(corners, Gdk.KEY_Escape, 0)
             yield
             assert not root.get_mapped() and not corners.get_mapped()
+
+        def open_submenu(item):
+            root.select_item(item)
+            deadline = time.monotonic() + 2
+            while not item.get_submenu().get_mapped():
+                assert time.monotonic() < deadline
+                yield
+
+        def key(menu, keyval):
+            event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+            event.window = menu.get_window()
+            event.set_device(menu.get_display().get_default_seat().get_keyboard())
+            event.keyval = keyval
+            Gtk.main_do_event(event)
+
+        gear = app.full.settings
+        tray._popup((120, 140))
+        area = tray.area
+        hidden = []
+        handler = root.connect("unmap", hidden.append)
+        try:
+            for source in (gear.topmost, gear.lock, gear.startup):
+                item = tray.controls[source]
+                root.select_item(item)
+                click(item)
+                yield
+                assert root.get_mapped() and item.get_active() and source.get_active()
+                assert Gtk.bindings_activate(root, Gdk.KEY_Return, 0)
+                yield
+                assert not item.get_active() and not source.get_active()
+            yield from open_submenu(tray.controls[gear.forecast])
+            for seconds in (15, 60):
+                choice = tray.controls[gear.intervals[seconds]]
+                choice.get_parent().select_item(choice)
+                click(choice)
+                yield
+                assert choice.get_mapped() and choice.get_active() and app.data["ForecastSeconds"] == seconds
+            yield from open_submenu(tray.opacity)
+            slider = tray.opacity.get_submenu()
+            click(slider.row, slider.row.get_allocated_width() - 8)
+            yield
+            assert slider.get_mapped() and gear.opacity.scale.get_value() == 100
+            key(slider, Gdk.KEY_Left)
+            yield
+            assert slider.get_mapped() and gear.opacity.scale.get_value() == 99
+            slider.scale.set_value(75)
+            key(slider, Gdk.KEY_Return)
+            assert slider.get_mapped()
+            key(slider, Gdk.KEY_Tab)
+            yield
+            assert not slider.get_mapped() and root.get_mapped()
+            yield from open_submenu(tray.controls[gear.allowance])
+            editor = tray.allowance
+            assert gear.opacity.preference.path.read_text() == "75"
+            click(editor.custom)
+            yield
+            assert editor.custom.get_active() and editor.get_selected_item() == editor.field
+            for digit in "730":
+                key(editor, ord(digit))
+            assert editor.entry.get_text() == "730"
+            key(editor, Gdk.KEY_Return)
+            assert not editor.save.get_sensitive()
+            yield
+            assert editor.get_mapped() and app.data["AllowanceTime"] == 450
+            editor.entry.set_text("2500")
+            click(editor.save)
+            assert editor.notice.get_visible()
+            click(editor.cancel)
+            assert editor.get_mapped() and editor.entry.get_text() == "07:30"
+            click(editor.automatic)
+            assert not editor.entry.get_sensitive()
+            click(editor.save)
+            yield
+            assert app.data["AllowanceTime"] is None and editor.get_mapped()
+            yield from open_submenu(tray.snap)
+            click(items[0])
+            yield
+            assert corners.get_mapped() and tray.area is area and not hidden
+            assert card.get_position() == (area.x, area.y)
+        finally:
+            root.disconnect(handler)
+        refresh = root.get_children()[1]
+        root.select_item(refresh)
+        click(refresh)
+        yield
+        assert not root.get_mapped()
 
     def check_snap():
         tray, card, full = app.tray, app.widget, app.full

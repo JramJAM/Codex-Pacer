@@ -39,6 +39,112 @@ def parse_time(text):
     return hour * 60 + minute if hour < 24 and minute < 60 else None
 
 
+def draft(editor):
+    return editor.custom.get_active(), editor.entry.get_text()
+
+
+class AllowanceMenu(Gtk.Menu):
+    """Edit a local time without a dialog taking the tray menu's grab."""
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        self.automatic = Gtk.RadioMenuItem.new_with_label(None, "Automatic")
+        self.custom = Gtk.RadioMenuItem.new_with_label_from_widget(self.automatic, "Custom")
+        self.choice_handler = self.custom.connect("toggled", self.choose)
+        self.field = Gtk.MenuItem()
+        self.entry = Gtk.Entry(width_chars=9, xalign=.5, placeholder_text="HH:MM")
+        self.entry.get_accessible().set_name("Local time (24-hour clock)")
+        self.field.get_accessible().set_name("Local time (24-hour clock)")
+        self.custom_draft = ""
+        self.field.add(self.entry)
+        self.field.connect("activate", self.edit)
+        self.notice = Gtk.MenuItem.new_with_label("")
+        self.notice.set_sensitive(False)
+        self.notice.set_no_show_all(True)
+        self.entry.connect("changed", lambda _: self.notice.hide())
+        self.save = Gtk.MenuItem.new_with_label("Save")
+        self.save.connect("activate", self.submit)
+        self.cancel = Gtk.MenuItem.new_with_label("Cancel")
+        self.cancel.connect("activate", self.reset)
+        for item in (self.automatic, self.custom, self.field, self.notice, self.save, self.cancel):
+            self.append(item)
+        self.connect("map", self.reset)
+        self.connect("key-press-event", self.key)
+
+    def reset(self, *_):
+        self.reset_from_data(self.app.data)
+
+    def reset_from_data(self, data):
+        if not data:
+            return
+        value = data["AllowanceTime"]
+        initial = data["ResetMinute"] if value is None else value
+        with self.custom.handler_block(self.choice_handler):
+            (self.automatic if value is None else self.custom).set_active(True)
+        self.custom_draft = datetime.now().strftime("%H:%M") if initial is None else format_time(initial)
+        self.entry.set_text(self.custom_draft if initial is not None else "")
+        self.entry.set_sensitive(value is not None)
+        self.notice.hide()
+
+    def choose(self, *_):
+        self.notice.hide()
+        self.entry.set_sensitive(self.custom.get_active())
+        if self.custom.get_active():
+            self.entry.set_text(self.custom_draft)
+            if self.get_mapped():
+                self.edit()
+        else:
+            self.custom_draft = self.entry.get_text()
+            reset = self.app.data["ResetMinute"]
+            self.entry.set_text("" if reset is None else format_time(reset))
+
+    def edit(self, *_):
+        self.custom.set_active(True)
+        self.select_item(self.field)
+        self.entry.grab_focus()
+        self.entry.select_region(0, -1)
+
+    def key(self, menu, event):
+        if self.get_selected_item() != self.field or not self.custom.get_active():
+            return False
+        if event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Escape):
+            return False
+        if event.keyval == Gdk.KEY_Tab:
+            self.select_item(self.save)
+            return True
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.submit()
+            return True
+        # The menu has the keyboard grab. Give editing keys to the entry.
+        return Gtk.Entry.do_key_press_event(self.entry, event)
+
+    def submit(self, *_):
+        if not self.save.get_sensitive():
+            return
+        value = "automatic"
+        if self.custom.get_active():
+            minutes = parse_time(self.entry.get_text())
+            if minutes is None:
+                self.edit()
+                self.notice.set_label("Enter a time from 00:00 to 23:59.")
+                self.notice.show()
+                return
+            value = str(minutes)
+        self.save.set_sensitive(False)
+        submitted = draft(self)
+        self.app.save_allowance(value, lambda data: self.saved(submitted, data))
+
+    def saved(self, submitted, data):
+        self.save.set_sensitive(True)
+        if submitted != draft(self):
+            return
+        if data["TimeWarning"]:
+            self.notice.set_label(data["TimeWarning"])
+            self.notice.show()
+        else:
+            self.reset_from_data(data)
+
+
 class SettingsButton(Gtk.MenuButton):
     def __init__(self, owner, app):
         super().__init__()
@@ -229,15 +335,20 @@ class SettingsButton(Gtk.MenuButton):
                 return
             value = str(minutes)
         dialog.set_response_sensitive(Gtk.ResponseType.OK, False)
-        self.app.command("allowance", value)
+        submitted = draft(self)
+        self.app.save_allowance(value, lambda data: self.saved(dialog, submitted, data["TimeWarning"]))
 
-    def saved(self, warning):
-        if self.picker and warning:
+    def saved(self, dialog, submitted, warning):
+        if dialog != self.picker:
+            return
+        dialog.set_response_sensitive(Gtk.ResponseType.OK, True)
+        if submitted != draft(self):
+            return
+        if warning:
             self.notice.set_text(warning)
             self.notice.show()
-            self.picker.set_response_sensitive(Gtk.ResponseType.OK, True)
-        elif self.picker:
-            self.picker.destroy()
+        else:
+            dialog.destroy()
 
     def closed(self, dialog):
         self.picker = None

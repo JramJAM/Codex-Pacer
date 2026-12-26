@@ -151,7 +151,7 @@ namespace Pacer
             menu.Items.Add(showPoints);
             menu.AddSnap(SnapCompact);
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.AddSettings(view, EditAllowanceTime, opacity.Flush);
+            menu.AddSettings(view, budget, SaveAllowanceTime, opacity.Flush);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("&Quit", null, delegate { Exit(); }).Name = "Quit";
             tray.ContextMenuStrip = menu;
@@ -287,6 +287,7 @@ namespace Pacer
             }
             card.Layout.SetCompactInput(locked);
             (cardPlacement ?? placement).SetAlwaysOnTop(locked || stacking.AlwaysOnTop);
+            menu.RaiseOpenMenus();
         }
 
         void ChangeRollover(object sender, RoutedEventArgs args)
@@ -331,6 +332,7 @@ namespace Pacer
             stacking.Set(view.AlwaysOnTop.IsChecked);
             placement.SetAlwaysOnTop(Locked || stacking.AlwaysOnTop);
             if (cardPlacement != null) cardPlacement.SetAlwaysOnTop(compactLock.Locked || stacking.AlwaysOnTop);
+            menu.RaiseOpenMenus();
             view.ShowAlwaysOnTop(stacking.AlwaysOnTop);
             Draw();
         }

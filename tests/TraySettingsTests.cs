@@ -7,7 +7,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using Forms = System.Windows.Forms;
 using Item = System.Windows.Forms.ToolStripMenuItem;
 
@@ -25,16 +24,20 @@ namespace Pacer
 
         // Dispatch only to the test popup. Never move the system pointer or
         // send input to the notification area or another application.
-        static void ClickCorner(Item snap, int index)
+        static void Click(Forms.ToolStripItem item)
         {
-            var popup = snap.DropDown;
-            var bounds = popup.Items[index].Bounds;
-            var point = new IntPtr(((bounds.Top + bounds.Height / 2) << 16) | (bounds.Left + bounds.Width / 2));
+            var bounds = item.Bounds;
+            ClickAt(item.Owner, bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+        }
+
+        static void ClickAt(Forms.Control control, int x, int y)
+        {
+            var point = new IntPtr((y << 16) | x);
             const int move = 0x200, down = 0x201, up = 0x202;
             foreach (int message in new[] { move, down, up })
             {
-                var mouse = Forms.Message.Create(popup.Handle, message, message == down ? (IntPtr)1 : IntPtr.Zero, point);
-                if (!Forms.Application.FilterMessage(ref mouse)) popup.WindowTarget.OnMessage(ref mouse);
+                var mouse = Forms.Message.Create(control.Handle, message, message == down ? (IntPtr)1 : IntPtr.Zero, point);
+                if (!Forms.Application.FilterMessage(ref mouse)) control.WindowTarget.OnMessage(ref mouse);
             }
         }
 
@@ -53,7 +56,80 @@ namespace Pacer
                 Check(message.HWnd == menu.Handle && menu.PreProcessMessage(ref message), "route " + key);
         }
 
-        internal static async Task Run(Controller pacer, string directory)
+        static void TypeTime(Forms.ToolStripTextBox time, string text)
+        {
+            var field = time.TextBox;
+            ClickAt(field, 15, field.Height / 2);
+            Check(field.Focused, "time field receives focus");
+            field.SelectAll();
+            foreach (char digit in text)
+            {
+                var key = Forms.Message.Create(field.Handle, 0x102, (IntPtr)digit, IntPtr.Zero);
+                if (!Forms.Application.FilterMessage(ref key)) field.WindowTarget.OnMessage(ref key);
+            }
+            Check(field.Text == text, "typing into the menu field");
+        }
+
+        static void ControlKey(Forms.Control control, Forms.Keys key)
+        {
+            Check(control.Focused, "control focused for " + key);
+            var message = Forms.Message.Create(control.Handle, 0x100, (IntPtr)key, IntPtr.Zero);
+            if (!Forms.Application.FilterMessage(ref message) && !control.PreProcessMessage(ref message))
+                control.WindowTarget.OnMessage(ref message);
+        }
+
+        static async Task CheckEditor(Controller pacer, string directory)
+        {
+            var tray = Checks.Menu(pacer);
+            var editor = (Item)tray.Items["AllowanceTime"];
+            var controls = editor.DropDownItems;
+            var time = (Forms.ToolStripTextBox)controls["Time"];
+            int closes = 0;
+            editor.DropDown.Closed += delegate { ++closes; };
+            Click(editor);
+            await Task.Delay(100);
+            Check(editor.DropDown.Visible && !time.Enabled, "automatic time opens inside tray");
+            Click(controls["Custom"]);
+            Check(time.TextBox.Focused && time.TextBox.ClientSize.Height >= time.Font.Height,
+                "custom time opens ready for typing");
+            TypeTime(time, "2530");
+            Click(controls["Save"]);
+            Check(new Budget(directory).AllowanceTime == null && controls["Status"].Text.Contains("23:59"),
+                "invalid time keeps editor open");
+            TypeTime(time, "735");
+            Click(controls["Automatic"]);
+            Check(!time.Enabled && time.Text != "735", "automatic displays reset time");
+            Click(controls["Custom"]);
+            Check(time.Text == "735", "switching back retains the custom draft");
+            var themes = pacer.Appearance.Catalog.Themes;
+            foreach (var theme in new[] { themes.First(t => !t.Dark), themes.First(t => t.Dark), null })
+            {
+                pacer.Appearance.Select(theme);
+                Check(time.Text == "735" && time.BackColor == TrayMenu.Token(pacer.Window, "Input") &&
+                    time.ForeColor == TrayMenu.Token(pacer.Window, "InputText"), "live theme preserves draft");
+            }
+            Click(controls["Save"]);
+            Check(new Budget(directory).AllowanceTime == 455 && time.Text == "07:35", "saved time");
+            TypeTime(time, "15");
+            Click(controls["Cancel"]);
+            Check(new Budget(directory).AllowanceTime == 455 && time.Text == "07:35", "cancel restores saved time");
+            Click(controls["Automatic"]);
+            Click(controls["Save"]);
+            Check(!time.Enabled && new Budget(directory).AllowanceTime == null, "restore automatic time");
+            Click(controls["Custom"]);
+            TypeTime(time, "14:45");
+            ControlKey(time.TextBox, Forms.Keys.Enter);
+            Check(new Budget(directory).AllowanceTime == 885, "Enter saves time inside tray");
+            Check(tray.Visible && editor.DropDown.Visible && closes == 0, "editor stays open for corrections");
+            TypeTime(time, "930");
+            ControlKey(time.TextBox, Forms.Keys.Escape);
+            Check(tray.Visible && !editor.DropDown.Visible, "Escape from time field returns to tray");
+            Click(editor);
+            Check(time.Text == "14:45" && time.Enabled, "discard draft on Escape");
+            TypeTime(time, "1530");
+        }
+
+        internal static async Task Run(Controller pacer, string directory, WindowsStartup startup)
         {
             var w = pacer.Window;
             pacer.Start(true);
@@ -76,7 +152,7 @@ namespace Pacer
             int closes = 0;
             tray.Closed += delegate { ++closes; };
             snap.DropDown.Closed += delegate { ++closes; };
-            ClickCorner(snap, 0);
+            Click(snap.DropDownItems[0]);
             await Task.Delay(150);
             var card = pacer.IndependentWindow;
             Check(!w.IsVisible && !w.IsLoaded && card != null && card.IsVisible, "hidden tray start opens only card");
@@ -88,7 +164,7 @@ namespace Pacer
                     "open menus remain clickable above a topmost card");
             foreach (int index in new[] { 1, 2, 3 })
             {
-                ClickCorner(snap, index);
+                Click(snap.DropDownItems[index]);
                 await Task.Delay(120);
                 bool right = index != 2, bottom = index != 1;
                 var corner = card.PointToScreen(new Point(right ? card.ActualWidth : 0, bottom ? card.ActualHeight : 0));
@@ -123,57 +199,105 @@ namespace Pacer
             MenuKey(tray, Forms.Keys.Escape);
             Check(!tray.Visible, "Escape dismisses root menu");
 
-            var forecast = ((Item)tray.Items["ForecastRefresh"]).DropDownItems.Cast<Item>().ToArray();
+            var forecastMenu = (Item)tray.Items["ForecastRefresh"];
+            var forecast = forecastMenu.DropDownItems.Cast<Item>().ToArray();
             var gearForecast = (MenuItem)w.FindName("ForecastRefresh");
             gearForecast.IsEnabled = false;
             Check(!tray.Items["ForecastRefresh"].Enabled, "disabled forecast follows gear");
             gearForecast.IsEnabled = true;
             tray.Show(area.Location);
-            ((Item)tray.Items["ForecastRefresh"]).ShowDropDown();
-            forecast[1].PerformClick();
-            Check(!tray.Visible, "ordinary settings still close the tray menu");
-            forecast[1].PerformClick();
+            int rootCloses = 0, forecastCloses = 0;
+            tray.Closed += delegate { ++rootCloses; };
+            forecastMenu.DropDown.Closed += delegate { ++forecastCloses; };
+            var points = (Item)tray.Items["ShowPoints"];
+            var signIn = (Item)tray.Items["Startup"];
+            foreach (bool enabled in new[] { true, false })
+            {
+                Click(points);
+                Check(points.Checked == !enabled && new TrayIconChoice(directory).ShowPoints == !enabled,
+                    "show points stays in sync");
+                Click(signIn);
+                Check(tray.Visible && signIn.Checked == enabled && startup.Enabled == enabled &&
+                    ((MenuItem)w.FindName("Startup")).IsChecked == enabled, "repeat isolated sign-in setting");
+            }
+            Click(forecastMenu);
+            foreach (int index in new[] { 0, 2, 1, 1 })
+            {
+                Click(forecast[index]);
+                await Task.Delay(60);
+                Check(tray.Visible && forecastMenu.DropDown.Visible && forecastCloses == 0 &&
+                    forecast.Single(i => i.Checked) == forecast[index] &&
+                    new ForecastInterval(directory).Seconds == ForecastInterval.Options[index],
+                    "repeated forecast correction without closing");
+            }
             Check(forecast.Single(i => i.Checked) == forecast[1] && ((MenuItem)gearForecast.Items[1]).IsChecked &&
                 new ForecastInterval(directory).Seconds == 15, "exclusive and persisted interval");
             ((MenuItem)gearForecast.Items[3]).IsChecked = true;
             Check(forecast.Single(i => i.Checked) == forecast[3], "gear updates tray interval");
             var top = (Item)tray.Items["AlwaysOnTop"];
-            top.PerformClick();
+            Click(top);
+            Check(tray.Visible && !forecastMenu.DropDown.Visible, "move from interval list to root toggle");
             Check(new AlwaysOnTopChoice(directory).AlwaysOnTop && gearTop.IsChecked,
                 "topmost persisted from tray");
             SettingsTests.CheckTopmost(card, true);
             gearTop.IsChecked = false;
             Check(!top.Checked, "gear updates tray topmost");
-            tray.Items["LockCompact"].PerformClick();
+            foreach (bool locked in new[] { true, false, true })
+            {
+                Click(tray.Items["LockCompact"]);
+                Check(tray.Visible && new CompactLockChoice(directory).Locked == locked &&
+                    card.IsHitTestVisible != locked, "repeat lock setting");
+            }
             var opacity = (Item)tray.Items["OpacitySetting"];
             var slider = (Forms.TrackBar)((Forms.ToolStripControlHost)opacity.DropDownItems[0]).Control;
             var source = (Slider)w.FindName("CompactOpacity");
             source.IsEnabled = false;
             Check(!opacity.Enabled, "disabled opacity follows gear");
             source.IsEnabled = true;
-            tray.Show(area.Location);
-            opacity.ShowDropDown();
+            Click(opacity);
+            await Task.Delay(80);
+            ClickAt(slider, 25, slider.Height / 2);
+            Check(slider.Value < 100 && slider.Visible && tray.Visible, "opacity track press");
+            ClickAt(slider, 40, slider.Height / 2);
+            Check(slider.Value < 95 && slider.Visible && tray.Visible, "second opacity track press");
             slider.Value = 73;
             Check(slider.Visible && opacity.Text.Contains("73%"), "visible percentage");
-            tray.Close();
             CompactTests.CheckOpacity(card, 73, true, w);
+            await Task.Delay(350);
             Check(File.ReadAllText(Path.Combine(directory, "opacity.txt")).Trim() == "73", "saved opacity");
             source.Value = 85;
             Check(slider.Value == 85, "gear updates tray opacity");
+            ControlKey(slider, Forms.Keys.Left);
+            Check(slider.Value == 84 && source.Value == 84 && slider.Visible, "keyboard opacity");
+            ControlKey(slider, Forms.Keys.Enter);
+            Check(tray.Visible && slider.Visible, "Enter keeps the opacity control open");
+            ControlKey(slider, Forms.Keys.Escape);
+            Check(tray.Visible && !slider.Visible, "Escape from slider returns to tray");
 
-            var open = w.Dispatcher.InvokeAsync(() => tray.Items["AllowanceTime"].PerformClick());
+            await CheckEditor(pacer, directory);
+            Check(!w.IsVisible && rootCloses == 0 && tray.Visible, "one continuous tray session");
+            OutsideClick(card);
+            Check(!tray.Visible && rootCloses == 1 && new Budget(directory).AllowanceTime == 885,
+                "outside press closes tray, discarding unsaved editor draft");
+            tray.Show(area.Location);
+            top.Select();
+            MenuKey(tray, Forms.Keys.Enter);
+            Check(tray.Visible && top.Checked && gearTop.IsChecked, "keyboard toggle keeps tray open");
+            MenuKey(tray, Forms.Keys.Enter);
+            Check(tray.Visible && !top.Checked && !gearTop.IsChecked, "keyboard corrects toggle");
+            Click(tray.Items["AllowanceTime"]);
+            var field = (Forms.ToolStripTextBox)((Item)tray.Items["AllowanceTime"]).DropDownItems["Time"];
+            TypeTime(field, "0300");
+            Click(opacity);
+            await Task.Delay(80);
+            Check(slider.Visible && tray.Visible && new Budget(directory).AllowanceTime == 885,
+                "move directly from editor to slider without saving a draft");
+            OutsideClick(card);
+            Check(!tray.Visible && !slider.Visible, "outside click from focused opacity slider");
+            tray.Show(area.Location);
+            Click(tray.Items[0]);
             await Task.Delay(160);
-            if (open.Task.IsCompleted) await open.Task;
-            var dialog = Application.Current.Windows.Cast<Window>().Single(x => x.Title == "Daily allowance time");
-            Check(dialog.IsVisible && !w.IsVisible, "tray editor without dashboard");
-            ((RadioButton)dialog.FindName("Custom")).IsChecked = true;
-            ((TextBox)dialog.FindName("Time")).Text = "735";
-            var save = (Button)dialog.FindName("Save");
-            ((RoutedCommand)save.Command).Execute(null, save);
-            await open.Task;
-            Check(new Budget(directory).AllowanceTime == 455, "tray editor persists time");
-            pacer.Show();
-            await Task.Delay(160);
+            Check(!tray.Visible && w.IsVisible, "Open still dismisses the tray and shows the dashboard");
             var main = w.RestoreBounds;
             snap.DropDownItems[3].PerformClick();
             await Task.Delay(120);
@@ -181,25 +305,28 @@ namespace Pacer
             Check(card == pacer.IndependentWindow && !card.IsHitTestVisible && w.RestoreBounds == main &&
                 end.X == area.Right && end.Y == area.Bottom, "move locked card alone");
             card.Close();
-            pacer.ToggleCompact(ModifierKeys.None);
+            pacer.ToggleCompact(System.Windows.Input.ModifierKeys.None);
             await Task.Delay(120);
             w.Close();
             Check(!w.IsVisible, "ordinary compact hidden");
             tray.Show(area.Location);
             snap.ShowDropDown();
-            ClickCorner(snap, 2);
+            Click(snap.DropDownItems[2]);
             await Task.Delay(120);
             Check(w.IsVisible && !w.IsHitTestVisible && pacer.IndependentWindow == null &&
                 tray.Visible && snap.DropDown.Visible, "restore locked compact without dismissing");
-            top.PerformClick();
-            Check(!tray.Visible && !snap.DropDown.Visible, "another tray action dismisses after a snap");
-            top.PerformClick();
+            Click(top);
+            Check(tray.Visible && !snap.DropDown.Visible, "move between snap and settings");
+            Click(top);
             SettingsTests.CheckTopmost(w, true);
             slider.Value = 64;
             CompactTests.CheckOpacity(w, 64, true);
             var lower = w.PointToScreen(new Point(0, w.ActualHeight));
             Check(lower.X == area.Left && lower.Y == area.Bottom, "ordinary compact lower left");
-            tray.Items["LockCompact"].PerformClick();
+            Click(tray.Items["LockCompact"]);
+            Click(tray.Items[1]);
+            Check(!tray.Visible, "Refresh still dismisses normally");
+            await Checks.Ready(w);
             w.Close();
             using (var owner = new Forms.Form { ShowInTaskbar = false, Width = 100, Height = 100 })
             {
@@ -208,14 +335,14 @@ namespace Pacer
                 Check(!w.IsVisible && !w.IsActive, "unlocked card hidden before tray command");
                 tray.Show(area.Location);
                 snap.ShowDropDown();
-                ClickCorner(snap, 3);
+                Click(snap.DropDownItems[3]);
                 await Task.Delay(150);
                 Check(w.IsVisible && !w.IsActive && tray.Visible && snap.DropDown.Visible,
                     "restoring an unlocked compact leaves the tray in control");
                 OutsideClick(w);
                 Check(!tray.Visible && !snap.DropDown.Visible, "outside click after restoring ordinary compact");
             }
-            Console.WriteLine("Tray settings, repeated snaps, keyboard, dismissal, hidden startup and lock passed.");
+            Console.WriteLine("Continuous tray settings, time editor, opacity, snaps, keyboard and dismissal passed.");
         }
     }
 }

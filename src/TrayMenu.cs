@@ -39,6 +39,27 @@ namespace Pacer
             base.OnOpening(e);
         }
 
+        protected override void OnItemClicked(ToolStripItemClickedEventArgs e)
+        {
+            // DropDown normally closes the whole chain before invoking Click.
+            // Only the root's checkable preferences opt out, never Open/Refresh/Quit.
+            var option = e.ClickedItem as ToolStripMenuItem;
+            if (option == null || !option.CheckOnClick) base.OnItemClicked(e);
+        }
+
+        internal void RaiseOpenMenus()
+        {
+            // A topmost dashboard or card may overlap the settings being adjusted.
+            if (!Visible) return;
+            WindowPlacement.RaiseWithoutActivation(Handle);
+            foreach (ToolStripItem entry in Items)
+            {
+                var item = entry as ToolStripMenuItem;
+                if (item != null && item.HasDropDownItems && item.DropDown.Visible)
+                    WindowPlacement.RaiseWithoutActivation(item.DropDown.Handle);
+            }
+        }
+
         ToolStripMenuItem Submenu(string name, string text, bool checkMargin = false)
         {
             var item = new ToolStripMenuItem(text) { Name = name };
@@ -46,6 +67,9 @@ namespace Pacer
             popup.ShowImageMargin = false;
             popup.ShowCheckMargin = checkMargin;
             popup.Renderer = Renderer;
+            popup.Closing += (sender, e) => {
+                if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
+            };
             Items.Add(item);
             return item;
         }
@@ -53,18 +77,10 @@ namespace Pacer
         internal void AddSnap(System.Action<Rectangle, CompactCorner> snap)
         {
             var menu = Submenu("SnapCompact", "&Snap Compact Window To");
-            menu.DropDown.Closing += (sender, e) => {
-                if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
-            };
             System.Action<string, CompactCorner> add = (label, corner) =>
                 menu.DropDownItems.Add(label, null, delegate {
                     snap(invocationArea, corner);
-                    // A newly shown topmost card can otherwise cover the open list.
-                    if (Visible && menu.DropDown.Visible)
-                    {
-                        WindowPlacement.RaiseWithoutActivation(Handle);
-                        WindowPlacement.RaiseWithoutActivation(menu.DropDown.Handle);
-                    }
+                    RaiseOpenMenus();
                 });
             add("Top Left", CompactCorner.TopLeft);
             add("Top Right", CompactCorner.TopRight);
@@ -95,11 +111,11 @@ namespace Pacer
             return item;
         }
 
-        internal void AddSettings(Dashboard view, System.Action editTime, System.Action flush)
+        internal void AddSettings(Dashboard view, Budget budget, System.Func<int?, bool> saveTime, System.Action flush)
         {
             Items.Add(Toggle(view.AlwaysOnTop, "&Always on top"));
-            var allowance = Items.Add("&Daily allowance time…", null, delegate { editTime(); });
-            allowance.Name = "AllowanceTime";
+            var allowance = Submenu("AllowanceTime", "&Daily allowance time…", true);
+            TrayAllowanceEditor.Attach(allowance, view, budget, saveTime);
             MatchEnabled(allowance, view.AllowanceTime);
             var forecast = Submenu("ForecastRefresh", "&Forecast refresh", true);
             var choices = (MenuOption)view.Window.FindName("ForecastRefresh");
@@ -115,16 +131,18 @@ namespace Pacer
             Items.Add(Toggle(view.LockCompact, "&Lock Compact Mode"));
             var startup = Toggle(view.Startup, "Start with &Windows");
             Items.Add(startup);
-            Opening += delegate {
+            System.Action updateStartup = delegate {
                 startup.Text = view.Startup.IsEnabled ? "Start with &Windows" : "Start with &Windows (Unavailable)";
                 startup.ToolTipText = (string)view.Startup.ToolTip;
             };
-            AddOpacity(view.Window, flush);
+            Opening += delegate { updateStartup(); };
+            startup.Click += delegate { updateStartup(); };
+            AddOpacity(view, flush);
         }
 
-        void AddOpacity(Window window, System.Action flush)
+        void AddOpacity(Dashboard view, System.Action flush)
         {
-            var source = (Slider)window.FindName("CompactOpacity");
+            var source = (Slider)view.Window.FindName("CompactOpacity");
             var item = Submenu("OpacitySetting", "Compact Mode opacity");
             MatchEnabled(item, source);
             var slider = new TrackBar {
@@ -141,7 +159,9 @@ namespace Pacer
             sync();
             source.ValueChanged += delegate { sync(); };
             slider.ValueChanged += delegate { source.Value = slider.Value; };
-            item.DropDownOpening += delegate { slider.BackColor = Token(window, "Card"); };
+            System.Action style = delegate { slider.BackColor = Token(view.Window, "Card"); };
+            item.DropDownOpening += delegate { style(); };
+            view.Appearance.Changed += delegate { if (item.DropDown.Visible) style(); };
             item.DropDownOpened += delegate { slider.Focus(); };
             item.DropDownClosed += delegate { flush(); };
         }

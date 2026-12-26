@@ -48,6 +48,7 @@ class Pacer(Gtk.Application):
         self.compact_key = None
         self.remap_dashboard = False
         self.pending = []
+        self.allowance_saves = []
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -327,6 +328,13 @@ class Pacer(Gtk.Application):
     def change_mode(self, weekly):
         self.command("weekly" if weekly else "daily")
 
+    def save_allowance(self, value, on_saved):
+        # The dialog and tray editor can submit before either reply arrives.
+        # Keep the original recipient in command order.
+        if not self.updating and not self.closing:
+            self.allowance_saves.append(on_saved)
+            self.command("allowance", value)
+
     def set_locked(self, locked):
         self.command("lock" if locked else "unlock")
 
@@ -342,7 +350,7 @@ class Pacer(Gtk.Application):
             return
         action = self.pending.pop(0)
         if action == "allowance":
-            self.full.settings.saved(data["TimeWarning"])
+            self.allowance_saves.pop(0)(data)
         elif action in ("import-themes", "remove-theme"):
             self.full.theme.catalog_changed(data["Themes"], data["ThemeError"])
         stacking_changed = self.data is None or self.data["AlwaysOnTop"] != data["AlwaysOnTop"]

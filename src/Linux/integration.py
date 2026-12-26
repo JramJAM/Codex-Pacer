@@ -13,6 +13,9 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from allowance import AllowanceMenu
+from appearance import OpacityMenu
+
 TITLE = "JAM Codex Pacer"
 LAUNCHER = Path(os.environ.pop("PACER_LAUNCHER", Path(__file__).resolve().parents[2] / "jam-codex-pacer"))
 WATCHER = "org.kde.StatusNotifierWatcher"
@@ -161,18 +164,20 @@ class Tray:
         menu_item(self.menu, "Refresh", app.refresh)
         self.snap = menu_item(self.menu, "Snap Compact Window To")
         corners = self.snap.get_submenu()
-        corners.connect("button-release-event", self._corner_release)
-        corners.connect("activate-current", self._corner_key)
         for corner in ("Top Left", "Top Right", "Bottom Left", "Bottom Right"):
             menu_item(corners, corner, lambda name=corner: self._snap(name))
         self.menu.append(Gtk.SeparatorMenuItem())
         self._settings_menu()
         self.menu.append(Gtk.SeparatorMenuItem())
         menu_item(self.menu, "Quit", app.quit)
+        for menu in (self.menu, corners, self.controls[self.settings.forecast].get_submenu(),
+                     self.allowance, self.opacity.get_submenu()):
+            menu.connect("button-release-event", self._setting_release)
+            menu.connect("activate-current", self._setting_key)
         # Stable IDs for both top-level items and submenu children.
         self.items = [self.menu] + self.menu.get_children()
         for item in self.menu.get_children():
-            if item.get_submenu():
+            if item.get_submenu() and item not in self.dialogs:
                 self.items.extend(item.get_submenu().get_children())
         self.lock_id = self.items.index(self.lock)
         self.properties = {}
@@ -215,14 +220,22 @@ class Tray:
                     group = radio
                     self.controls[choice] = radio
             elif source == gear.allowance:
-                item = menu_item(self.menu, label, gear.open)
+                self.allowance = AllowanceMenu(self.app)
+                item = Gtk.MenuItem.new_with_label(label)
+                item.set_submenu(self.allowance)
+                self.menu.append(item)
             else:
                 item = Gtk.CheckMenuItem.new_with_label(label)
                 item.connect("toggled", self._toggle, source)
                 self.menu.append(item)
             self.controls[source] = item
         self.lock = self.controls[gear.lock]
-        self.opacity = menu_item(self.menu, "", gear.opacity.open_dialog)
+        self.opacity = Gtk.MenuItem()
+        self.opacity.set_submenu(OpacityMenu(gear.opacity))
+        self.menu.append(self.opacity)
+        # Shell-rendered D-Bus menus cannot host GTK editors. Keep the
+        # existing dialog actions for those clients.
+        self.dialogs = {self.controls[gear.allowance]: gear.open, self.opacity: gear.opacity.open_dialog}
         gear.opacity.scale.connect("value-changed", lambda _: self.update_settings())
 
     def _toggle(self, item, source):
@@ -267,20 +280,22 @@ class Tray:
             self.area = display.get_monitor_at_point(*point).get_workarea()
         self.app.startup()
 
-    @staticmethod
-    def _corner_release(menu, event):
-        # GTK normally dismisses the menu chain before activating a leaf.
-        # Handle only a click on a corner, leaving outside clicks to GTK.
+    def _keep_open(self, menu, item):
+        # Activate settings directly, before GTK dismisses the whole chain.
+        # Other root commands, submenu navigation and dismissal stay native.
+        return (item in menu.get_children() and item.is_sensitive() and not item.get_submenu()
+                and (menu != self.menu or item in self.controls.values()))
+
+    def _setting_release(self, menu, event):
         item = Gtk.get_event_widget(event)
-        if event.button != 1 or item not in menu.get_children() or not item.is_sensitive():
+        if event.button != 1 or not self._keep_open(menu, item):
             return False
         item.activate()
         return True
 
-    @staticmethod
-    def _corner_key(menu, force_hide):
+    def _setting_key(self, menu, force_hide):
         item = menu.get_selected_item()
-        if item and item.is_sensitive():
+        if self._keep_open(menu, item):
             menu.stop_emission_by_name("activate-current")
             item.activate()
 
@@ -397,7 +412,7 @@ class Tray:
                 props = {"type": V("s", "separator")}
             else:
                 props = {"label": V("s", item.get_label()), "enabled": V("b", item.get_sensitive())}
-                if item.get_submenu():
+                if item.get_submenu() and item not in self.dialogs:
                     props["children-display"] = V("s", "submenu")
                 if isinstance(item, Gtk.CheckMenuItem):
                     props["toggle-type"] = V("s", "radio" if isinstance(item, Gtk.RadioMenuItem) else "checkmark")
@@ -412,7 +427,7 @@ class Tray:
 
     def _layout(self, index, depth):
         item = self.items[index]
-        menu = item if index == 0 else item.get_submenu()
+        menu = item if index == 0 else None if item in self.dialogs else item.get_submenu()
         children = []
         if menu and depth:
             children = [V("(ia{sv}av)", self._layout(self.items.index(child), depth - 1))
@@ -430,8 +445,11 @@ class Tray:
         elif event == "clicked":
             item = self.items[index]
             parent = item.get_parent().get_attach_widget()
-            if item.get_sensitive() and not item.get_submenu() and (not parent or parent.get_sensitive()):
-                item.activate()
+            if item.get_sensitive() and (not parent or parent.get_sensitive()):
+                if item in self.dialogs:
+                    self.dialogs[item]()
+                elif not item.get_submenu():
+                    item.activate()
 
     def _method(self, bus, sender, path, interface, method, params, reply):
         action = result = None

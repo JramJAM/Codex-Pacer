@@ -158,6 +158,49 @@ def draw_preview(widget, ctx, theme):
         ctx.stroke()
 
 
+class OpacityMenu(Gtk.Menu):
+    """Keep the GTK menu's grab while adjusting the shared opacity scale."""
+    def __init__(self, opacity):
+        super().__init__()
+        self.row = Gtk.MenuItem()
+        self.scale = opacity.make_slider()
+        self.row.add(self.scale)
+        self.append(self.row)
+        self.connect("button-press-event", self.pointer)
+        self.connect("motion-notify-event", self.pointer)
+        self.connect("button-release-event", self.pointer)
+        self.connect("key-press-event", self.key)
+        self.connect("hide", opacity.flush)
+
+    def pointer(self, menu, event):
+        if Gtk.get_event_widget(event) not in (self.row, self.scale):
+            return False
+        if event.type == Gdk.EventType.MOTION_NOTIFY:
+            if not event.state & Gdk.ModifierType.BUTTON1_MASK:
+                return False
+        elif event.button != 1:
+            return False
+        # Menu items own the input window over their contents. Use the
+        # themed trough's actual bounds and GTK logical coordinates.
+        self.select_item(self.row)
+        rect = self.scale.get_range_rect()
+        _, left, _ = self.scale.get_window().get_origin()
+        x = event.x_root - left - self.scale.get_allocation().x - rect.x
+        fraction = min(1, max(0, x / max(1, rect.width)))
+        if self.scale.get_direction() == Gtk.TextDirection.RTL:
+            fraction = 1 - fraction
+        self.scale.set_value(round(50 + 50 * fraction))
+        return True
+
+    def key(self, menu, event):
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            return True
+        if event.keyval == Gdk.KEY_Tab:
+            self.popdown()
+            return True
+        return Gtk.bindings_activate(self.scale, event.keyval, event.state)
+
+
 class CompactOpacity(Gtk.Box):
     def __init__(self, owner):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=6)
@@ -184,9 +227,17 @@ class CompactOpacity(Gtk.Box):
         owner.connect("composited-changed", self.apply)
         self.apply()
 
+    def make_slider(self):
+        slider = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.scale.get_adjustment(),
+                           digits=0, width_request=260, margin=12)
+        slider.set_round_digits(0)
+        slider.connect("format-value", lambda _, value: f"{value:.0f}%")
+        slider.get_style_context().add_class("compact-opacity")
+        slider.get_accessible().set_name(self.scale.get_accessible().get_name())
+        return slider
+
     def open_dialog(self):
-        # Panel-rendered D-Bus menus cannot embed a GTK slider. Both trays
-        # use a slider sharing the dashboard's adjustment and save callback.
+        # Panel-rendered D-Bus menus cannot embed a GTK slider.
         if self.dialog:
             self.dialog.present()
             return
@@ -197,12 +248,7 @@ class CompactOpacity(Gtk.Box):
         self.dialog.add_button("_Done", Gtk.ResponseType.CLOSE)
         self.dialog.connect("response", lambda dialog, _: dialog.destroy())
         self.dialog.connect("destroy", self.closed)
-        slider = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.scale.get_adjustment(),
-                           digits=0, width_request=260, margin=16)
-        slider.set_round_digits(0)
-        slider.connect("format-value", lambda _, value: f"{value:.0f}%")
-        slider.get_style_context().add_class("compact-opacity")
-        slider.get_accessible().set_name(self.scale.get_accessible().get_name())
+        slider = self.make_slider()
         self.dialog.get_content_area().add(slider)
         self.dialog.show_all()
         slider.grab_focus()

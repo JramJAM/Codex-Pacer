@@ -92,13 +92,13 @@ namespace Pacer
         internal static int Child(Guid id, string step)
         {
             var dir = Profile(id);
-            if (step == "corner")
+            if (step == "corner" || step == "tray-settings")
             {
                 dir = Path.Combine(dir, step);
                 Directory.CreateDirectory(dir);
                 File.Copy("tests/themes.json", Path.Combine(dir, "themes.json"));
             }
-            if (step == "rollover" || step == "tray-settings") dir = Path.Combine(dir, step);
+            if (step == "rollover") dir = Path.Combine(dir, step);
             if (step.StartsWith("independent")) dir = Path.Combine(dir, "independent");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var startup = new WindowsStartup(@"Software\PacerRestart-" + id, Assembly.GetExecutingAssembly().Location);
@@ -120,7 +120,11 @@ namespace Pacer
                     try
                     {
                         if (step == "corner") await DashboardCornerTests.Run(pacer);
-                        else if (step == "tray-settings") await TraySettingsTests.Run(pacer, dir);
+                        else if (step == "tray-settings")
+                        {
+                            try { await TraySettingsTests.Run(pacer, dir, startup); }
+                            finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(@"Software\PacerRestart-" + id, false); }
+                        }
                         else if (cached) await CheckCachedStart(pacer, release, step);
                         else if (step.StartsWith("independent"))
                             await IndependentCompactTests.Run(pacer, release, step == "independent-restart");
