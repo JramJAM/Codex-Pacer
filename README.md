@@ -88,12 +88,12 @@ On Linux, choose a mode below the heading. Read the forecast under the ring and 
 
 ### Set your schedule and update frequency
 
-Open the **gear** beside the palette on the dashboard. The Windows menu is shown below.
+Open the **gear** beside the palette on the dashboard, or right-click the Pacer tray icon. Both menus share the same settings. The options are in alphabetical order, with **Compact Mode opacity** at the bottom. Here’s the Windows gear menu.
 
 ![Windows Settings with Lock Compact Mode on, forecast refresh at 60 seconds and compact opacity at 75%](docs/screenshots/settings.png)
 
-- **Forecast refresh** recalculates the forecast from the latest balance every **5, 15, 30 or 60 seconds**. The default is 60 seconds. Pacer still checks Codex about once a minute. Choose **Refresh** or press **F5** for a new reading.
 - **Always on top** keeps both views above ordinary windows. Some Linux desktops may ignore this setting.
+- **Forecast refresh** recalculates the forecast from the latest balance every **5, 15, 30 or 60 seconds**. The default is 60 seconds. Pacer still checks Codex about once a minute. Choose **Refresh** or press **F5** for a new reading.
 - **Start with Windows** or **Start at sign-in** starts Pacer automatically. With a compatible tray, it starts in the background. Select the option again to turn it off.
 
 To start each day at a time that fits your routine, open **Settings → Daily allowance time**.
@@ -122,7 +122,7 @@ Pacer remembers your last single view and mode. If you quit with both windows op
 
 ### Adjust transparency or click through the card
 
-On the dashboard, open **Settings → Compact Mode opacity**. Drag the slider between **50% and 100%**, or focus it and use the arrow keys for one percentage point at a time. The card starts at 100% and remembers the value. The dashboard stays fully opaque.
+Choose **Compact Mode opacity** in Settings or the tray menu. Drag the slider between **50% and 100%**, or focus it and use the arrow keys for one percentage point at a time. The card starts at 100% and remembers the value. The dashboard stays fully opaque.
 
 To work in a window underneath the card, move the card into position, then turn on **Lock Compact Mode** in Settings or the tray menu. The card keeps updating on top, the return arrow disappears, and clicks and drags pass through. The dashboard stays interactive and keeps its own **Always on top** setting.
 
@@ -136,11 +136,31 @@ Hover over the number or clock to see both readings and the weekly forecast. The
 
 On Windows, look beside the clock or under the hidden icons arrow. Right-click Pacer and select **Show points on tray icon** to switch between the number and the clock.
 
-![Windows tray menu with Show points on tray icon and Lock Compact Mode checked](docs/screenshots/tray-menu.png)
-
 - Select the tray icon or run the launcher again to reopen Pacer. Double-click the icon to open the full dashboard where supported.
 - When both the dashboard and card are hidden, Pacer can notify you when you reach today’s stop point or drop to zero or below in Weekly Pace. Only the selected mode sends alerts. Your desktop controls notification delivery.
 - Press **Ctrl+Q** in Pacer or choose **Quit** from the tray menu to stop checking.
+
+### Change several settings from the tray
+
+Right-click Pacer’s tray icon once. Try a different **Forecast refresh** interval, adjust **Compact Mode opacity** and turn on **Always on top**. The menu stays open as you go. You can change your mind and select another value right away. Click outside the menu when you’re done, or press **Esc** to back out.
+
+For **Daily allowance time**, choose **Custom**, type a local time and select **Save**. The editor stays open so you can correct the time. **Cancel** restores the last saved choice. If you leave the editor without saving, Pacer discards the unfinished change.
+
+![Windows tray menu with the daily allowance editor open and a custom time of 14:30 saved](docs/screenshots/tray-time.png)
+
+On Linux, this works when Pacer draws the menu. Some desktop panels draw their own menus, close them after each choice and open separate windows for the time and opacity controls.
+
+### Move the card to a screen corner
+
+1. Right-click Pacer’s tray icon on the monitor where you want the card.
+2. Point to **Snap Compact Window To**. Choose **Top Left**, **Top Right**, **Bottom Left** or **Bottom Right**.
+3. The card moves immediately. Try another corner in the same list, then click outside to finish.
+
+![Windows tray menu showing all four choices under Snap Compact Window To with Bottom Right highlighted](docs/screenshots/tray-menu.png)
+
+Pacer shows the card if it’s hidden and keeps it locked if you’ve locked it. It leaves the dashboard where it is, even if it’s hidden. The card stays clear of the taskbar and remembers its last position. Moving the pointer to another screen while the menu is open won’t change the target monitor.
+
+On Linux, snapping is available on X11. If the panel doesn’t tell Pacer where you opened the menu, the card may appear on the primary monitor. On native Wayland, the desktop controls placement and the corner choices are unavailable.
 
 ### Change the colors
 

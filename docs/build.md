@@ -17,6 +17,8 @@ The third command checks that the final executable includes the required views a
 
 The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard, switch between light and dark, reopen the dashboard with a saved preference, and simulate changes to contrast, scaling and connectivity. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
 
+When a test host already runs the whole suite on a private Windows desktop without a pointer, set `PACER_TEST_PRIVATE_DESKTOP=1` in that host. This lets WPF capture the mouse for the Settings popup and the compact card’s Space key using a move message local to the test window. The flag does not create a desktop or redirect system input. Leave it unset for ordinary desktop tests.
+
 ## Source code and release packages
 
 Build both platforms from the same reviewed commit. Run `git -c core.autocrlf=false archive -o ../pacer-source.zip HEAD` with an unused output path outside the checkout. Extract into a fresh folder before building. Use the whole snapshot so it includes the launcher, build scripts, license, resources, tests and both build guides. Git expands the commit ID in `tools/source-url.txt` when archiving a commit. Both builders append the resulting source ZIP link to the packaged manual. Ordinary working copies omit this link because they can contain uncommitted edits.

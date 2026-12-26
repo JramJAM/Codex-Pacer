@@ -13,7 +13,6 @@ using System.Windows.Threading;
 
 namespace Pacer
 {
-    // Only the dedicated dashboard test process runs on this private desktop.
     // No global input, cursor movement or desktop switch is involved.
     internal static class DashboardMouseTests
     {
@@ -22,10 +21,25 @@ namespace Pacer
         [DllImport("user32.dll", SetLastError = true)] static extern bool SetThreadDesktop(IntPtr desktop);
         [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] keys);
         [DllImport("user32.dll")] static extern IntPtr SetCapture(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern IntPtr GetCapture();
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
         static bool isolated;
+
+        // A non-interactive desktop has no cursor events. Give WPF a mouse
+        // source before it needs to capture for menu focus or a Space press.
+        internal static void PrimeMouse(UIElement element)
+        {
+            if (Environment.GetEnvironmentVariable("PACER_TEST_PRIVATE_DESKTOP") != "1" ||
+                GetForegroundWindow() != IntPtr.Zero) return;
+            var handle = ((HwndSource)PresentationSource.FromVisual(element)).Handle;
+            var capture = GetCapture();
+            if (capture == IntPtr.Zero) SetCapture(handle);
+            if (GetCapture() != handle) throw new Exception("Expected native capture on the private desktop.");
+            SendMessage(handle, 0x200, IntPtr.Zero, (IntPtr)0x00030003);
+        }
 
         internal static int Isolate(Guid id)
         {

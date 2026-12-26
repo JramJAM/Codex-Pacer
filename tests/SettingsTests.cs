@@ -27,9 +27,12 @@ namespace Pacer
         {
             var gear = (Button)window.FindName("Settings");
             gear.Focus();
-            gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Task.Delay(100);
             var menu = gear.ContextMenu;
+            KeyboardFocusChangedEventHandler activate = delegate { DashboardMouseTests.PrimeMouse(menu); };
+            menu.PreviewGotKeyboardFocus += activate;
+            try { gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+            finally { menu.PreviewGotKeyboardFocus -= activate; }
+            await Task.Delay(100);
             var names = menu.Items.Cast<MenuItem>().Select(item => item.Name);
             Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear &&
                 names.SequenceEqual(new[] { "AlwaysOnTop", "AllowanceTime", "ForecastRefresh",

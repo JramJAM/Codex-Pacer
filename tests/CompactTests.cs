@@ -234,6 +234,7 @@ namespace Pacer
                 Check(weekly.IsChecked == next && new ModeChoice(directory).Weekly == next &&
                     card.IsVisible && window.RenderSize == size, "switch and persist " + id);
             }
+            DashboardMouseTests.PrimeMouse(card);
             foreach (var keyEvent in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
                 card.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(card),
                     Environment.TickCount, Key.Space) { RoutedEvent = keyEvent });
