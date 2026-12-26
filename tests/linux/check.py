@@ -625,6 +625,65 @@ def run():
         assert gear.picker.get_mapped()
         gear.picker.response(Gtk.ResponseType.CANCEL)
 
+    def check_corner_menu():
+        # Dispatch to the mapped GTK menus inside this process only. Direct
+        # item.activate() skips the menu shell's normal auto-dismiss path.
+        tray, card = app.tray, app.widget
+        root, corners = tray.menu, tray.snap.get_submenu()
+        items = corners.get_children()
+
+        def click(item=None):
+            if item is None:
+                window, offset = root.get_window(), -12
+            else:
+                window = next(w for w in item.get_window().get_children() if w.get_user_data() == hash(item))
+                offset = 8
+            _, x, y = window.get_origin()
+            for kind in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.BUTTON_RELEASE):
+                event = Gdk.Event.new(kind)
+                event.window = window
+                event.set_device(window.get_display().get_default_seat().get_pointer())
+                event.button.button = 1
+                event.time = (GLib.get_monotonic_time() // 1000) & 0xffffffff
+                event.x = event.y = offset
+                event.x_root, event.y_root = x + offset, y + offset
+                if kind == Gdk.EventType.BUTTON_RELEASE:
+                    event.state = Gdk.ModifierType.BUTTON1_MASK
+                Gtk.main_do_event(event)
+
+        for outside in (True, False):
+            tray._popup((120, 140))
+            root.select_item(tray.snap)
+            deadline = time.monotonic() + 2
+            while not corners.get_mapped():
+                assert time.monotonic() < deadline
+                yield
+            area = tray.area
+            hidden = []
+            signals = [(menu, menu.connect("unmap", hidden.append)) for menu in (root, corners)]
+            try:
+                with patch.object(app, "snap_compact", wraps=app.snap_compact) as snap:
+                    for index, item in enumerate(items, 1):
+                        corners.select_item(item)
+                        if outside:
+                            click(item)
+                        else:
+                            assert Gtk.bindings_activate(corners, Gdk.KEY_Return, 0)
+                        yield
+                        assert snap.call_count == index and snap.call_args.args == (area, item.get_label())
+                        assert card.get_position() == corner_position(area, *card.get_size(), item.get_label())
+                        assert not card.get_focus_on_map()
+                        assert root.get_mapped() and corners.get_mapped() and not hidden
+            finally:
+                for menu, handler in signals:
+                    menu.disconnect(handler)
+            if outside:
+                click()
+            else:
+                assert Gtk.bindings_activate(corners, Gdk.KEY_Escape, 0)
+            yield
+            assert not root.get_mapped() and not corners.get_mapped()
+
     def check_snap():
         tray, card, full = app.tray, app.widget, app.full
         submenu = tray.snap.get_submenu().get_children()
@@ -706,6 +765,10 @@ def run():
         assert card.get_position() == corner_position(area, *card.get_size(), "Bottom Right")
         assert not full.get_visible()
         tray.lock.activate()
+        yield
+        app.dismiss()
+        yield from check_corner_menu()
+        assert app.place.compact and not app.independent and not full.get_visible()
         app.select(False)
         yield
         assert full.get_mapped() and not card.get_visible() and not card.locked

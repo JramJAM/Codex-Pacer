@@ -163,8 +163,10 @@ class Pacer(Gtk.Application):
     def present_window(self, window, target=None):
         compact = window == self.widget
         locked = compact and self.widget.locked
+        # Snapping must leave keyboard focus and the grab with the tray menu.
+        show_without_focus = compact and (locked or self.independent or target is not None)
         if compact:
-            window.set_focus_on_map(not locked and not self.independent)
+            window.set_focus_on_map(not show_without_focus)
         elif self.remap_dashboard:
             # Wayland has no unminimize request. A fresh map restores the
             # dashboard even if the compositor ignored present() while minimized.
@@ -178,7 +180,7 @@ class Pacer(Gtk.Application):
                 self.place.restore(window, compact, beside)
             if window.get_realized():
                 window.set_keep_above(locked or self.data["AlwaysOnTop"])
-        if compact and (locked or self.independent):
+        if show_without_focus:
             window.show()
         else:
             window.present()
@@ -193,7 +195,8 @@ class Pacer(Gtk.Application):
         # might never have been mapped on a hidden sign-in launch.
         size = self.widget.get_preferred_size()[1]
         self.present_window(self.widget, corner_position(area, size.width, size.height, corner))
-        self.widget.deiconify()
+        if self.widget.get_window().get_state() & Gdk.WindowState.ICONIFIED:
+            self.widget.deiconify()
         target = corner_position(area, *self.widget.get_size(), corner)
         self.widget.move(*target)
         self.place.positions["widget"] = list(target)

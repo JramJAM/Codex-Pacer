@@ -53,8 +53,19 @@ namespace Pacer
         internal void AddSnap(System.Action<Rectangle, CompactCorner> snap)
         {
             var menu = Submenu("SnapCompact", "&Snap Compact Window To");
+            menu.DropDown.Closing += (sender, e) => {
+                if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
+            };
             System.Action<string, CompactCorner> add = (label, corner) =>
-                menu.DropDownItems.Add(label, null, delegate { snap(invocationArea, corner); });
+                menu.DropDownItems.Add(label, null, delegate {
+                    snap(invocationArea, corner);
+                    // A newly shown topmost card can otherwise cover the open list.
+                    if (Visible && menu.DropDown.Visible)
+                    {
+                        WindowPlacement.RaiseWithoutActivation(Handle);
+                        WindowPlacement.RaiseWithoutActivation(menu.DropDown.Handle);
+                    }
+                });
             add("Top Left", CompactCorner.TopLeft);
             add("Top Right", CompactCorner.TopRight);
             add("Bottom Left", CompactCorner.BottomLeft);

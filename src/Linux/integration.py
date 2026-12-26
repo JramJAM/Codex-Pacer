@@ -160,8 +160,11 @@ class Tray:
         menu_item(self.menu, "Open " + TITLE, self.dashboard)
         menu_item(self.menu, "Refresh", app.refresh)
         self.snap = menu_item(self.menu, "Snap Compact Window To")
+        corners = self.snap.get_submenu()
+        corners.connect("button-release-event", self._corner_release)
+        corners.connect("activate-current", self._corner_key)
         for corner in ("Top Left", "Top Right", "Bottom Left", "Bottom Right"):
-            menu_item(self.snap.get_submenu(), corner, lambda name=corner: self._snap(name))
+            menu_item(corners, corner, lambda name=corner: self._snap(name))
         self.menu.append(Gtk.SeparatorMenuItem())
         self._settings_menu()
         self.menu.append(Gtk.SeparatorMenuItem())
@@ -263,6 +266,23 @@ class Tray:
                 point = display.get_default_seat().get_pointer().get_position()[1:]
             self.area = display.get_monitor_at_point(*point).get_workarea()
         self.app.startup()
+
+    @staticmethod
+    def _corner_release(menu, event):
+        # GTK normally dismisses the menu chain before activating a leaf.
+        # Handle only a click on a corner, leaving outside clicks to GTK.
+        item = Gtk.get_event_widget(event)
+        if event.button != 1 or item not in menu.get_children() or not item.is_sensitive():
+            return False
+        item.activate()
+        return True
+
+    @staticmethod
+    def _corner_key(menu, force_hide):
+        item = menu.get_selected_item()
+        if item and item.is_sensitive():
+            menu.stop_emission_by_name("activate-current")
+            item.activate()
 
     def _snap(self, corner):
         if self.snap.get_sensitive():

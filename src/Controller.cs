@@ -197,7 +197,7 @@ namespace Pacer
             if (view.Layout.IsCompact || (!Window.IsLoaded && placement.StartCompact))
             {
                 if (!Window.IsVisible || Window.WindowState == WindowState.Minimized)
-                    Show(dashboard: false);
+                    Show(dashboard: false, activate: false);
                 if (view.Layout.IsCompact) placement.Snap(workArea, corner);
                 return;
             }
@@ -408,7 +408,7 @@ namespace Pacer
             Show(dashboard: compactLock.Locked || (Window.IsVisible && view.Layout.IsCompact));
         }
 
-        void Show(bool dashboard)
+        void Show(bool dashboard, bool activate = true)
         {
             if (closing) return;
             bool reopening = !Window.IsVisible && Window.IsLoaded;
@@ -419,11 +419,18 @@ namespace Pacer
                 SetCompact(true);
             }
             // Changing WindowState while hidden can leave the native window minimized.
-            Window.Show();
-            if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
+            // Restoring a hidden card from Snap must leave the tray menu in control.
+            bool showActivated = Window.ShowActivated;
+            if (!activate) Window.ShowActivated = false;
+            try
+            {
+                Window.Show();
+                if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
+            }
+            finally { if (!activate) Window.ShowActivated = showActivated; }
             if (dashboard) SetCompact(false);
             if (reopening) placement.EnsureVisible();
-            if (!Locked)
+            if (activate && !Locked)
             {
                 Window.Activate();
                 if (view.Layout.IsCompact) view.SwitchPacing.Focus();

@@ -62,6 +62,12 @@ namespace Pacer
         [DllImport("user32.dll")]
         static extern uint GetDpiForWindow(IntPtr hwnd);
 
+        internal static void RaiseWithoutActivation(IntPtr handle)
+        {
+            const uint noSize = 1, noMove = 2, noActivate = 0x10;
+            SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, noSize | noMove | noActivate);
+        }
+
         internal void SetAlwaysOnTop(bool enabled)
         {
             // Set the initial state before creating the handle.
