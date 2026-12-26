@@ -8,6 +8,24 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 from placement import OpacityPreference, directory
 
 
+def tab_between(container, direction, owner, first, second):
+    # GTK's geometry-based order can skip controls in a nested popover or
+    # overlay on Wayland. Leave all other navigation to GTK.
+    if not container.get_mapped():
+        return False
+    current = owner.get_focus()
+    if direction == Gtk.DirectionType.TAB_FORWARD and current == first:
+        target = second
+    elif direction == Gtk.DirectionType.TAB_BACKWARD and current == second:
+        target = first
+    else:
+        return False
+    if not target.get_can_focus() or not target.is_sensitive() or not target.get_mapped():
+        return False
+    target.grab_focus()
+    return owner.get_focus() == target
+
+
 def style_icon_button(button, name):
     button.set_size_request(34, 34)
     button.get_style_context().add_class("appearance-button")

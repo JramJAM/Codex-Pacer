@@ -7,7 +7,7 @@ import cairo
 from gi.repository import Gtk, Gdk, GLib, Pango
 from integration import TITLE
 from allowance import SettingsButton
-from appearance import Appearance
+from appearance import Appearance, tab_between
 from license_view import LicenseView
 from placement import clamp
 
@@ -297,6 +297,7 @@ class Widget(Gtk.ApplicationWindow):
         arrow.connect("draw", draw_return)
         self.back.add(arrow)
         overlay.add_overlay(self.back)
+        self.connect("focus", tab_between, self, self.switch, self.back)
         overlay.connect("get-child-position", self.position_return)
         self.start = None
         self.switch.connect("clicked", lambda _: None if self.locked else app.change_mode(not app.data["Weekly"]))

@@ -57,7 +57,7 @@ def isolate():
             env["WAYLAND_DISPLAY"] = str(Path(env["XDG_RUNTIME_DIR"]) / env["WAYLAND_DISPLAY"])
         env["XDG_RUNTIME_DIR"] = str(runtime)
         subprocess.run(["dbus-run-session", "--", sys.executable, "-B", __file__, "isolated"],
-                       check=True, env=env, timeout=90)
+                       check=True, env=env, timeout=180)
 
 
 def check_signal_watcher():
@@ -92,6 +92,7 @@ def check_tray_startup():
     from allowance import SettingsButton
     from unittest.mock import Mock
     app = Mock(updating=True, widget=Gtk.Window())
+    app.full.points = Gtk.CheckButton(label="Show points on tray icon")
     app.full.settings = SettingsButton(app.full, app)
     tray = Tray(app)
     try:
@@ -112,6 +113,7 @@ def check_tray_startup():
         check_tray_tip(tray, hint)
     finally:
         tray.close()
+        app.full.points.destroy()
         app.full.settings.destroy()
         app.widget.destroy()
 
@@ -272,6 +274,9 @@ def check_independent():
                      item.get_allocated_height()) for item in (full, full.heading, button, full.refresh)]
 
         def both():
+            # GTK can still have a newly created one-pixel mnemonic label
+            # when the compositor hasn't requested the next frame yet.
+            full.check_resize()
             assert app.independent and not app.place.compact and app.window is full
             assert full.get_mapped() and card.get_mapped()
             assert len(app.get_windows()) == 2 and app.widget is card
@@ -373,6 +378,14 @@ def check_independent():
         button.clicked()
         yield
         assert not full.get_visible() and card.get_mapped() and app.place.compact and card.get_focus_on_map()
+        app.tray.available = False
+        app.dismiss()
+        yield from launch("--tray")
+        assert app.place.compact and not full.get_visible()
+        yield from launch()
+        assert full.get_mapped() and not card.get_visible() and not app.place.compact
+        button.clicked()
+        yield
         app.tray.menu.get_children()[0].activate()
         yield
         assert full.get_mapped() and not card.get_visible() and not app.place.compact
@@ -430,6 +443,11 @@ def run():
     assert images and all((manual.parent / name).is_file() for name in images)
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
+    backend = type(Gdk.Display.get_default()).__name__
+    print("GTK display:", backend, flush=True)
+    requested = os.environ.get("GDK_BACKEND")
+    if requested in ("x11", "wayland"):
+        assert requested in backend.lower(), backend
     assert ENGINE == ROOT / "app/Linux/Pacer.Engine.dll"
     from placement import OpacityPreference, Placement, clamp, corner_position
     from integration import ITEM, PATH, set_startup, startup_enabled
@@ -558,6 +576,10 @@ def run():
         button.startup.grab_focus()
         menu.child_focus(Gtk.DirectionType.TAB_FORWARD)
         assert app.full.get_focus() == slider
+        menu.child_focus(Gtk.DirectionType.TAB_BACKWARD)
+        assert app.full.get_focus() == button.startup
+        menu.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        assert app.full.get_focus() == slider
         assert opacity.value.get_text() == "100%"
         yield
         snapshot("settings", menu)
@@ -602,10 +624,20 @@ def run():
         tray, gear = app.tray, app.full.settings
         layout = panel("GetLayout", "(iias)", 0, -1, [])[1][2]
         labels = [props.get("label", "|") for _, props, _ in layout]
-        assert labels == ["Open JAM Codex Pacer", "Refresh", "Snap Compact Window To", "|",
+        assert labels == ["Open JAM Codex Pacer", "Refresh", "Show points on tray icon", "Snap Compact Window To", "|",
                           "Always on top", "Daily allowance time…", "Forecast refresh",
                           "Lock Compact Mode", "Start at sign-in", "Compact Mode opacity (100%)…", "|", "Quit"]
-        intervals = layout[6][2]
+        points = app.full.points
+        original = points.get_active()
+        panel("Event", "(isvu)", layout[2][0], "clicked", GLib.Variant("i", 0), 0)
+        while "points" in app.pending or "clock" in app.pending:
+            yield
+        assert points.get_active() == app.data["ShowPoints"] != original
+        points.clicked()
+        while "points" in app.pending or "clock" in app.pending:
+            yield
+        assert tray.controls[points].get_active() == app.data["ShowPoints"] == original
+        intervals = layout[7][2]
         assert [(props["label"], props["toggle-type"], props["toggle-state"]) for _, props, _ in intervals] == [
             (f"{value} seconds", "radio", int(value == 60)) for value in (5, 15, 30, 60)]
         for choice, value in ((intervals[1], 15), (intervals[-1], 60)):
@@ -803,6 +835,16 @@ def run():
             move.assert_not_called()
         tray.update_settings()
         if not tray.x11:
+            app.full.compact.clicked()
+            yield
+            assert card.get_mapped() and not full.get_visible()
+            tray._method(None, "panel", PATH, ITEM, "ContextMenu", GLib.Variant("(ii)", (0, 0)),
+                         SimpleNamespace(return_value=lambda _: None))
+            yield
+            assert full.get_mapped() and not card.get_visible()
+            assert full.settings.get_popover().get_mapped() and not tray.menu.get_mapped()
+            full.settings.get_popover().hide()
+            yield
             return
         # Simulate a monitor with panels on all four sides. Opening a submenu
         # or moving the pointer after the root opens must not change target.
@@ -1041,6 +1083,18 @@ def run():
             check_input_shape(app.widget, locked)
         check_x11_above(app.window, app.data["AlwaysOnTop"] or (app.place.compact and locked))
 
+    def settle_card():
+        # A remapped Wayland surface can keep its previous allocation until
+        # the compositor acknowledges the new size.
+        widget = app.widget
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            widget.check_resize()
+            size = widget.get_preferred_size()[1]
+            if widget.get_size() == (size.width, size.height):
+                return
+            yield
+
     def check_rollover():
         import math
         marker = Path.home() / "rollover-reading"
@@ -1137,6 +1191,7 @@ def run():
         window.compact.clicked()
         yield
         widget = app.widget
+        yield from settle_card()
         assert widget.get_mapped() and widget.get_focus() == widget.switch
         assert widget.card.advice.get_text() == "Stop at 42.9%" and widget.card.left.get_text() == "57.1"
         assert widget.card.advice.get_layout().get_line_count() == 1
@@ -1198,6 +1253,7 @@ def run():
         assert geometry() == initial and saved.read_text() == "off"
         window.compact.clicked()
         yield
+        yield from settle_card()
         assert widget.get_size() == compact_size and widget.card.left.get_text() == "25"
         widget.back.clicked()
         yield
@@ -1504,20 +1560,28 @@ def run():
             scroll = app.full.get_child()
             adjustment = scroll.get_vadjustment()
             area = app.full.get_display().get_monitor_at_window(app.full.get_window()).get_workarea()
+            main = scroll.get_child().get_child()
+            deadline = time.monotonic() + 3
+            while True:
+                # Both the viewport and the toplevel resize asynchronously.
+                # A matching old request and allocation can predate the mode change.
+                required = main.get_preferred_height_for_width(scroll.get_child().get_allocated_width())[0]
+                fits = scroll.get_min_content_height() == required == adjustment.get_page_size()
+                capped = app.full.get_window().get_frame_extents().height >= area.height
+                if (not app.full.fit_pending and (fits or capped)) or time.monotonic() >= deadline:
+                    break
+                yield
             assert not app.full.get_resizable() and not app.full.is_maximized()
             assert app.full.get_size().width == width
             assert scroll.get_hadjustment().get_upper() <= scroll.get_hadjustment().get_page_size()
             if adjustment.get_upper() > adjustment.get_page_size():
-                assert app.full.get_window().get_frame_extents().height >= area.height
+                assert capped
             else:
-                main = scroll.get_child().get_child()
-                # GTK includes the container border in preferred sizes and excludes it from the allocation.
-                required = main.get_preferred_height_for_width(scroll.get_child().get_allocated_width())[0]
-                assert scroll.get_min_content_height() == required == adjustment.get_page_size()
+                assert fits, (scroll.get_min_content_height(), required, adjustment.get_page_size())
 
         for _ in range(3):
             yield
-        check_height()
+        yield from check_height()
         daily_size = app.full.get_size()
         app.full.weekly.set_active(True)
         yield
@@ -1528,7 +1592,7 @@ def run():
         assert abs(app.data["Target"] - 100 * 4731 / 10080) < .01
         assert not {"Enabled", "HoursText", "BedtimeText", "Invalid"}.intersection(app.data)
         yield
-        check_height()
+        yield from check_height()
         weekly_size = app.full.get_size()
         assert daily_size.width == weekly_size.width == width
         yield from check_license("escape")
@@ -1538,8 +1602,8 @@ def run():
             for _ in range(3):
                 yield
             assert app.data["Weekly"] == weekly
+            yield from check_height()
             assert app.full.get_size() == expected, (app.full.get_size(), expected)
-            check_height()
 
         yield from switch(False, daily_size)
         yield from switch(True, weekly_size)
@@ -1551,7 +1615,7 @@ def run():
         while "refresh" in app.pending or app.data["Checking"]:
             yield
         yield
-        check_height()
+        yield from check_height()
         assert forecast.get_text() == "At this week’s average, your allowance should last until reset."
         assert check_tray_tip(app.tray, app.data["Hint"]) == "Should last until reset"
         layout = forecast.get_layout()
@@ -1646,12 +1710,16 @@ def run():
             assert app.style.current == target, (key, target, app.style.current)
         size = toolbar.picker.get_size()
         toolbar.picker.resize(470, size.height)
-        yield
-        yield
+        deadline = time.monotonic() + 3
+        while toolbar.columns != 1 and time.monotonic() < deadline:
+            yield
         assert toolbar.columns == 1, (toolbar.columns, toolbar.picker.get_size())
         assert choices[0].get_active() and toolbar.picker.get_focus() == choices[0]
         toolbar.picker.resize(*size)
-        yield
+        # Wait for the original grid width before calculating arrow targets.
+        deadline = time.monotonic() + 3
+        while toolbar.picker.get_size().width != size.width and time.monotonic() < deadline:
+            yield
         yield
         assert 1 <= toolbar.columns <= 3
         assert choices[0].get_allocated_width() >= choices[1].get_allocated_width()
@@ -1812,6 +1880,7 @@ def run():
         app.full.compact.clicked()
         yield
         w = app.widget
+        yield from settle_card()
         assert w.get_mapped() and not w.get_decorated() and not app.full.get_visible()
         check_topmost(True)
         assert w.switch.get_tooltip_text() == "Switch to Daily Allowance"
@@ -1869,7 +1938,7 @@ def run():
         assert app.full.get_mapped() and not app.place.compact and app.data["Weekly"]
         assert not w.get_visible() and not Placement(state).compact
         assert opacity.preference.path.read_text() == "75" and Gtk.Widget.get_opacity(app.full) == 1
-        check_height()
+        yield from check_height()
         yield from toggle_topmost(False)
         yield from check_lock_workflow()
         yield from check_snap()
@@ -1892,7 +1961,7 @@ def run():
         w.release(w.switch, event)
         yield
         assert moves and not app.data["Weekly"]
-        w.check_resize()
+        yield from settle_card()
         snapshot("widget-daily")
         check_return_position()
         check_compact_layout()
@@ -1992,6 +2061,10 @@ def run():
 
     steps = workflow()
     def advance():
+        # Allow the pipe reply to reach GTK before checking the resulting
+        # controls. A slow host can take longer than one timer interval.
+        if app.pending:
+            return True
         try:
             next(steps)
             return True

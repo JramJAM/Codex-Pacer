@@ -7,7 +7,7 @@ import math
 import re
 import cairo
 from gi.repository import Gtk, Gdk
-from appearance import CompactOpacity, style_icon_button
+from appearance import CompactOpacity, style_icon_button, tab_between
 
 
 def draw_gear(widget, ctx):
@@ -206,6 +206,7 @@ class SettingsButton(Gtk.MenuButton):
         box.add(self.opacity)
         box.show_all()
         menu.connect("show", lambda _: app.startup())
+        menu.connect("focus", tab_between, owner, self.startup, self.opacity.scale)
         menu.connect("closed", self.opacity.flush)
         self.set_popover(menu)
 

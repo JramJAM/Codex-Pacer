@@ -110,7 +110,13 @@ class Pacer(Gtk.Application):
 
     def do_command_line(self, command):
         if "--tray" not in command.get_arguments()[1:]:
-            self.show(restore=command.get_is_remote())
+            remote = command.get_is_remote()
+            # Like Windows, reopening a visible card must reach the dashboard.
+            # In particular, present() cannot unminimize it on Wayland.
+            if remote and self.ready and self.place.compact and self.widget.get_visible():
+                self.show_dashboard()
+            else:
+                self.show(restore=remote)
         return 0
 
     def startup(self, enabled=None):
@@ -173,20 +179,23 @@ class Pacer(Gtk.Application):
             # dashboard even if the compositor ignored present() while minimized.
             self.remap_dashboard = False
             window.hide()
+        remapping = not window.get_visible() and window.get_realized()
         if not window.get_visible():
             if target is not None:
                 window.move(*target)
             else:
                 beside = self.full if compact and self.independent else None
                 self.place.restore(window, compact, beside)
-            if window.get_realized():
-                window.set_keep_above(locked or self.data["AlwaysOnTop"])
         if show_without_focus:
             window.show()
         else:
             window.present()
             if compact:
                 self.widget.switch.grab_focus()
+        if remapping:
+            # X11 window managers can clear ABOVE while withdrawing a hidden
+            # window. Send the new request after GTK maps the window again.
+            window.set_keep_above(locked or self.data["AlwaysOnTop"])
 
     def snap_compact(self, area, corner):
         if not self.place.compact and not self.independent:

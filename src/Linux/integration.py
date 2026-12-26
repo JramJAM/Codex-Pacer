@@ -162,6 +162,8 @@ class Tray:
         self.menu = Gtk.Menu()
         menu_item(self.menu, "Open " + TITLE, self.dashboard)
         menu_item(self.menu, "Refresh", app.refresh)
+        self.controls = {}
+        self._add_toggle(app.full.points, app.full.points.get_label())
         self.snap = menu_item(self.menu, "Snap Compact Window To")
         corners = self.snap.get_submenu()
         for corner in ("Top Left", "Top Right", "Bottom Left", "Bottom Right"):
@@ -205,9 +207,14 @@ class Tray:
             return True
         return False
 
+    def _add_toggle(self, source, label):
+        item = Gtk.CheckMenuItem.new_with_label(label)
+        item.connect("toggled", self._toggle, source)
+        self.menu.append(item)
+        self.controls[source] = item
+
     def _settings_menu(self):
         gear = self.settings
-        self.controls = {}
         for source in gear.options:
             label = source.get_label().lstrip("_")
             if source == gear.forecast:
@@ -225,9 +232,8 @@ class Tray:
                 item.set_submenu(self.allowance)
                 self.menu.append(item)
             else:
-                item = Gtk.CheckMenuItem.new_with_label(label)
-                item.connect("toggled", self._toggle, source)
-                self.menu.append(item)
+                self._add_toggle(source, label)
+                continue
             self.controls[source] = item
         self.lock = self.controls[gear.lock]
         self.opacity = Gtk.MenuItem()
@@ -307,7 +313,15 @@ class Tray:
             self.app.snap_compact(area, corner)
 
     def _popup(self, point=None):
-        if point is None or not self.x11:
+        if not self.x11:
+            # A StatusNotifier ContextMenu call supplies no Wayland input
+            # serial or parent surface for a pointer popup. Anchor Settings
+            # to our own window instead. Panel-rendered menus use /Menu.
+            self.dashboard()
+            if self.settings.get_mapped():
+                self.settings.set_active(True)
+            return
+        if point is None:
             self._prepare()
             self.menu.popup_at_pointer(None)
             return
