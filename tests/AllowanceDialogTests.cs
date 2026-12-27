@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
 using System;
-using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Input;
 
@@ -80,6 +80,31 @@ namespace Pacer
                 save.Background == owner.FindResource("Accent"), name + " live colors");
         }
 
+        static CalendarDayButton Day(Calendar calendar, DateTime target)
+        {
+            var item = (CalendarItem)calendar.Template.FindName("PART_CalendarItem", calendar);
+            var grid = (Grid)item.Template.FindName("PART_MonthView", item);
+            return grid.Children.OfType<CalendarDayButton>().Single(b => target.Equals(b.DataContext));
+        }
+
+        static void Pick(Calendar calendar, DateTime target)
+        {
+            var item = (CalendarItem)calendar.Template.FindName("PART_CalendarItem", calendar);
+            for (int i = 0; i < 3 && (calendar.DisplayDate.Year != target.Year ||
+                calendar.DisplayDate.Month != target.Month); i++)
+            {
+                string name = calendar.DisplayDate < target ? "PART_NextButton" : "PART_PreviousButton";
+                var arrow = (Button)item.Template.FindName(name, item);
+                Check(arrow.IsVisible && arrow.IsEnabled, "calendar navigation");
+                arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                calendar.UpdateLayout();
+            }
+            var day = Day(calendar, target);
+            Check(day.IsVisible && !day.IsInactive && !day.IsBlackedOut && day.IsHitTestVisible, "available day");
+            day.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(calendar.SelectedDate == target && day.IsSelected, "choose date in calendar grid");
+        }
+
         static async Task CheckReset(Controller pacer)
         {
             var owner = pacer.Window;
@@ -90,9 +115,9 @@ namespace Pacer
                 (string)item.Header == "Set One-Time Reset", "calendar-only reset menu");
             var reset = (TextBlock)owner.FindName("Reset");
             var normal = reset.Text;
-            string later = DateTime.Today.AddDays(12).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            string earlier = DateTime.Today.AddDays(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            string saved = null;
+            var later = DateTime.Today.AddDays(40);
+            var earlier = DateTime.Today.AddDays(2);
+            DateTime? saved = null;
             foreach (string step in new[] { "save", "cancel", "replace", "clear" })
             {
                 var showing = owner.Dispatcher.InvokeAsync(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
@@ -102,25 +127,40 @@ namespace Pacer
                 try
                 {
                     await WaitForSave(dialog);
-                    var date = (TextBox)dialog.FindName("Date");
+                    var date = (Calendar)dialog.FindName("Date");
                     var time = (TextBox)dialog.FindName("Time");
                     var notice = (TextBlock)dialog.FindName("Notice");
                     Check(((Button)dialog.FindName("Clear")).IsVisible == (saved != null) &&
-                        (saved == null || date.Text == saved && time.Text == "14:30"), "reset reopens " + step);
+                        date.IsVisible && date.BlackoutDates.Contains(DateTime.Today.AddDays(-1)) &&
+                        (saved == null || date.SelectedDate == saved && Day(date, saved.Value).IsSelected &&
+                        !Day(date, saved.Value).IsInactive && time.Text == "14:30"), "reset reopens " + step);
                     if (step == "save")
                     {
+                        var panel = (CalendarItem)date.Template.FindName("PART_CalendarItem", date);
+                        var header = (Button)panel.Template.FindName("PART_HeaderButton", panel);
+                        var periods = (Grid)panel.Template.FindName("PART_YearView", panel);
+                        header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        dialog.UpdateLayout();
+                        Check(date.DisplayMode == CalendarMode.Year && periods.IsVisible, "choose a month");
+                        var month = periods.Children.OfType<CalendarButton>().Single(b => b.HasSelectedDays);
+                        month.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Check(date.DisplayMode == CalendarMode.Month, "return to days");
+                        Pick(date, DateTime.Today);
+                        Submit(time, "00:00");
+                        Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "past reset rejected");
+                        Pick(date, later);
+                        Check(!notice.IsVisible && time.Text == "00:00", "selecting a date preserves the time");
+                        Checks.Capture(dialog, "reset-system");
                         foreach (var theme in pacer.Appearance.Catalog.Themes)
                         {
                             pacer.Appearance.Select(theme);
                             dialog.UpdateLayout();
-                            Check(date.Background == owner.FindResource("Input") &&
+                            Check(Day(date, later).Background == owner.FindResource("Selected") &&
+                                Day(date, later).Foreground == owner.FindResource("OnSelected") &&
                                 time.Foreground == owner.FindResource("InputText"), "reset theme " + theme.Id);
+                            Checks.Capture(dialog, "reset-" + theme.Id);
                         }
                         pacer.Appearance.Select(null);
-                        date.Text = "2000-01-01";
-                        Submit(time, "14:30");
-                        Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "past reset rejected");
-                        date.Text = later;
                         Submit(time, "25:00");
                         Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "bad reset rejected");
                         saved = later;
@@ -128,13 +168,14 @@ namespace Pacer
                     }
                     else if (step == "cancel")
                     {
-                        date.Text = earlier;
+                        Pick(date, earlier);
                         Click(dialog, "Cancel");
                     }
                     else if (step == "replace")
                     {
                         saved = earlier;
-                        Submit(date, earlier);
+                        Pick(date, earlier);
+                        Click(dialog, "Save");
                     }
                     else
                     {

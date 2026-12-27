@@ -86,6 +86,7 @@ class WeeklyReset(Gtk.EventBox):
         dialog = Gtk.Dialog(title=item.get_label(), application=self.app, transient_for=self.get_toplevel(),
                             modal=True, resizable=False, destroy_with_parent=True)
         self.picker = dialog
+        dialog.get_style_context().add_class("reset-dialog")
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
         if data["OneTimeReset"]:
             dialog.add_button("C_lear", Gtk.ResponseType.REJECT)
@@ -101,21 +102,26 @@ class WeeklyReset(Gtk.EventBox):
         box.add(Gtk.Label(label="Choose a future local time. Pacer will return to the usual schedule "
                                "after this reset.", xalign=0, wrap=True, max_width_chars=36))
         date, clock = data["ResetDefault"].split()
-        self.date = Gtk.Entry(text=date, activates_default=True)
+        year, month, day = map(int, date.split("-"))
+        self.date = Gtk.Calendar()
+        # GTK 3 numbers months from zero, while the engine uses ISO dates.
+        self.date.select_month(month - 1, year)
+        self.date.select_day(day)
         self.clock = Gtk.Entry(text=clock, activates_default=True)
         self.notice = Gtk.Label(xalign=0, wrap=True, max_width_chars=36, no_show_all=True)
-        for name, field in (("_Date (YYYY-MM-DD)", self.date), ("Local _time (24-hour clock)", self.clock)):
+        self.date.connect("day-selected", lambda _: self.notice.hide())
+        self.date.connect("month-changed", lambda _: self.notice.hide())
+        self.clock.connect("changed", lambda _: self.notice.hide())
+        for name, field in (("Reset _date", self.date), ("Local _time (24-hour clock)", self.clock)):
             caption = Gtk.Label.new_with_mnemonic(name)
             caption.set_xalign(0)
             caption.set_mnemonic_widget(field)
             field.get_accessible().set_name(caption.get_text())
-            field.connect("changed", lambda _: self.notice.hide())
             box.add(caption)
             box.add(field)
         box.add(self.notice)
         dialog.show_all()
         self.date.grab_focus()
-        self.date.select_region(0, -1)
 
     def respond(self, dialog, response):
         if self.saving:
@@ -127,7 +133,8 @@ class WeeklyReset(Gtk.EventBox):
                 self.notice.show()
                 self.clock.grab_focus()
                 return
-            value = self.date.get_text().strip() + " " + format_time(minutes)
+            year, month, day = self.date.get_date()
+            value = f"{year:04d}-{month + 1:02d}-{day:02d} {format_time(minutes)}"
         elif response == Gtk.ResponseType.REJECT:
             value = "clear"
         else:

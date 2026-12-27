@@ -45,6 +45,19 @@ entry {
  background: %(inputBackground)s; color: %(inputText)s; caret-color: %(inputText)s;
  border-color: %(inputBorder)s; box-shadow: none;
 }
+.reset-dialog headerbar {
+ background: %(appBackground)s; color: %(primaryText)s; text-shadow: none;
+}
+.reset-dialog button { transition: none; }
+calendar {
+ background: %(inputBackground)s; color: %(inputText)s; border-color: %(inputBorder)s;
+}
+calendar.header, calendar.button {
+ background: %(secondaryAction)s; color: %(onSecondaryAction)s;
+}
+calendar.button:hover { background: %(primaryHover)s; color: %(onPrimaryHover)s; }
+calendar:indeterminate { color: %(disabledText)s; }
+calendar:selected { background: %(selectedBackground)s; color: %(selectedForeground)s; }
 .compact-opacity trough { background: %(inputBackground)s; border-color: %(controlBorder)s; }
 .compact-opacity highlight { background: %(primaryAction)s; border-color: %(controlBorder)s; }
 .compact-opacity slider { background: %(primaryAction)s; border-color: %(controlBorder)s; }

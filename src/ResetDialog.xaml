@@ -7,23 +7,149 @@
         ShowInTaskbar="False" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <Style x:Key="CalendarCell" TargetType="ButtonBase">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Margin" Value="1"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ButtonBase">
+            <Border Name="Frame" CornerRadius="5" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}"/>
+                <Setter TargetName="Frame" Property="TextElement.Foreground" Value="{DynamicResource OnHover}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Pressed}"/>
+                <Setter TargetName="Frame" Property="TextElement.Foreground" Value="{DynamicResource OnPressed}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{Binding Path=(TextElement.Foreground), ElementName=Frame}"/>
+                <Setter TargetName="Frame" Property="BorderThickness" Value="2"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Card}"/>
+                <Setter TargetName="Frame" Property="TextElement.Foreground" Value="{DynamicResource Disabled}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Day" TargetType="CalendarDayButton" BasedOn="{StaticResource CalendarCell}">
+      <Style.Triggers>
+        <Trigger Property="IsInactive" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
+        </Trigger>
+        <Trigger Property="IsToday" Value="True">
+          <Setter Property="BorderBrush" Value="{DynamicResource Focus}"/>
+        </Trigger>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{DynamicResource Selected}"/>
+          <Setter Property="Foreground" Value="{DynamicResource OnSelected}"/>
+          <Setter Property="FontWeight" Value="Bold"/>
+        </Trigger>
+        <Trigger Property="IsBlackedOut" Value="True">
+          <Setter Property="IsHitTestVisible" Value="False"/>
+          <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="Period" TargetType="CalendarButton" BasedOn="{StaticResource CalendarCell}">
+      <Style.Triggers>
+        <Trigger Property="IsInactive" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
+        </Trigger>
+        <Trigger Property="HasSelectedDays" Value="True">
+          <Setter Property="Background" Value="{DynamicResource Selected}"/>
+          <Setter Property="Foreground" Value="{DynamicResource OnSelected}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="CalendarPanel" TargetType="CalendarItem">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CalendarItem">
+            <ControlTemplate.Resources>
+              <DataTemplate x:Key="{x:Static CalendarItem.DayTitleTemplateResourceKey}">
+                <TextBlock Text="{Binding}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </DataTemplate>
+            </ControlTemplate.Resources>
+            <StackPanel Name="PART_Root" Width="324">
+              <DockPanel Margin="0,0,0,4">
+                <Button Name="PART_PreviousButton" Content="❮" Width="36" Padding="4" Focusable="False"
+                        AutomationProperties.Name="Previous period" ToolTip="Previous"/>
+                <Button Name="PART_NextButton" Content="❯" Width="36" Padding="4" Focusable="False"
+                        DockPanel.Dock="Right" AutomationProperties.Name="Next period" ToolTip="Next"/>
+                <Button Name="PART_HeaderButton" Margin="6,0" Padding="4" FontWeight="SemiBold"
+                        Focusable="False" ToolTip="Choose a month or year"/>
+              </DockPanel>
+              <Grid Height="224">
+                <Grid Name="PART_MonthView">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                    <RowDefinition/><RowDefinition/><RowDefinition/>
+                  </Grid.RowDefinitions>
+                </Grid>
+                <Grid Name="PART_YearView" Visibility="Hidden">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                </Grid>
+              </Grid>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=Calendar}}" Value="Year">
+                <Setter TargetName="PART_MonthView" Property="Visibility" Value="Hidden"/>
+                <Setter TargetName="PART_YearView" Property="Visibility" Value="Visible"/>
+              </DataTrigger>
+              <DataTrigger Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=Calendar}}" Value="Decade">
+                <Setter TargetName="PART_MonthView" Property="Visibility" Value="Hidden"/>
+                <Setter TargetName="PART_YearView" Property="Visibility" Value="Visible"/>
+              </DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel Name="Page" Width="350" Margin="20">
       <TextBlock Text="Set One-Time Reset" FontSize="22" FontWeight="SemiBold"/>
       <TextBlock Text="Choose a future local date and time for Daily Allowance and Weekly Pace. Pacer will return to the usual schedule after this reset."
                  Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,16"/>
       <Border Style="{DynamicResource Panel}" Padding="12">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-          <StackPanel Margin="0,0,12,0">
-            <TextBlock Text="Date (YYYY-MM-DD)" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-            <TextBox Name="Date" Style="{DynamicResource ScheduleField}" Width="162" Margin="0,8,0,0"
-                     AutomationProperties.Name="Local date" AutomationProperties.HelpText="YYYY-MM-DD"/>
-          </StackPanel>
-          <StackPanel>
-            <TextBlock Text="Time (HH:mm)" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-            <TextBox Name="Time" Style="{DynamicResource ScheduleField}" Margin="0,8,0,0"
-                     AutomationProperties.Name="Local time" AutomationProperties.HelpText="24-hour time, for example 14:30"/>
-          </StackPanel>
+        <StackPanel>
+          <Calendar Name="Date" SelectionMode="SingleDate" CalendarItemStyle="{StaticResource CalendarPanel}"
+                    CalendarDayButtonStyle="{StaticResource Day}" CalendarButtonStyle="{StaticResource Period}"
+                    Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}"
+                    AutomationProperties.Name="Local reset date" AutomationProperties.HelpText="Use the arrow keys to choose a day or Page Up and Page Down to change months."/>
+          <Border Height="1" Background="{DynamicResource Edge}" Margin="0,10"/>
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right">
+              <TextBlock Text="Time (HH:mm)" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+              <TextBox Name="Time" Style="{DynamicResource ScheduleField}" Margin="0,6,0,0"
+                       AutomationProperties.Name="Local time" AutomationProperties.HelpText="24-hour time, for example 14:30"/>
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+              <TextBlock Text="Selected date" Foreground="{DynamicResource Secondary}"/>
+              <TextBlock Name="SelectedDay" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                         AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+          </DockPanel>
         </StackPanel>
       </Border>
       <TextBlock Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,12,0,0" Padding="8,5"

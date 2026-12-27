@@ -1325,6 +1325,15 @@ def run():
     def check_reset():
         from datetime import date, timedelta
         reset = app.full.reset
+
+        def select(day):
+            reset.date.select_month(day.month - 1, day.year)
+            reset.date.select_day(day.day)
+
+        def selected():
+            year, month, day = reset.date.get_date()
+            return date(year, month + 1, day).isoformat() + " " + reset.clock.get_text()
+
         assert reset.get_mapped() and reset.get_child().get_text() == "Weekly reset"
         with patch.object(reset.menu, "popup_at_pointer") as popup:
             assert not reset.press(reset, SimpleNamespace(button=1))
@@ -1337,35 +1346,40 @@ def run():
         yield
         assert reset.picker.get_modal() and reset.picker.get_focus() == reset.date
         assert reset.picker.get_widget_for_response(Gtk.ResponseType.REJECT) is None
-        assert reset.date.get_text() + " " + reset.clock.get_text() == app.data["ResetDefault"]
+        assert isinstance(reset.date, Gtk.Calendar) and reset.date.get_mapped()
+        assert reset.date.get_accessible().get_name() == "Reset date"
+        assert selected() == app.data["ResetDefault"]
         reset.clock.set_text("24:00")
         reset.picker.response(Gtk.ResponseType.OK)
         assert reset.notice.get_visible() and "reset" not in app.pending
         reset.clock.set_text("1234")
-        for invalid in ("2000-02-30", "2000-01-01"):
-            reset.date.set_text(invalid)
-            reset.picker.response(Gtk.ResponseType.OK)
-            yield
-            assert reset.notice.get_visible() and reset.picker.get_sensitive()
-            assert app.data["OneTimeReset"] is None and app.data["ResetError"]
+        select(date.today() - timedelta(days=1))
+        reset.picker.response(Gtk.ResponseType.OK)
+        yield
+        assert reset.notice.get_visible() and reset.picker.get_sensitive()
+        assert app.data["OneTimeReset"] is None and app.data["ResetError"]
 
         normal = app.data["Texts"]["Reset"]
-        for days in (12, 1):
-            day = (date.today() + timedelta(days=days)).isoformat()
-            reset.date.set_text(day)
+        for days in (40, 1):
+            day = date.today() + timedelta(days=days)
+            select(day)
+            assert not reset.notice.get_visible()
+            expected = day.isoformat() + " 12:34"
             reset.picker.response(Gtk.ResponseType.OK)
             yield
-            assert reset.picker is None and app.data["OneTimeReset"] == day + " 12:34"
+            assert reset.picker is None and app.data["OneTimeReset"] == expected
             app.refresh()
             while "refresh" in app.pending or app.data["Checking"]:
                 yield
-            assert app.data["Remaining"] == 45 and app.data["OneTimeReset"] == day + " 12:34"
+            assert app.data["Remaining"] == 45 and app.data["OneTimeReset"] == expected
             assert app.full.labels["Reset"].get_text() != normal
             action.activate()
-            assert reset.date.get_text() == day and reset.clock.get_text() == "12:34"
+            assert selected() == expected
+        select(date.today() + timedelta(days=60))
         reset.picker.response(Gtk.ResponseType.CANCEL)
-        assert reset.picker is None and app.data["OneTimeReset"] and "reset" not in app.pending
+        assert reset.picker is None and app.data["OneTimeReset"] == expected and "reset" not in app.pending
         action.activate()
+        assert selected() == expected
         reset.picker.get_widget_for_response(Gtk.ResponseType.REJECT).clicked()
         yield
         assert reset.picker is None and app.data["OneTimeReset"] is None
@@ -1876,7 +1890,8 @@ def run():
             save.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             reset.clock.set_sensitive(False)
             yield
-            assert reset.picker.get_focus() == reset.date and reset.date.get_selection_bounds()
+            assert reset.picker.get_focus() == reset.date and reset.date.get_mapped()
+            assert reset.date.get_date()[2] > 0
             assert save.get_state_flags() & Gtk.StateFlags.PRELIGHT and not reset.clock.is_sensitive()
             snapshot("one-time-reset-" + theme_id, reset.picker)
             reset.picker.response(Gtk.ResponseType.CANCEL)
