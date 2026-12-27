@@ -41,8 +41,10 @@ namespace Pacer
         {
             string alert = null;
             string themeError = null;
+            string resetError = null;
             object themes = null;
             bool compact = command[0] == "compact";
+            budget.ExpireReset(DateTimeOffset.Now);
             switch (command[1])
             {
                 case "weekly": case "daily": mode.Set(command[1] == "weekly"); break;
@@ -57,6 +59,17 @@ namespace Pacer
                     int seconds;
                     if (command.Length == 3 && int.TryParse(command[2], NumberStyles.None,
                         CultureInfo.InvariantCulture, out seconds)) forecast.Select(seconds);
+                    break;
+                case "reset":
+                    if (command.Length != 3) break;
+                    TimeZoneInfo.ClearCachedData();
+                    var edited = DateTimeOffset.Now;
+                    resetError = budget.SetReset(command[2], edited);
+                    if (resetError == null)
+                    {
+                        var cutoff = RefreshPolicy.Next(budget.Last, edited, error != null);
+                        if (cutoff < due) due = cutoff;
+                    }
                     break;
                 case "allowance":
                     if (command.Length != 3) break;
@@ -111,27 +124,32 @@ namespace Pacer
                 reading = Task.Run(() => CodexReader.Read(stop.Token));
             }
             var theme = catalog.Find(appearance.ThemeId);
-            string notices = string.Join(" ", budget.Warning, mode.Weekly ? null : budget.TimeWarning,
+            var displayTime = DateTimeOffset.Now;
+            budget.ExpireReset(displayTime);
+            string notices = string.Join(" ", budget.Warning, budget.ResetWarning, mode.Weekly ? null : budget.TimeWarning,
                 mode.Weekly ? null : budget.RolloverWarning,
                 tray.Warning, stacking.Warning, compactLock.Warning, forecast.Warning, appearance.Warning,
                 catalog.Warning, appearance.ThemeId != null && theme == null ?
                 "Saved theme unavailable. Using System Default." : null).Trim();
-            var displayTime = DateTimeOffset.Now;
             var view = new PacingDisplay(budget.Last, displayTime, reading != null, error,
-                notices, mode, compact, budget.AllowanceTime);
+                notices, mode, compact, budget.AllowanceTime, budget.CustomEnd);
             // Weekly guidance uses different line breaks in the narrow card.
             if (command[0] == "both" && mode.Weekly)
                 view.Texts["CompactGoal"] = new PacingDisplay(budget.Last, displayTime, reading != null,
-                    error, notices, mode, true, budget.AllowanceTime).Texts["Goal"];
+                    error, notices, mode, true, budget.AllowanceTime, budget.CustomEnd).Texts["Goal"];
+            var initial = budget.ResetDefault(displayTime);
+            var tick = reading != null ? displayTime.AddMilliseconds(200) : due;
+            if (budget.CustomEnd < tick) tick = budget.CustomEnd.Value;
             return new {
                 ForecastSample = PacingDisplay.ResetLead + PacingDisplay.ResetResult,
                 view.Texts, view.Fraction, view.Remaining, view.Target, view.TrayLabel, Hint = view.Tip.Text,
                 budget.Rollover, view.CanRollover, view.StandardAdvice, view.DailyHint,
                 mode.Weekly, tray.ShowPoints, stacking.AlwaysOnTop, compactLock.Locked, budget.AllowanceTime, budget.TimeWarning,
+                ResetError = resetError, ResetDefault = initial, OneTimeReset = budget.CustomEnd.HasValue ? initial : null,
                 ResetMinute = budget.Last == null ? (int?)null : (int)budget.Last.Reset.LocalDateTime.TimeOfDay.TotalMinutes,
                 // Check pending work promptly, then return to the normal display cadence.
                 ForecastSeconds = forecast.Seconds,
-                TickDelay = reading != null ? 200 : forecast.Delay(DateTimeOffset.Now, due),
+                TickDelay = forecast.Delay(displayTime, tick),
                 Checking = reading != null, Alert = alert,
                 ThemeError = themeError, Themes = themes,
                 Theme = theme != null ? theme.Id : appearance.Dark == null ? "system" : appearance.Dark.Value ? "dark" : "light"

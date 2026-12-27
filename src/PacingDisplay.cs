@@ -25,14 +25,14 @@ namespace Pacer
         readonly bool compact;
 
         internal PacingDisplay(Plan last, DateTimeOffset now, bool checking, string error,
-            string warning, ModeChoice mode, bool compact, int? allowanceTime = null)
+            string warning, ModeChoice mode, bool compact, int? allowanceTime = null, DateTimeOffset? oneTimeReset = null)
         {
             this.compact = compact;
             bool weekly = mode != null && mode.Weekly;
             string modeWarning = mode == null ? null : mode.Warning;
             Text("Heading", Heading(weekly));
             Text("NextLabel", NextLabel(weekly));
-            bool expired = last == null || now < last.Checked || now >= last.Reset;
+            bool expired = last == null || now < last.Checked || now >= last.Reset || now >= last.ReportedReset;
             bool stale = error != null || (last != null && now - last.Checked >= MaxAge);
             var pace = expired || stale ? null : new WeeklyPace(last, now);
             var daily = expired || now >= last.NextDay ? null : last;
@@ -52,10 +52,12 @@ namespace Pacer
             Text("Status", checking ? "Checking Codex…" : p == null ? "No current reading" :
                 (stale ? "Last read " : "Updated ") + p.Checked.LocalDateTime.ToShortTimeString());
 
-            int days = p == null ? 0 : weekly ? Math.Min(7, (int)Math.Ceiling((p.Reset - now).TotalDays)) : p.Days;
+            int days = p == null ? 0 : weekly ? (int)Math.Ceiling((p.Reset - now).TotalDays) : p.Days;
+            if (weekly && p != null && p.Reset == p.ReportedReset) days = Math.Min(7, days);
             Text("Days", days == 0 ? "Weekly plan" : days == 1 ? "Final day" : days + " days left");
             Text("Weekly", p == null ? "—" : Points(p.Remaining) + "%");
-            Text("Reset", p == null ? "—" : When(p.Reset));
+            Text("Reset", oneTimeReset > now ? When(oneTimeReset.Value, oneTimeReset.Value.LocalDateTime.Year != now.LocalDateTime.Year)
+                : p == null ? "—" : When(p.Reset));
             if (!weekly)
             {
                 // A weekly reset always takes precedence over a later custom time.
@@ -104,18 +106,19 @@ namespace Pacer
                 "Stop at   " + Points(plan.Target) + "%";
         }
 
-        static string When(DateTimeOffset time)
+        static string When(DateTimeOffset time, bool showYear = false)
         {
-            return time.LocalDateTime.ToString("ddd, MMM d", CultureInfo.CurrentCulture) + "  ·  " + time.LocalDateTime.ToShortTimeString();
+            var local = time.LocalDateTime;
+            return local.ToString(showYear ? "MMM d, yyyy" : "ddd, MMM d", CultureInfo.CurrentCulture) + "  ·  " + local.ToShortTimeString();
         }
 
         static string Duration(TimeSpan span)
         {
-            int minutes = (int)Math.Ceiling(span.TotalMinutes);
+            long minutes = (long)Math.Ceiling(span.TotalMinutes);
             return minutes < 60 ? minutes + " min" : minutes / 60 + "h " + minutes % 60 + "m";
         }
 
-        static string Amount(int count, string unit)
+        static string Amount(long count, string unit)
         {
             return count + " " + unit + (count == 1 ? "" : "s");
         }
@@ -123,14 +126,14 @@ namespace Pacer
         static string EarlyBy(TimeSpan span)
         {
             if (span < TimeSpan.FromMinutes(1)) return "less than a minute";
-            int minutes = (int)Math.Round(span.TotalMinutes, MidpointRounding.AwayFromZero);
+            long minutes = (long)Math.Round(span.TotalMinutes, MidpointRounding.AwayFromZero);
             if (minutes >= 24 * 60)
             {
-                int roundedHours = (minutes + 30) / 60;
-                int rest = roundedHours % 24;
+                long roundedHours = (minutes + 30) / 60;
+                long rest = roundedHours % 24;
                 return "about " + Amount(roundedHours / 24, "day") + (rest == 0 ? "" : " and " + Amount(rest, "hour"));
             }
-            int hours = minutes / 60;
+            long hours = minutes / 60;
             minutes %= 60;
             if (hours == 0) return "about " + Amount(minutes, "minute");
             return "about " + Amount(hours, "hour") + (minutes == 0 ? "" : " and " + Amount(minutes, "minute"));

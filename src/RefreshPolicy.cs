@@ -11,7 +11,8 @@ namespace Pacer
         // redraw, a mode switch, a new week or repeated readings below zero.
         internal static string Alert(Plan previous, Plan plan, bool weekly)
         {
-            if (previous == null || plan.Reset != previous.Reset || plan.Checked < previous.Checked)
+            if (previous == null || plan.Reset != previous.Reset || plan.ReportedReset != previous.ReportedReset ||
+                plan.Checked < previous.Checked)
                 return null;
             if (weekly)
             {
@@ -33,6 +34,7 @@ namespace Pacer
             var due = now.AddMinutes(failed ? 2 : 1);
             if (last == null) return due;
             var boundary = last.NextDay > now ? last.NextDay : last.Reset;
+            if (last.ReportedReset > now && last.ReportedReset < boundary) boundary = last.ReportedReset;
             return boundary > now && boundary < due ? boundary : due;
         }
     }

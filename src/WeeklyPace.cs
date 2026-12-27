@@ -7,8 +7,6 @@ namespace Pacer
 {
     internal sealed class WeeklyPace
     {
-        const long WeekTicks = 168 * TimeSpan.TicksPerHour;
-
         internal decimal Target { get; private set; }
         internal decimal Points { get; private set; }
         internal bool Warning { get { return Points <= 0m; } }
@@ -25,13 +23,14 @@ namespace Pacer
             // DateTimeOffset subtraction measures real time across clock changes.
             // Plan tolerates slight clock skew, but the reference never exceeds 100%.
             long ticks = (plan.Reset - now).Ticks;
-            long elapsed = WeekTicks - ticks;
+            long windowTicks = plan.WindowLength.Ticks;
+            long elapsed = windowTicks - ticks;
             JustStarted = elapsed < TimeSpan.TicksPerMinute;
-            Target = Math.Min(100m, 100m * ticks / WeekTicks);
+            Target = Math.Min(100m, 100m * ticks / windowTicks);
             Points = plan.Remaining - Target;
             if (Points < 0m)
             {
-                decimal ticksToEven = ticks - plan.Remaining * WeekTicks / 100m;
+                decimal ticksToEven = ticks - plan.Remaining * windowTicks / 100m;
                 UntilEven = TimeSpan.FromTicks((long)Math.Ceiling(ticksToEven));
                 CanRecover = UntilEven.Ticks < ticks;
             }

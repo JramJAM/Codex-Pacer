@@ -99,12 +99,11 @@ namespace Pacer
             return TimeZoneInfo.ConvertTime(new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(wall, zone)), zone);
         }
 
-        // Full local days have equal weight. At either edge of the 168-hour
-        // window, only the part inside the week receives a share.
+        // Full local days have equal weight. Only the two edges need prorating.
         internal static DateTimeOffset PeriodWeights(DateTimeOffset at, DateTimeOffset reset, TimeZoneInfo zone,
-            int minutes, out decimal first, out decimal total)
+            int minutes, out decimal first, out decimal total, DateTimeOffset? windowStart = null)
         {
-            var weekStart = reset.AddHours(-168);
+            var weekStart = windowStart ?? reset.AddHours(-168);
             var wall = TimeZoneInfo.ConvertTime(at, zone).Date.AddMinutes(minutes);
             if (Local(wall, zone) > at) wall = wall.AddDays(-1);
             var start = Local(wall, zone);
@@ -112,6 +111,23 @@ namespace Pacer
             var next = reset;
             while (start < reset)
             {
+                if (total > 0)
+                {
+                    int whole = (reset.Date - wall.Date).Days - 1;
+                    if (whole > 0)
+                    {
+                        total += whole;
+                        wall = wall.AddDays(whole);
+                        start = Local(wall, zone);
+                    }
+                }
+                if (wall.Date == DateTime.MaxValue.Date)
+                {
+                    decimal final = (decimal)(reset - start).Ticks / TimeSpan.TicksPerDay;
+                    if (total == 0) first = final;
+                    total += final;
+                    break;
+                }
                 wall = wall.AddDays(1);
                 var end = Local(wall, zone);
                 var from = start < weekStart ? weekStart : start;

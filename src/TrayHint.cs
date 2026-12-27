@@ -55,7 +55,7 @@ namespace Pacer
         static string EarlyBy(TimeSpan span)
         {
             if (span.TotalMinutes < 1) return "<1m";
-            int minutes = (int)Math.Round(span.TotalMinutes, MidpointRounding.AwayFromZero);
+            long minutes = (long)Math.Round(span.TotalMinutes, MidpointRounding.AwayFromZero);
             return (minutes < 60 ? "" : minutes / 60 + "h ") + minutes % 60 + "m";
         }
 

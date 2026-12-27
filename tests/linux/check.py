@@ -1322,6 +1322,55 @@ def run():
             yield
         check_lock(False)
 
+    def check_reset():
+        from datetime import date, timedelta
+        reset = app.full.reset
+        assert reset.get_mapped() and reset.get_child().get_text() == "Weekly reset"
+        with patch.object(reset.menu, "popup_at_pointer") as popup:
+            assert not reset.press(reset, SimpleNamespace(button=1))
+            event = SimpleNamespace(button=3)
+            assert reset.press(reset, event)
+            popup.assert_called_once_with(event)
+        action, = reset.menu.get_children()
+        assert action.get_label() == "Set One-Time Reset"
+        action.activate()
+        yield
+        assert reset.picker.get_modal() and reset.picker.get_focus() == reset.date
+        assert reset.picker.get_widget_for_response(Gtk.ResponseType.REJECT) is None
+        assert reset.date.get_text() + " " + reset.clock.get_text() == app.data["ResetDefault"]
+        reset.clock.set_text("24:00")
+        reset.picker.response(Gtk.ResponseType.OK)
+        assert reset.notice.get_visible() and "reset" not in app.pending
+        reset.clock.set_text("1234")
+        for invalid in ("2000-02-30", "2000-01-01"):
+            reset.date.set_text(invalid)
+            reset.picker.response(Gtk.ResponseType.OK)
+            yield
+            assert reset.notice.get_visible() and reset.picker.get_sensitive()
+            assert app.data["OneTimeReset"] is None and app.data["ResetError"]
+
+        normal = app.data["Texts"]["Reset"]
+        for days in (12, 1):
+            day = (date.today() + timedelta(days=days)).isoformat()
+            reset.date.set_text(day)
+            reset.picker.response(Gtk.ResponseType.OK)
+            yield
+            assert reset.picker is None and app.data["OneTimeReset"] == day + " 12:34"
+            app.refresh()
+            while "refresh" in app.pending or app.data["Checking"]:
+                yield
+            assert app.data["Remaining"] == 45 and app.data["OneTimeReset"] == day + " 12:34"
+            assert app.full.labels["Reset"].get_text() != normal
+            action.activate()
+            assert reset.date.get_text() == day and reset.clock.get_text() == "12:34"
+        reset.picker.response(Gtk.ResponseType.CANCEL)
+        assert reset.picker is None and app.data["OneTimeReset"] and "reset" not in app.pending
+        action.activate()
+        reset.picker.get_widget_for_response(Gtk.ResponseType.REJECT).clicked()
+        yield
+        assert reset.picker is None and app.data["OneTimeReset"] is None
+        assert app.full.labels["Reset"].get_text() != ""
+
     def check_allowance():
         from allowance import format_time, parse_time
         for text, minutes in (("0", 0), ("00", 0), ("2", 120), ("02", 120), (" 705 ", 425),
@@ -1537,6 +1586,7 @@ def run():
         snapshot("daily")
         check_meter(app.full.card, "dashboard-ring")
         yield from check_license("close")
+        yield from check_reset()
         yield from check_rollover()
         sample = Path.home() / "new-state"
         placement = Placement(sample)
@@ -1820,6 +1870,16 @@ def run():
             assert toolbar.picker is None and app.full.get_focus() == toolbar.palette
             assert app.style.current == theme_id
             yield from check_license("window")
+            reset = app.full.reset
+            reset.menu.get_children()[0].activate()
+            save = reset.picker.get_widget_for_response(Gtk.ResponseType.OK)
+            save.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            reset.clock.set_sensitive(False)
+            yield
+            assert reset.picker.get_focus() == reset.date and reset.date.get_selection_bounds()
+            assert save.get_state_flags() & Gtk.StateFlags.PRELIGHT and not reset.clock.is_sensitive()
+            snapshot("one-time-reset-" + theme_id, reset.picker)
+            reset.picker.response(Gtk.ResponseType.CANCEL)
             settings = app.full.settings
             settings.clicked()
             scale = settings.opacity.scale

@@ -94,16 +94,18 @@ namespace Pacer
         readonly string file, name;
         readonly Func<string, T> parse;
         readonly Func<T, string> format;
+        readonly int maxBytes;
         protected T Value { get; private set; }
         public string Warning { get; private set; }
 
         protected SavedPreference(string file, T fallback, string name, string invalid,
-            Func<string, T> parse, Func<T, string> format)
+            Func<string, T> parse, Func<T, string> format, int maxBytes = 64)
         {
             this.file = file;
             this.name = name;
             this.parse = parse;
             this.format = format;
+            this.maxBytes = maxBytes;
             Value = fallback;
             try { Value = Read(); }
             catch (FileNotFoundException) { }
@@ -118,32 +120,42 @@ namespace Pacer
 
         T Read()
         {
-            if (new FileInfo(file).Length > 64) throw new FormatException();
+            if (new FileInfo(file).Length > maxBytes) throw new FormatException();
             return parse(File.ReadAllText(file).Trim());
         }
 
         public void Set(T value)
         {
-            Value = value;
-            try
+            if (!TrySave(value))
             {
-                Save();
-                Warning = null;
-            }
-            catch (Exception error)
-            {
-                if (!(error is IOException || error is UnauthorizedAccessException)) throw;
+                Value = value;
                 Warning = "The " + name + " changed for this session only. Check folder permissions and retry.";
             }
         }
 
-        void Save()
+        protected bool TrySave(T value)
+        {
+            try
+            {
+                Save(value);
+                Value = value;
+                Warning = null;
+                return true;
+            }
+            catch (Exception error)
+            {
+                if (!(error is IOException || error is UnauthorizedAccessException)) throw;
+                return false;
+            }
+        }
+
+        void Save(T value)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temporary, format(Value));
+                File.WriteAllText(temporary, format(value));
                 if (File.Exists(file))
                 {
                     string backup = null;

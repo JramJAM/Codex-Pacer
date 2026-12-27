@@ -295,7 +295,25 @@
                 </DockPanel>
                 <Border Name="TimeDivider" Height="1" Background="{DynamicResource Edge}" Margin="0,6"/>
                 <DockPanel>
-                  <TextBlock Style="{StaticResource Symbol}" Text="&#xE787;"/>
+                  <TextBlock Name="ResetCalendar" Text="&#xE787;" Focusable="True" KeyboardNavigation.TabIndex="5"
+                             AutomationProperties.Name="Weekly reset" AutomationProperties.HelpText="Press Shift+F10 for reset options">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Symbol}">
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Style.Triggers>
+                          <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource Selected}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource OnSelected}"/>
+                          </Trigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                    <TextBlock.ContextMenu>
+                      <ContextMenu AutomationProperties.Name="Weekly reset">
+                        <MenuItem Name="SetOneTimeReset" Header="Set One-Time Reset"/>
+                      </ContextMenu>
+                    </TextBlock.ContextMenu>
+                  </TextBlock>
                   <TextBlock Text="Weekly reset" Margin="0,0,8,0"/>
                   <TextBlock Name="Reset" FontWeight="SemiBold" TextAlignment="Right"/>
                 </DockPanel>

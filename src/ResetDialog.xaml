@@ -1,0 +1,41 @@
+<!-- SPDX-FileCopyrightText: 2026 JramJAM -->
+<!-- SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause -->
+
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Set One-Time Reset" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel Name="Page" Width="350" Margin="20">
+      <TextBlock Text="Set One-Time Reset" FontSize="22" FontWeight="SemiBold"/>
+      <TextBlock Text="Choose a future local date and time for Daily Allowance and Weekly Pace. Pacer will return to the usual schedule after this reset."
+                 Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,16"/>
+      <Border Style="{DynamicResource Panel}" Padding="12">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Text="Date (YYYY-MM-DD)" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            <TextBox Name="Date" Style="{DynamicResource ScheduleField}" Width="162" Margin="0,8,0,0"
+                     AutomationProperties.Name="Local date" AutomationProperties.HelpText="YYYY-MM-DD"/>
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="Time (HH:mm)" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            <TextBox Name="Time" Style="{DynamicResource ScheduleField}" Margin="0,8,0,0"
+                     AutomationProperties.Name="Local time" AutomationProperties.HelpText="24-hour time, for example 14:30"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <TextBlock Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,12,0,0" Padding="8,5"
+                 Background="{DynamicResource Warning}" Foreground="{DynamicResource OnWarning}" AutomationProperties.LiveSetting="Assertive"/>
+      <DockPanel Margin="0,18,0,0">
+        <Button Name="Clear" Content="C_lear" MinWidth="86" AutomationProperties.HelpText="Return to the usual reset now"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button Name="Cancel" Content="_Cancel" MinWidth="86" Margin="0,0,8,0" IsCancel="True"/>
+          <Button Name="Save" Content="_Save" MinWidth="86" IsDefault="True"
+                  Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

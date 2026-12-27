@@ -18,6 +18,7 @@ namespace Pacer
     {
         internal static readonly TimeSpan MaxAge = PacingDisplay.MaxAge;
         public readonly Window Window;
+        public event Action EditReset;
         internal string TrayLabel { get; private set; }
         public Button SwitchPacing { get { return Get<Button>("SwitchPacing"); } }
         public Button ReturnDashboard { get { return Get<Button>("ReturnDashboard"); } }
@@ -133,16 +134,29 @@ namespace Pacer
         {
             ShowCompactCommand(false);
             var menu = Settings.ContextMenu;
-            menu.Resources.MergedDictionaries.Add(Window.Resources);
-            menu.PlacementTarget = Settings;
-            menu.FontSize = Window.FontSize;
-            Layout.TextScaleChanged += scale => menu.FontSize = Window.FontSize * scale;
+            ConfigureMenu(Settings, AlwaysOnTop);
+            var calendar = Get<TextBlock>("ResetCalendar");
+            var reset = Get<MenuItem>("SetOneTimeReset");
+            ConfigureMenu(calendar, reset);
+            reset.Click += delegate {
+                if (EditReset != null) EditReset();
+                calendar.Focus();
+            };
             ConfigureDailyHint();
             Settings.Click += delegate { menu.IsOpen = true; };
-            Settings.IsVisibleChanged += delegate { if (!Settings.IsVisible) menu.IsOpen = false; };
-            menu.Opened += delegate { AlwaysOnTop.Focus(); };
             Appearance = new Appearance(Window, Layout, choice, catalog);
             Window.SourceInitialized += delegate { Appearance.Apply(); };
+        }
+
+        void ConfigureMenu(FrameworkElement target, MenuItem first)
+        {
+            var menu = target.ContextMenu;
+            menu.Resources.MergedDictionaries.Add(Window.Resources);
+            menu.PlacementTarget = target;
+            menu.FontSize = Window.FontSize;
+            Layout.TextScaleChanged += scale => menu.FontSize = Window.FontSize * scale;
+            target.IsVisibleChanged += delegate { if (!target.IsVisible) menu.IsOpen = false; };
+            menu.Opened += delegate { first.Focus(); };
         }
 
         internal void ShowCompactCommand(bool open)
@@ -232,9 +246,10 @@ namespace Pacer
                 Canvas.SetLeft(marker, Math.Max(0, Math.Min(width - 4, width * shown.Target / 100 - 2)));
         }
 
-        public TrayHint Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning, int? allowanceTime = null)
+        public TrayHint Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning,
+            int? allowanceTime = null, DateTimeOffset? oneTimeReset = null)
         {
-            shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact, allowanceTime);
+            shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact, allowanceTime, oneTimeReset);
             ((ToolTip)DailyMode.ToolTip).Content = shown.DailyHint;
             System.Windows.Automation.AutomationProperties.SetHelpText(DailyMode, shown.DailyHint);
             AllowanceTime.ToolTip = "Set daily allowance time (" + (allowanceTime.HasValue ?

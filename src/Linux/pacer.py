@@ -360,6 +360,8 @@ class Pacer(Gtk.Application):
         action = self.pending.pop(0)
         if action == "allowance":
             self.allowance_saves.pop(0)(data)
+        elif action == "reset":
+            self.full.reset.saved(data["ResetError"])
         elif action in ("import-themes", "remove-theme"):
             self.full.theme.catalog_changed(data["Themes"], data["ThemeError"])
         stacking_changed = self.data is None or self.data["AlwaysOnTop"] != data["AlwaysOnTop"]

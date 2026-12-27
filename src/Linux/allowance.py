@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 JramJAM
 # SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
-"""Dashboard settings menu and local daily allowance time editor."""
+"""Dashboard settings and local time editors."""
 from datetime import datetime
 import math
 import re
@@ -41,6 +41,113 @@ def parse_time(text):
 
 def draft(editor):
     return editor.custom.get_active(), editor.entry.get_text()
+
+
+class WeeklyReset(Gtk.EventBox):
+    """Keep the existing GTK caption as the context menu target."""
+    def __init__(self, app, caption):
+        super().__init__(visible_window=False, can_focus=True, halign=Gtk.Align.START)
+        self.add(caption)
+        self.get_accessible().set_name(caption.get_text())
+        self.app = app
+        self.picker = None
+        self.saving = False
+        self.menu = Gtk.Menu()
+        self.menu.attach_to_widget(self, None)
+        action = Gtk.MenuItem.new_with_label("Set One-Time Reset")
+        action.connect("activate", self.open)
+        self.menu.append(action)
+        self.menu.show_all()
+        self.connect("button-press-event", self.press)
+        self.connect("popup-menu", self.popup)
+        self.connect_after("draw", self.draw_focus)
+
+    def draw_focus(self, widget, ctx):
+        if self.has_visible_focus():
+            Gtk.render_focus(self.get_style_context(), ctx, 0, 0,
+                             self.get_allocated_width(), self.get_allocated_height())
+
+    def press(self, widget, event):
+        if event.button != 3:
+            return False
+        self.menu.popup_at_pointer(event)
+        return True
+
+    def popup(self, widget):
+        self.menu.popup_at_widget(self, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+        self.menu.select_first(True)
+        return True
+
+    def open(self, item):
+        if self.picker:
+            self.picker.present()
+            return
+        data = self.app.data
+        dialog = Gtk.Dialog(title=item.get_label(), application=self.app, transient_for=self.get_toplevel(),
+                            modal=True, resizable=False, destroy_with_parent=True)
+        self.picker = dialog
+        dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        if data["OneTimeReset"]:
+            dialog.add_button("C_lear", Gtk.ResponseType.REJECT)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("_Save", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        dialog.connect("response", self.respond)
+        dialog.connect("destroy", lambda *_: setattr(self, "picker", None))
+        dialog.connect("delete-event", lambda *_: self.saving)
+        box = dialog.get_content_area()
+        box.set_border_width(16)
+        box.set_spacing(10)
+        box.add(Gtk.Label(label="Choose a future local time. Pacer will return to the usual schedule "
+                               "after this reset.", xalign=0, wrap=True, max_width_chars=36))
+        date, clock = data["ResetDefault"].split()
+        self.date = Gtk.Entry(text=date, activates_default=True)
+        self.clock = Gtk.Entry(text=clock, activates_default=True)
+        self.notice = Gtk.Label(xalign=0, wrap=True, max_width_chars=36, no_show_all=True)
+        for name, field in (("_Date (YYYY-MM-DD)", self.date), ("Local _time (24-hour clock)", self.clock)):
+            caption = Gtk.Label.new_with_mnemonic(name)
+            caption.set_xalign(0)
+            caption.set_mnemonic_widget(field)
+            field.get_accessible().set_name(caption.get_text())
+            field.connect("changed", lambda _: self.notice.hide())
+            box.add(caption)
+            box.add(field)
+        box.add(self.notice)
+        dialog.show_all()
+        self.date.grab_focus()
+        self.date.select_region(0, -1)
+
+    def respond(self, dialog, response):
+        if self.saving:
+            return
+        if response == Gtk.ResponseType.OK:
+            minutes = parse_time(self.clock.get_text())
+            if minutes is None:
+                self.notice.set_text("Enter a valid time from 00:00 to 23:59.")
+                self.notice.show()
+                self.clock.grab_focus()
+                return
+            value = self.date.get_text().strip() + " " + format_time(minutes)
+        elif response == Gtk.ResponseType.REJECT:
+            value = "clear"
+        else:
+            dialog.destroy()
+            return
+        self.saving = True
+        dialog.set_sensitive(False)
+        self.app.command("reset", value)
+
+    def saved(self, error):
+        self.saving = False
+        if not self.picker:
+            return
+        if error:
+            self.picker.set_sensitive(True)
+            self.notice.set_text(error)
+            self.notice.show()
+            self.date.grab_focus()
+        else:
+            self.picker.destroy()
 
 
 class AllowanceMenu(Gtk.Menu):

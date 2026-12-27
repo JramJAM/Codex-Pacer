@@ -20,14 +20,7 @@ namespace Pacer
         internal static void Show(Window owner, Appearance appearance, int? minutes, DateTimeOffset? reset,
             Func<int?, bool> save)
         {
-            Window dialog;
-            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AllowanceDialog.xaml"))
-                dialog = (Window)XamlReader.Load(stream);
-            // A tray-only launch may not have created the dashboard HWND yet.
-            if (owner.IsVisible) dialog.Owner = owner;
-            else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            dialog.Resources.MergedDictionaries.Add(owner.Resources);
-            var page = (StackPanel)dialog.FindName("Page");
+            var dialog = ScheduleDialog.Load(owner, "AllowanceDialog.xaml");
             var automatic = (RadioButton)dialog.FindName("Automatic");
             var custom = (RadioButton)dialog.FindName("Custom");
             var hint = (TextBlock)dialog.FindName("Hint");
@@ -69,14 +62,46 @@ namespace Pacer
                     value = Parse(time.Text);
                     if (!value.HasValue)
                     {
-                        Error(notice, "Enter a time from 00:00 to 23:59. Try 2, 930 or 14:30.", time);
+                        ScheduleDialog.Error(notice, "Enter a time from 00:00 to 23:59. Try 2, 930 or 14:30.", time);
                         return;
                     }
                 }
                 if (save(value)) dialog.DialogResult = true;
-                else Error(notice, "Could not save the time. Check your settings folder permissions and try again.");
+                else ScheduleDialog.Error(notice, "Could not save the time. Check your settings folder permissions and try again.");
             }));
 
+            ScheduleDialog.Show(owner, appearance, dialog);
+        }
+
+        internal static int? Parse(string text)
+        {
+            var match = Regex.Match(text.Trim(), @"\A([0-9]{1,2})(?::?([0-9]{2}))?\z");
+            if (!match.Success) return null;
+            int hour = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+            int minute = match.Groups[2].Success ?
+                int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+            if (hour > 23 || minute > 59) return null;
+            return hour * 60 + minute;
+        }
+    }
+
+    internal static class ScheduleDialog
+    {
+        internal static Window Load(Window owner, string resource)
+        {
+            Window dialog;
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
+                dialog = (Window)XamlReader.Load(stream);
+            // A tray-only launch may not have created the dashboard HWND yet.
+            if (owner.IsVisible) dialog.Owner = owner;
+            else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            dialog.Resources.MergedDictionaries.Add(owner.Resources);
+            return dialog;
+        }
+
+        internal static void Show(Window owner, Appearance appearance, Window dialog)
+        {
+            var page = (StackPanel)dialog.FindName("Page");
             Action apply = delegate {
                 double scale = appearance.StyleDialog(dialog);
                 page.LayoutTransform = new ScaleTransform(scale, scale);
@@ -99,18 +124,7 @@ namespace Pacer
             }
         }
 
-        internal static int? Parse(string text)
-        {
-            var match = Regex.Match(text.Trim(), @"\A([0-9]{1,2})(?::?([0-9]{2}))?\z");
-            if (!match.Success) return null;
-            int hour = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-            int minute = match.Groups[2].Success ?
-                int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
-            if (hour > 23 || minute > 59) return null;
-            return hour * 60 + minute;
-        }
-
-        static void Error(TextBlock notice, string message, TextBox field = null)
+        internal static void Error(TextBlock notice, string message, TextBox field = null)
         {
             notice.Text = message;
             notice.Visibility = Visibility.Visible;

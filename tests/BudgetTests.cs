@@ -27,11 +27,114 @@ namespace Pacer
                 TestRolloverEligibility(Path.Combine(directory, "eligibility"));
                 TestRolloverClock(Path.Combine(directory, "rollover-time"));
                 TestDailyHint(Path.Combine(directory, "daily-hint"));
+                TestOneTimeReset(Path.Combine(directory, "reset"));
             }
             finally
             {
                 Directory.Delete(directory, true);
             }
+        }
+
+        static void TestOneTimeReset(string directory)
+        {
+            var utc = TimeZoneInfo.Utc;
+            var now = new DateTimeOffset(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+            var reported = now.AddDays(4);
+            var end = now.AddDays(12);
+            Func<DateTimeOffset, Budget> restart = at => new Budget(directory, utc, now: at);
+            var budget = restart(now);
+            Check(budget.SetReset("2030-01-13 09:00", now) == null && budget.Last == null,
+                "set without an observation");
+            var empty = new PacingDisplay(null, now, false, null, null, null, false, null, budget.CustomEnd);
+            Check(empty.Texts["Reset"] != "—" && empty.TrayLabel == "?", "deadline alone cannot supply a balance");
+            budget = restart(now);
+            var p = budget.Update(new Reading(60, reported), now);
+            Check(p.Reset == end && p.ReportedReset == reported && p.Days == 12 && p.Allowance == 5 &&
+                p.NextDay == now.AddDays(1), "twelve daily shares");
+            var pace = new WeeklyPace(p, now);
+            Check(pace.Target == 80 && pace.Points == -20 && pace.UntilEven == TimeSpan.FromDays(3) &&
+                pace.RunOut == now.AddDays(4.5), "real week start through extended deadline");
+            var mode = new ModeChoice(directory);
+            mode.Set(true);
+            var display = new PacingDisplay(p, now, false, null, null, mode, false);
+            Check(display.Texts["Days"] == "12 days left" && display.Texts["Next"] == "288h 0m",
+                "extended countdown is not capped");
+            var later = now.AddMinutes(1);
+            p = budget.Update(new Reading(57, reported), later);
+            Check(p.Left == 2 && p.Reset == end && p.Checked == later, "ordinary refresh keeps spending");
+            string path = Path.Combine(directory, "budget.txt");
+            string saved = File.ReadAllText(path);
+            foreach (string bad in new[] { "2030-02-30 00:00", "2030-01-02 24:00", "2030-01-01 09:01",
+                "2029-12-31 23:59", "", "clear " })
+                Check(budget.SetReset(bad, later) != null && budget.Last == p, "bad edit keeps active reset");
+            Check(budget.SetReset("2030-01-03 09:00", later) == null && budget.Last.Allowance == 30 &&
+                budget.Last.Left == 27 && budget.Last.Checked == later && File.ReadAllText(path) == saved,
+                "shorten without changing real balance or granting spent points");
+            budget = restart(later);
+            Check(budget.Last.Reset == now.AddDays(2) && budget.Last.Left == 27 &&
+                new WeeklyPace(budget.Last, later).Target < 40, "restart restores shorter plan");
+            Check(budget.SetReset("clear", later) == null && budget.Last.Reset == reported &&
+                budget.Last.Left == 12 && restart(later).CustomEnd == null, "clear restores normal opening");
+
+            var early = now.AddHours(2);
+            Check(budget.SetReset("2030-01-01 11:00", later) == null &&
+                RefreshPolicy.Next(budget.Last, early.AddSeconds(-1), true) == early, "wake for early expiry");
+            budget.ExpireReset(early);
+            Check(budget.Last.Reset == reported && budget.Last.Left == 12 && budget.Last.Checked == later &&
+                restart(early).CustomEnd == null, "open expiry uses original schedule and cached observation");
+            budget.SetReset("2030-01-01 11:00", later);
+            budget = restart(early.AddMinutes(1));
+            Check(budget.CustomEnd == null && budget.Last.Reset == reported && budget.Last.Remaining == 57,
+                "expire while closed");
+
+            budget.SetReset("2030-01-13 12:00", early);
+            p = budget.Update(new Reading(54, reported), now.AddHours(3));
+            Check(p.Opening == 54 && p.NextDay == now.AddHours(27), "temporary day opens on its own clock");
+            p = budget.Update(new Reading(52, reported), now.AddDays(1));
+            budget = restart(p.Checked);
+            Check(budget.Last.Opening == 54 && budget.Last.Remaining == 52, "two different openings survive restart");
+            budget.SetReset("clear", p.Checked);
+            Check(budget.Last.Opening == 52 && budget.Last.NextDay == now.AddDays(2), "normal day advanced in background");
+            budget.SetReset("2030-01-13 12:00", p.Checked);
+            var before = budget.Update(new Reading(2, reported), reported.AddSeconds(-10));
+            Check(RefreshPolicy.Next(before, before.Checked, false) == reported &&
+                new PacingDisplay(before, reported, true, null, null, mode, false, null, budget.CustomEnd).TrayLabel == "?",
+                "never extend the validity of a real observation");
+            p = budget.Update(new Reading(99, reported.AddDays(7)), reported);
+            Check(p.Reset == end.AddHours(3) && p.Opening == 99 && p.Remaining == 99 &&
+                RefreshPolicy.Alert(before, p, true) == null, "real renewal keeps chosen end and takes new balance");
+            budget.ExpireReset(p.Reset);
+            Check(budget.Last.Reset == reported.AddDays(7), "return to most recent reported schedule");
+
+            budget = restart(now);
+            budget.Update(new Reading(60, reported), now);
+            budget.SetAllowanceTime(21 * 60, now);
+            budget.SetReset("2030-01-13 09:00", now);
+            Check(budget.Last.NextDay == now.AddHours(12) && budget.Last.Allowance == 4.8m,
+                "custom clock keeps a full current share and a final half share");
+            budget.SetReset("9999-12-30 12:30", now);
+            Check(budget.Last.Days > 2000000 && budget.Last.Allowance > 0 &&
+                new WeeklyPace(budget.Last, now).UntilEven.TotalDays > 1000000, "distant dates remain usable");
+            var east = TimeZoneInfo.FindSystemTimeZoneById(Environment.OSVersion.Platform == PlatformID.Unix ?
+                "America/New_York" : "Eastern Standard Time");
+            var local = new Budget(Path.Combine(directory, "local"), east, now: now);
+            Check(local.SetReset("2030-03-10 02:30", now) != null &&
+                local.SetReset("2030-11-03 01:30", now) == null &&
+                local.CustomEnd.Value.Offset == TimeSpan.FromHours(-5), "reject DST gap and choose later repeated minute");
+            var missed = new Budget(Path.Combine(directory, "missed"), utc, now: now);
+            missed.Update(new Reading(70, reported), now);
+            var next = now.AddDays(1);
+            missed.SetReset("2030-01-04 11:00", next);
+            Check(missed.Last.NextDay <= next && missed.Update(new Reading(40, reported), next).Opening == 40,
+                "editing after a missed cutoff waits for a new opening balance");
+            var blocked = Path.Combine(directory, "blocked");
+            File.WriteAllText(blocked, "fixture");
+            Check(new Budget(blocked, utc, now: now).SetReset("2030-01-02 09:00", now) != null,
+                "failed write reports an error");
+            File.WriteAllText(Path.Combine(directory, "one-time-reset.txt"), "invalid");
+            var restored = restart(now);
+            Check(restored.ResetWarning != null && restored.CustomEnd == null && restored.Last.Reset == reported,
+                "bad reset state leaves the regular budget readable");
         }
 
         private static void TestPacing(string directory)

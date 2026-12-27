@@ -6,7 +6,7 @@ import math
 import cairo
 from gi.repository import Gtk, Gdk, GLib, Pango
 from integration import TITLE
-from allowance import SettingsButton
+from allowance import SettingsButton, WeeklyReset
 from appearance import Appearance, tab_between
 from license_view import LicenseView
 from placement import clamp
@@ -443,7 +443,8 @@ class Dashboard(Gtk.ApplicationWindow):
         self.track.connect("draw", self.bar)
         main.add(self.track)
         main.add(row(self.labels["NextLabel"], self.labels["Next"]))
-        main.add(row(label("Weekly reset"), self.labels["Reset"]))
+        self.reset = WeeklyReset(app, label("Weekly reset"))
+        main.add(row(self.reset, self.labels["Reset"]))
         main.add(Gtk.Separator())
         settings = Gtk.Box(spacing=6)
         self.settings = SettingsButton(self, app)

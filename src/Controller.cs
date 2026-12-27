@@ -122,6 +122,7 @@ namespace Pacer
                 e.Handled = true;
             };
             view.AllowanceTime.Click += delegate { EditAllowanceTime(); view.Settings.Focus(); };
+            view.EditReset += EditReset;
             view.Hide.Click += delegate { Hide(); };
             view.SwitchPacing.Click += delegate {
                 if (view.Layout.IsCompact && !Locked) ChangeMode(!mode.Weekly);
@@ -172,8 +173,10 @@ namespace Pacer
 
         void ScheduleTick()
         {
-            timer.Interval = task == null ? TimeSpan.FromMilliseconds(forecast.Delay(DateTimeOffset.Now, due)) :
-                TimeSpan.FromSeconds(forecast.Seconds);
+            var now = DateTimeOffset.Now;
+            var tick = task == null ? due : now.AddSeconds(forecast.Seconds);
+            if (budget.CustomEnd < tick) tick = budget.CustomEnd.Value;
+            timer.Interval = TimeSpan.FromMilliseconds(forecast.Delay(now, tick));
         }
 
         void UpdateIcon()
@@ -308,6 +311,18 @@ namespace Pacer
             Draw();
         }
 
+        void EditReset()
+        {
+            var now = DateTimeOffset.Now;
+            budget.ExpireReset(now);
+            ResetDialog.Show(Window, Appearance, budget.ResetDefault(now), budget.CustomEnd.HasValue, input => {
+                var edited = DateTimeOffset.Now;
+                string problem = budget.SetReset(input, edited);
+                if (problem == null) RedrawSchedule(edited);
+                return problem;
+            });
+        }
+
         void EditAllowanceTime()
         {
             AllowanceDialog.Show(Window, Appearance, budget.AllowanceTime,
@@ -318,13 +333,18 @@ namespace Pacer
         {
             var now = DateTimeOffset.Now;
             if (!budget.SetAllowanceTime(minutes, now)) return false;
+            RedrawSchedule(now);
+            return true;
+        }
+
+        void RedrawSchedule(DateTimeOffset now)
+        {
             // Bring the next refresh forward for an earlier cutoff without
             // postponing any pending check or treating a cached value as fresh.
             var next = RefreshPolicy.Next(budget.Last, now, error != null);
             if (next < due) due = next;
             ScheduleTick();
             DrawAt(now);
-            return true;
         }
 
         void ChangeAlwaysOnTop(object sender, RoutedEventArgs args)
@@ -449,14 +469,15 @@ namespace Pacer
         internal void DrawAt(DateTimeOffset now)
         {
             if (closing) return;
+            budget.ExpireReset(now);
             refreshItem.Enabled = task == null;
-            string warning = string.Join(" ", budget.Warning, placement.Warning, trayChoice.Warning,
+            string warning = string.Join(" ", budget.Warning, budget.ResetWarning, placement.Warning, trayChoice.Warning,
                 stacking.Warning, compactLock.Warning, forecast.Warning, view.Layout.IsCompact ? null : opacity.Notice).Trim();
             if (!mode.Weekly) warning = string.Join(" ", warning, budget.TimeWarning, budget.RolloverWarning).Trim();
-            var hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
+            var hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime, budget.CustomEnd);
             view.ShowRollover(budget.Rollover);
             if (independent != null)
-                independent.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime);
+                independent.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime, budget.CustomEnd);
             UpdateIcon();
             TrayToolTip.Set(tray, hint);
         }

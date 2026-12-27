@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -79,9 +80,79 @@ namespace Pacer
                 save.Background == owner.FindResource("Accent"), name + " live colors");
         }
 
+        static async Task CheckReset(Controller pacer)
+        {
+            var owner = pacer.Window;
+            var calendar = (TextBlock)owner.FindName("ResetCalendar");
+            var menu = calendar.ContextMenu;
+            var item = menu.Items.Cast<MenuItem>().Single();
+            Check(calendar.IsVisible && calendar.Focusable && menu.PlacementTarget == calendar &&
+                (string)item.Header == "Set One-Time Reset", "calendar-only reset menu");
+            var reset = (TextBlock)owner.FindName("Reset");
+            var normal = reset.Text;
+            string later = DateTime.Today.AddDays(12).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string earlier = DateTime.Today.AddDays(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string saved = null;
+            foreach (string step in new[] { "save", "cancel", "replace", "clear" })
+            {
+                var showing = owner.Dispatcher.InvokeAsync(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
+                await Task.Delay(120);
+                if (showing.Task.IsCompleted) await showing.Task;
+                var dialog = owner.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
+                try
+                {
+                    await WaitForSave(dialog);
+                    var date = (TextBox)dialog.FindName("Date");
+                    var time = (TextBox)dialog.FindName("Time");
+                    var notice = (TextBlock)dialog.FindName("Notice");
+                    Check(((Button)dialog.FindName("Clear")).IsVisible == (saved != null) &&
+                        (saved == null || date.Text == saved && time.Text == "14:30"), "reset reopens " + step);
+                    if (step == "save")
+                    {
+                        foreach (var theme in pacer.Appearance.Catalog.Themes)
+                        {
+                            pacer.Appearance.Select(theme);
+                            dialog.UpdateLayout();
+                            Check(date.Background == owner.FindResource("Input") &&
+                                time.Foreground == owner.FindResource("InputText"), "reset theme " + theme.Id);
+                        }
+                        pacer.Appearance.Select(null);
+                        date.Text = "2000-01-01";
+                        Submit(time, "14:30");
+                        Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "past reset rejected");
+                        date.Text = later;
+                        Submit(time, "25:00");
+                        Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "bad reset rejected");
+                        saved = later;
+                        Submit(time, "14:30");
+                    }
+                    else if (step == "cancel")
+                    {
+                        date.Text = earlier;
+                        Click(dialog, "Cancel");
+                    }
+                    else if (step == "replace")
+                    {
+                        saved = earlier;
+                        Submit(date, earlier);
+                    }
+                    else
+                    {
+                        saved = null;
+                        Click(dialog, "Clear");
+                    }
+                    Check(!dialog.IsVisible, "reset closes on " + step);
+                }
+                finally { if (dialog.IsVisible) dialog.Close(); }
+                await showing.Task;
+                Check((reset.Text == normal) == (saved == null), "reset redraw " + step);
+            }
+        }
+
         internal static async Task Run(Controller pacer, string directory)
         {
             var window = pacer.Window;
+            await CheckReset(pacer);
             var gear = (Button)window.FindName("Settings");
             var palette = (Button)window.FindName("OpenThemes");
             var position = gear.TranslatePoint(new Point(gear.ActualWidth, 0), palette);

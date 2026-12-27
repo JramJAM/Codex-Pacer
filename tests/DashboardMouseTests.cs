@@ -87,6 +87,24 @@ namespace Pacer
             timer.Start();
             try
             {
+                var calendar = (TextBlock)owner.FindName("ResetCalendar");
+                calendar.BringIntoView();
+                owner.UpdateLayout();
+                var middle = calendar.TranslatePoint(new Point(calendar.ActualWidth / 2, calendar.ActualHeight / 2), client);
+                if (client.InputHitTest(middle) != calendar)
+                    throw new Exception("Calendar icon is not a separate hit target.");
+                var device = PresentationSource.FromVisual(client).CompositionTarget.TransformToDevice.Transform(middle);
+                int point = ((int)device.Y << 16) | (int)device.X;
+                SetCapture(hwnd);
+                send(move, 0, point);
+                send(0x204, 2, point);
+                send(0x205, 0, point);
+                if (!calendar.ContextMenu.IsOpen)
+                    throw new Exception("Right-click did not open the calendar menu.");
+                calendar.ContextMenu.IsOpen = false;
+                ReleaseCapture();
+                client.ScrollToTop();
+                owner.UpdateLayout();
                 foreach (var step in new[] { "final move", "repeat", "release shift", "leave", "plain" })
                 {
                     opened = false;
