@@ -8,7 +8,7 @@
         Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
-    <ItemsPanelTemplate x:Key="Hours"><UniformGrid Columns="6"/></ItemsPanelTemplate>
+    <ItemsPanelTemplate x:Key="Hours"><UniformGrid Columns="4"/></ItemsPanelTemplate>
     <ItemsPanelTemplate x:Key="Minutes"><UniformGrid Columns="10"/></ItemsPanelTemplate>
     <Style x:Key="TimeOption" TargetType="MenuItem">
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -176,7 +176,7 @@
             <StackPanel DockPanel.Dock="Right">
               <TextBlock Text="Local time" FontWeight="SemiBold"/>
               <TextBox Name="Time" Style="{DynamicResource ScheduleField}" Margin="0,5,0,0" FontSize="17"
-                       AutomationProperties.Name="Local time" AutomationProperties.HelpText="Enter 4pm, 915am or 16:00, or use the hour and minute buttons."/>
+                       AutomationProperties.Name="Local time" AutomationProperties.HelpText="Enter 4pm, 915am or 16:00, or use the hour, minute and AM/PM buttons."/>
             </StackPanel>
             <StackPanel Margin="0,0,10,0">
               <TextBlock Text="Date (YYYY-MM-DD)" FontWeight="SemiBold"/>
@@ -184,15 +184,20 @@
                        AutomationProperties.Name="Local date" AutomationProperties.HelpText="Enter a date, tomorrow, next Friday or tomorrow 4pm."/>
             </StackPanel>
           </DockPanel>
-          <UniformGrid Columns="2" Margin="0,10,0,0">
-            <Button Name="Hour" Padding="6,5" Margin="0,0,5,0" AutomationProperties.HelpText="Choose an hour from 00 to 23">
+          <UniformGrid Columns="3" Margin="0,10,0,0">
+            <Button Name="Hour" Padding="6,5" Margin="0,0,5,0" AutomationProperties.HelpText="Choose an hour from 1 to 12">
               <Button.ContextMenu>
                 <ContextMenu ItemsPanel="{StaticResource Hours}" Placement="Bottom" AutomationProperties.Name="Hour"/>
               </Button.ContextMenu>
             </Button>
-            <Button Name="Minute" Padding="6,5" Margin="5,0,0,0" AutomationProperties.HelpText="Choose a minute from 00 to 59">
+            <Button Name="Minute" Padding="6,5" Margin="0" AutomationProperties.HelpText="Choose a minute from 00 to 59">
               <Button.ContextMenu>
                 <ContextMenu ItemsPanel="{StaticResource Minutes}" Placement="Bottom" AutomationProperties.Name="Minute"/>
+              </Button.ContextMenu>
+            </Button>
+            <Button Name="Meridiem" Padding="6,5" Margin="5,0,0,0" AutomationProperties.HelpText="Choose AM or PM">
+              <Button.ContextMenu>
+                <ContextMenu Placement="Bottom" AutomationProperties.Name="AM or PM"/>
               </Button.ContextMenu>
             </Button>
           </UniformGrid>

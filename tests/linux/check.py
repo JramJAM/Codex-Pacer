@@ -1333,8 +1333,12 @@ def run():
         def selected():
             year, month, day = reset.date.get_date()
             assert reset.day.get_text() == date(year, month + 1, day).isoformat()
-            assert reset.clock.get_text() == reset.hour.get_active_text() + ":" + reset.minute.get_active_text()
-            return reset.day.get_text() + " " + reset.clock.get_text()
+            hour = reset.hour.get_active_text()
+            minute = reset.minute.get_active_text()
+            period = reset.period.get_active_text()
+            assert reset.clock.get_text() == f"{hour}:{minute} {period}"
+            hour24 = int(hour) % 12 + (12 if period == "PM" else 0)
+            return f"{reset.day.get_text()} {hour24:02d}:{minute}"
 
         def blur(entry):
             # A headless GTK test window may not have real desktop focus.
@@ -1354,18 +1358,39 @@ def run():
         assert reset.picker.get_widget_for_response(Gtk.ResponseType.REJECT) is None
         assert isinstance(reset.date, Gtk.Calendar) and reset.date.get_mapped()
         assert reset.date.get_accessible().get_name() == "Reset date"
-        assert len(reset.hour.get_model()) == 24 and len(reset.minute.get_model()) == 60
-        assert reset.hour.get_accessible().get_name() and reset.minute.get_accessible().get_name()
+        assert [row[0] for row in reset.hour.get_model()] == [str(n) for n in range(1, 13)]
+        assert [row[0] for row in reset.minute.get_model()] == [f"{n:02d}" for n in range(60)]
+        assert [row[0] for row in reset.period.get_model()] == ["AM", "PM"]
+        for combo in (reset.hour, reset.minute, reset.period):
+            assert combo.get_accessible().get_name()
+            combo.grab_focus()
+            focus = reset.picker.get_focus()
+            assert focus == combo or focus.is_ancestor(combo)
         assert selected() == app.data["ResetDefault"]
+        reset.hour.set_active(11)
+        reset.minute.set_active(0)
+        reset.period.set_active(0)
+        assert reset.clock.get_text() == "12:00 AM" and selected().endswith(" 00:00")
+        reset.period.set_active(1)
+        assert reset.clock.get_text() == "12:00 PM" and selected().endswith(" 12:00")
+        reset.minute.set_active(59)
+        reset.period.set_active(0)
+        assert reset.clock.get_text() == "12:59 AM" and selected().endswith(" 00:59")
         tomorrow = date.today() + timedelta(days=1)
         friday = date.today() + timedelta(days=(4 - date.today().weekday()) % 7 or 7)
         for entry in (reset.day, reset.clock):
             for draft, expected in (("tomorrow 4pm", "16:00"), ("915am", "09:15"),
+                                    ("9am", "09:00"), ("245pm", "14:45"),
+                                    ("09:00", "09:00"), ("14:45", "14:45"),
+                                    ("tomorrow 23:59", "23:59"), ("00:00", "00:00"),
+                                    ("12pm", "12:00"), ("12am", "00:00"),
                                     ("9:17 PM", "21:17"), ("1234", "12:34"), ("4pm", "16:00")):
                 entry.set_text(draft)
                 blur(entry)
                 yield
                 assert selected() == tomorrow.isoformat() + " " + expected
+                if expected in ("09:00", "14:45"):
+                    assert reset.clock.get_text() == ("9:00 AM" if expected == "09:00" else "2:45 PM")
             entry.set_text("next Friday")
             blur(entry)
             yield
@@ -1376,12 +1401,12 @@ def run():
         reset.day.set_text("2027")
         blur(reset.day)
         yield
-        assert reset.day.get_text() == "2027" and reset.clock.get_text() == "16:00" and reset.notice.get_visible()
+        assert reset.day.get_text() == "2027" and reset.clock.get_text() == "4:00 PM" and reset.notice.get_visible()
         reset.day.set_text(tomorrow.isoformat())
         blur(reset.day)
         reset.clock.set_text("9")
         yield
-        assert reset.clock.get_text() == "9" and reset.hour.get_active() == 16
+        assert reset.clock.get_text() == "9" and reset.hour.get_active_text() == "4" and reset.period.get_active() == 1
         reset.clock.set_text("9:")
         blur(reset.clock)
         reset.clock.set_text("21:33")
@@ -1391,6 +1416,11 @@ def run():
         reset.minute.set_active(17)
         yield
         assert selected() == tomorrow.isoformat() + " 21:17"
+        reset.clock.set_text("22:41")
+        blur(reset.clock)
+        reset.period.set_active(0)
+        yield
+        assert selected() == tomorrow.isoformat() + " 10:41"
 
         reset.clock.set_text("24:00")
         reset.picker.response(Gtk.ResponseType.OK)
@@ -1400,7 +1430,7 @@ def run():
         blur(reset.day)
         yield
         assert reset.clock.get_text() == "24:00"
-        reset.hour.set_active(13)
+        reset.hour.set_active(0)
         yield
         assert selected() == tomorrow.isoformat() + " 13:00" and not reset.notice.get_visible()
         reset.clock.set_text("1234")
@@ -1411,12 +1441,13 @@ def run():
         assert app.data["OneTimeReset"] is None and app.data["ResetError"]
 
         normal = app.data["Texts"]["Reset"]
-        for days, time in ((40, "09:17"), (1, "09:15")):
+        for days, time in ((40, "21:17"), (1, "09:15")):
             day = date.today() + timedelta(days=days)
             if days == 40:
                 select(day)
-                reset.hour.set_active(9)
+                reset.hour.set_active(8)
                 reset.minute.set_active(17)
+                reset.period.set_active(1)
                 assert selected() == day.isoformat() + " " + time
             else:
                 # Save before the focus-out reply, after typing in both fields.
@@ -1957,6 +1988,7 @@ def run():
             assert reset.picker.get_focus() == reset.date and reset.date.get_mapped()
             assert reset.date.get_date()[2] > 0
             assert reset.day.get_mapped() and reset.hour.get_mapped() and reset.minute.get_mapped()
+            assert reset.period.get_mapped()
             assert save.get_state_flags() & Gtk.StateFlags.PRELIGHT and not reset.clock.is_sensitive()
             snapshot("one-time-reset-" + theme_id, reset.picker)
             reset.picker.response(Gtk.ResponseType.CANCEL)

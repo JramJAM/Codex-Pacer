@@ -17,7 +17,8 @@ namespace Pacer
         readonly Window dialog;
         readonly Calendar date;
         readonly TextBox dateText, time;
-        readonly Button hour, minute;
+        readonly Button hour, minute, meridiem;
+        const string TimeFormat = "h:mm tt";
         readonly TextBlock notice;
         readonly Func<string, string> save;
         DateTime value;
@@ -38,8 +39,12 @@ namespace Pacer
             dateText = (TextBox)dialog.FindName("DateText");
             time = (TextBox)dialog.FindName("Time");
             notice = (TextBlock)dialog.FindName("Notice");
-            hour = Picker("Hour", 24);
-            minute = Picker("Minute", 60);
+            hour = Picker("Hour", 12, n => (n + 1).ToString(Invariant),
+                () => (value.Hour + 11) % 12, n => (n + 1) % 12 + value.Hour / 12 * 12, n => value.Minute);
+            minute = Picker("Minute", 60, n => n.ToString("00", Invariant),
+                () => value.Minute, n => value.Hour, n => n);
+            meridiem = Picker("Meridiem", 2, n => n == 0 ? "AM" : "PM",
+                () => value.Hour / 12, n => value.Hour % 12 + n * 12, n => value.Minute);
             var clear = (Button)dialog.FindName("Clear");
             value = DateTime.ParseExact(initial, "yyyy-MM-dd HH:mm", Invariant);
             date.Language = System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
@@ -99,13 +104,13 @@ namespace Pacer
         {
             if (syncing) return true;
             bool isDate = field == dateText;
-            if (field.Text == value.ToString(isDate ? "yyyy-MM-dd" : "HH:mm", Invariant)) return true;
+            if (field.Text == value.ToString(isDate ? "yyyy-MM-dd" : TimeFormat, Invariant)) return true;
             var input = new ResetInput(field.Text, DateTime.Today, isDate);
             var error = input.Error;
             // A cross-field shortcut must not discard a second unfinished edit.
             var other = isDate ? time : dateText;
             if (error == null && (isDate ? input.Minutes.HasValue : input.Day.HasValue) &&
-                other.Text != value.ToString(isDate ? "HH:mm" : "yyyy-MM-dd", Invariant))
+                other.Text != value.ToString(isDate ? TimeFormat : "yyyy-MM-dd", Invariant))
                 error = "Finish the other field before using this shortcut.";
             if (error != null)
             {
@@ -129,13 +134,15 @@ namespace Pacer
 
         void ShowTime(int minutes)
         {
-            SetLabel(hour, minutes / 60);
+            SetLabel(hour, (minutes / 60 + 11) % 12);
+            SetLabel(meridiem, minutes / 720);
             SetLabel(minute, minutes % 60);
         }
 
-        static void SetLabel(Button button, int number)
+        void SetLabel(Button button, int number)
         {
-            string label = button.Name + "   " + number.ToString("00", Invariant);
+            string prefix = button == meridiem ? "" : button.Name + "  ";
+            string label = prefix + ((MenuItem)button.ContextMenu.Items[number]).Header;
             button.Content = label + "   ▾";
             AutomationProperties.SetName(button, label);
         }
@@ -147,14 +154,15 @@ namespace Pacer
             if (showDate) dateText.Text = value.ToString("yyyy-MM-dd", Invariant);
             if (showTime)
             {
-                time.Text = value.ToString("HH:mm", Invariant);
+                time.Text = value.ToString(TimeFormat, Invariant);
                 ShowTime(value.Hour * 60 + value.Minute);
             }
             syncing = false;
             notice.Visibility = Visibility.Collapsed;
         }
 
-        Button Picker(string name, int count)
+        Button Picker(string name, int count, Func<int, string> label, Func<int> selected,
+            Func<int, int> hourFor, Func<int, int> minuteFor)
         {
             var button = (Button)dialog.FindName(name);
             var menu = button.ContextMenu;
@@ -166,13 +174,13 @@ namespace Pacer
             {
                 int number = n;
                 var option = new MenuItem {
-                    Header = number.ToString("00", Invariant),
+                    Header = label(number),
                     Style = (Style)dialog.FindResource("TimeOption")
                 };
                 option.SetBinding(FrameworkElement.LayoutTransformProperty, scale);
                 option.Click += delegate {
-                    value = value.Date.AddHours(button == hour ? number : value.Hour)
-                        .AddMinutes(button == minute ? number : value.Minute);
+                    value = value.Date.AddHours(hourFor(number))
+                        .AddMinutes(minuteFor(number));
                     Display(false, true);
                     button.Focus();
                 };
@@ -180,7 +188,7 @@ namespace Pacer
             }
             button.Click += delegate { menu.IsOpen = true; };
             menu.Opened += delegate {
-                int current = button == hour ? value.Hour : value.Minute;
+                int current = selected();
                 foreach (MenuItem option in menu.Items) option.IsChecked = option == menu.Items[current];
                 ((MenuItem)menu.Items[current]).Focus();
             };

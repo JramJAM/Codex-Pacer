@@ -118,7 +118,7 @@ namespace Pacer
             var later = DateTime.Today.AddDays(40);
             var earlier = DateTime.Today.AddDays(2);
             DateTime? saved = null;
-            var savedTime = "09:17";
+            var savedTime = "9:17 AM";
             foreach (string step in new[] { "save", "cancel", "replace", "shortcut", "clear" })
             {
                 var showing = owner.Dispatcher.InvokeAsync(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
@@ -153,10 +153,14 @@ namespace Pacer
                         Submit(time, "00:00");
                         Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "past reset rejected");
                         Pick(date, later);
-                        Check(!notice.IsVisible && time.Text == "00:00", "selecting a date preserves the time");
+                        Check(!notice.IsVisible && time.Text == "12:00 AM", "selecting a date preserves the time");
+                        await PickTime(dialog, "Meridiem", 1);
+                        Check(time.Text == "12:00 PM", "noon");
                         await PickTime(dialog, "Hour", 9);
                         await PickTime(dialog, "Minute", 17);
-                        Check(time.Text == "09:17", "select time with no typing");
+                        Check(time.Text == "9:17 PM", "hour preserves PM");
+                        await PickTime(dialog, "Meridiem", 0);
+                        Check(time.Text == "9:17 AM", "select time with no typing");
                         Checks.Capture(dialog, "reset-system");
                         pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
                         dialog.UpdateLayout();
@@ -183,22 +187,33 @@ namespace Pacer
                         {
                             var other = field == time ? day : time;
                             field.Focus();
+                            foreach (var example in new System.Collections.Generic.Dictionary<string, string> {
+                                { "9am", "9:00 AM" }, { "245pm", "2:45 PM" },
+                                { "09:00", "9:00 AM" }, { "14:45", "2:45 PM" },
+                                { "00:00", "12:00 AM" }, { "12:00", "12:00 PM" }
+                            })
+                            {
+                                field.Text = example.Key;
+                                other.Focus();
+                                Check(time.Text == example.Value && date.SelectedDate == later, example.Key + " from " + field.Name);
+                                field.Focus();
+                            }
                             field.Text = "4pm";
                             other.Focus();
-                            Check(time.Text == "16:00" && date.SelectedDate == later, "4pm from " + field.Name);
+                            Check(time.Text == "4:00 PM" && date.SelectedDate == later, "4pm from " + field.Name);
                             field.Focus();
                             field.Text = "915am";
                             other.Focus();
-                            Check(time.Text == "09:15" && date.SelectedDate == later, "915am from " + field.Name);
+                            Check(time.Text == "9:15 AM" && date.SelectedDate == later, "915am from " + field.Name);
                         }
                         day.Focus();
                         day.Text = "2027";
                         time.Focus();
-                        Check(day.Text == "2027" && time.Text == "09:15", "unfinished year leaves the time alone");
+                        Check(day.Text == "2027" && time.Text == "9:15 AM", "unfinished year leaves the time alone");
                         day.Focus();
                         day.Text = "tomorrow 4pm";
                         time.Focus();
-                        Check(date.SelectedDate == DateTime.Today.AddDays(1) && time.Text == "16:00", "combined edit");
+                        Check(date.SelectedDate == DateTime.Today.AddDays(1) && time.Text == "4:00 PM", "combined edit");
                         time.Text = "9:";
                         day.Focus();
                         day.Text = "next Friday";
@@ -216,13 +231,13 @@ namespace Pacer
                     {
                         saved = earlier;
                         Pick(date, earlier);
-                        savedTime = "16:00";
+                        savedTime = "4:00 PM";
                         Submit(day, "4pm");
                     }
                     else if (step == "shortcut")
                     {
                         saved = DateTime.Today.AddDays(1);
-                        savedTime = "09:15";
+                        savedTime = "9:15 AM";
                         Submit(time, "tomorrow 915am");
                     }
                     else
@@ -249,10 +264,10 @@ namespace Pacer
             finally { menu.PreviewGotKeyboardFocus -= prime; }
             await Task.Delay(160);
             if (menu.IsVisible) Checks.Capture(menu, "reset-" + name);
-            Check(menu.IsOpen && menu.Items.Count == (name == "Hour" ? 24 : 60) &&
+            Check(menu.IsOpen && menu.Items.Count == (name == "Hour" ? 12 : name == "Minute" ? 60 : 2) &&
                 menu.Items.Cast<MenuItem>().Single(option => option.IsChecked).IsKeyboardFocused,
                 "accessible " + name + " grid, open " + menu.IsOpen + ", focus " + Keyboard.FocusedElement);
-            var item = (MenuItem)menu.Items[number];
+            var item = (MenuItem)menu.Items[name == "Hour" ? number - 1 : number];
             var last = (MenuItem)menu.Items[menu.Items.Count - 1];
             var end = last.TranslatePoint(new Point(last.ActualWidth, last.ActualHeight), menu);
             Check(last.IsVisible && end.X <= menu.ActualWidth + 1 && end.Y <= menu.ActualHeight + 1,

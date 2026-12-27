@@ -103,8 +103,8 @@ class WeeklyReset(Gtk.EventBox):
         hint = "Pick a future local date and time, or type “tomorrow 4pm” in either field."
         box.add(Gtk.Label(label=hint, xalign=0, wrap=True, max_width_chars=36))
         date, clock = data["ResetDefault"].split()
-        self.parts = [date, *clock.split(":")]
-        self.versions = [0, 0, 0]
+        self.parts = [date, *self.clock_parts(clock)]
+        self.versions = [0] * len(self.parts)
         self.drafts = {}
         self.pending = set()
         self.syncing = False
@@ -129,37 +129,47 @@ class WeeklyReset(Gtk.EventBox):
                 box.add(self.date)
         row = Gtk.Box(spacing=4)
         row.add(self.clock)
-        self.hour = self.dropdown("Hour (24-hour clock)", 24, 1)
-        self.minute = self.dropdown("Minute", 60, 2)
+        self.hour = self.dropdown("Hour (12-hour clock)", map(str, range(1, 13)), 1)
+        self.minute = self.dropdown("Minute", (f"{n:02d}" for n in range(60)), 2)
+        self.period = self.dropdown("AM or PM", ("AM", "PM"), 3)
         row.add(self.hour)
         row.add(Gtk.Label(label=":"))
         row.add(self.minute)
+        row.add(self.period)
         box.add(row)
         box.add(self.notice)
         self.sync()
         dialog.show_all()
         self.date.grab_focus()
 
-    def dropdown(self, name, count, part):
+    @staticmethod
+    def clock_parts(clock):
+        # Track AM/PM separately so a click can override just that part
+        # while the engine is still parsing a typed hour and minute.
+        hour, minute = clock.split(":")
+        return str(int(hour) % 12 or 12), minute, "PM" if int(hour) >= 12 else "AM"
+
+    def dropdown(self, name, choices, part):
         combo = Gtk.ComboBoxText()
         combo.get_accessible().set_name(name)
         combo.set_tooltip_text(name)
-        for number in range(count):
-            combo.append_text(f"{number:02d}")
+        for choice in choices:
+            combo.append_text(choice)
         combo.connect("changed", lambda widget: self.pick(part, widget.get_active_text()))
         return combo
 
     def sync(self):
         self.syncing = True
         try:
-            date, hour, minute = self.parts
+            date, hour, minute, period = self.parts
             year, month, day = map(int, date.split("-"))
             if self.date.get_date() != (year, month - 1, day):
                 self.date.select_month(month - 1, year)
                 self.date.select_day(day)
-            self.hour.set_active(int(hour))
+            self.hour.set_active(int(hour) - 1)
             self.minute.set_active(int(minute))
-            for entry, text in ((self.day, date), (self.clock, hour + ":" + minute)):
+            self.period.set_active(1 if period == "PM" else 0)
+            for entry, text in ((self.day, date), (self.clock, f"{hour}:{minute} {period}")):
                 if entry not in self.drafts and entry.get_text() != text:
                     entry.set_text(text)
         finally:
@@ -214,7 +224,7 @@ class WeeklyReset(Gtk.EventBox):
         # engine was parsing. Apply only the parts this edit still owns.
         values = [] if data["Error"] else [data["Date"]]
         if not data["Error"] and data["Time"]:
-            values.extend(data["Time"].split(":"))
+            values.extend(self.clock_parts(data["Time"]))
         for part, value in enumerate(values):
             if value is not None and token > self.versions[part]:
                 self.versions[part] = token
@@ -224,8 +234,9 @@ class WeeklyReset(Gtk.EventBox):
             self.submit()
 
     def submit(self):
-        date, hour, minute = self.parts
-        self.app.command("reset", date + " " + hour + ":" + minute)
+        date, hour, minute, period = self.parts
+        hour24 = int(hour) % 12 + (12 if period == "PM" else 0)
+        self.app.command("reset", f"{date} {hour24:02d}:{minute}")
 
     def respond(self, dialog, response):
         if self.saving:
