@@ -173,7 +173,8 @@ class Tray:
         self.menu.append(Gtk.SeparatorMenuItem())
         menu_item(self.menu, "Quit", app.quit)
         for menu in (self.menu, corners, self.controls[self.settings.forecast].get_submenu(),
-                     self.allowance, self.opacity.get_submenu()):
+                     self.allowance, *(part.get_submenu() for part in self.allowance.parts),
+                     self.opacity.get_submenu()):
             menu.connect("button-release-event", self._setting_release)
             menu.connect("activate-current", self._setting_key)
         # Stable IDs for both top-level items and submenu children.

@@ -736,7 +736,7 @@ def run():
             assert not root.get_mapped() and not corners.get_mapped()
 
         def open_submenu(item):
-            root.select_item(item)
+            item.get_parent().select_item(item)
             deadline = time.monotonic() + 2
             while not item.get_submenu().get_mapped():
                 assert time.monotonic() < deadline
@@ -802,9 +802,23 @@ def run():
             click(editor.save)
             assert editor.notice.get_visible()
             click(editor.cancel)
-            assert editor.get_mapped() and editor.entry.get_text() == "07:30"
+            assert editor.get_mapped() and editor.entry.get_text() == "7:30 AM"
+            editor.entry.set_text("245pm")
+            for part, index in zip(editor.parts, (11, 17, 0)):
+                yield from open_submenu(part)
+                choices = part.get_submenu()
+                choice = choices.get_children()[index]
+                choices.select_item(choice)
+                click(choice)
+                yield
+                assert editor.get_mapped() and not choices.get_mapped()
+            assert editor.entry.get_text() == "12:17 AM"
+            click(editor.save)
+            yield
+            assert app.data["AllowanceTime"] == 17 and editor.get_mapped()
             click(editor.automatic)
             assert not editor.entry.get_sensitive()
+            assert not any(item.is_sensitive() for item in editor.parts)
             click(editor.save)
             yield
             assert app.data["AllowanceTime"] is None and editor.get_mapped()
@@ -1540,7 +1554,8 @@ def run():
         for text, minutes in (("0", 0), ("00", 0), ("2", 120), ("02", 120), (" 705 ", 425),
                               ("1430", 870), ("7:05", 425), ("23:59", 1439), ("0000", 0)):
             assert parse_time(text) == minutes, text
-        for text in ("", "24", "24:00", "2400", "1260", "1:5", "2:", "2pm", "-1", "12345", "1 30", "２"):
+        for text in ("", "24", "24:00", "2400", "1260", "1:5", "2:", "0pm", "13am", "12:60pm",
+                     "tomorrow 4pm", "today", "-1", "12345", "1 30", "２"):
             assert parse_time(text) is None, text
 
         button = app.full.settings
@@ -1558,17 +1573,35 @@ def run():
         assert button.entry.get_text() == format_time(app.data["ResetMinute"])
         button.custom.set_active(True)
         assert button.entry.is_sensitive() and button.picker.get_focus() == button.entry
-        assert button.entry.get_selection_bounds() == (0, 5)
+        assert button.entry.get_selection_bounds() == (0, len(button.entry.get_text()))
+        assert [row[0] for row in button.hour.get_model()] == [str(n) for n in range(1, 13)]
+        assert [row[0] for row in button.minute.get_model()] == [f"{n:02d}" for n in range(60)]
+        assert [row[0] for row in button.period.get_model()] == ["AM", "PM"]
+        for combo in (button.hour, button.minute, button.period):
+            assert combo.get_mapped() and combo.is_sensitive() and combo.get_accessible().get_name()
+        for text, expected in (("9am", "9:00 AM"), ("245pm", "2:45 PM"), ("915am", "9:15 AM"),
+                               ("4pm", "4:00 PM"), ("09:00", "9:00 AM"), ("14:45", "2:45 PM"),
+                               ("1430", "2:30 PM"), ("12 Am", "12:00 AM"), ("12pm", "12:00 PM")):
+            button.entry.set_text(text)
+            assert button.entry.get_text() == text
+            button.entry.emit("focus-out-event", Gdk.Event.new(Gdk.EventType.FOCUS_CHANGE))
+            assert button.entry.get_text() == expected
+            assert expected == f"{button.hour.get_active_text()}:{button.minute.get_active_text()} {button.period.get_active_text()}"
+        button.minute.set_active(17)
+        button.period.set_active(0)
+        assert button.entry.get_text() == "12:17 AM"
+        button.period.set_active(1)
+        assert button.entry.get_text() == "12:17 PM"
         button.entry.set_text("2359")
         button.picker.response(Gtk.ResponseType.CANCEL)
         assert button.picker is None and app.full.get_focus() == button
         assert "allowance" not in app.pending and app.data["AllowanceTime"] is None
 
         # Gtk.Entry emits activate on Enter and invokes the dialog's default response.
-        for text, expected in (("2", 120), ("1430", 870)):
+        for text, expected in (("2", 120), ("245pm", 885), ("1430", 870)):
             button.allowance.clicked()
             button.custom.set_active(True)
-            assert button.entry.get_selection_bounds() == (0, 5)
+            assert button.entry.get_selection_bounds() == (0, len(button.entry.get_text()))
             button.entry.set_text(text)
             button.entry.emit("activate")
             for _ in range(10):
@@ -1578,7 +1611,7 @@ def run():
             assert not button.picker and app.data["AllowanceTime"] == expected
             assert format_time(expected) == button.allowance.get_tooltip_text()
         button.allowance.clicked()
-        assert button.entry.get_text() == "14:30"
+        assert button.entry.get_text() == "2:30 PM"
         button.entry.set_text("25:00")
         button.entry.emit("activate")
         for _ in range(4):
@@ -1600,6 +1633,14 @@ def run():
         assert button.entry.get_text() == format_time(app.data["ResetMinute"])
         button.custom.set_active(True)
         assert button.entry.get_text() == f"7:{minute}"
+        button.hour.set_active(11)
+        button.minute.set_active(0)
+        button.period.set_active(1)
+        assert button.entry.get_text() == "12:00 PM"
+        button.period.set_active(0)
+        assert button.entry.get_text() == "12:00 AM"
+        button.hour.set_active(6)
+        button.minute.set_active(minute)
         for _ in range(3):
             yield
         snapshot("allowance", button.picker)
@@ -1619,7 +1660,7 @@ def run():
         restored = json.loads(result.stdout.splitlines()[1])
         assert restored["AllowanceTime"] == value and str(minute) in restored["Texts"]["Next"]
         button.allowance.clicked()
-        assert button.custom.get_active() and button.entry.get_text() == f"07:{minute}"
+        assert button.custom.get_active() and button.entry.get_text() == f"7:{minute} AM"
         button.automatic.set_active(True)
         button.picker.response(Gtk.ResponseType.OK)
         while "allowance" in app.pending or app.data["Checking"]:
@@ -2054,6 +2095,16 @@ def run():
             snapshot("one-time-reset-" + theme_id, reset.picker)
             reset.picker.response(Gtk.ResponseType.CANCEL)
             settings = app.full.settings
+            settings.open()
+            settings.custom.set_active(True)
+            settings.hour.grab_focus()
+            settings.minute.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            yield
+            for widget in (settings.entry, settings.hour, settings.minute, settings.period):
+                assert widget.get_mapped() and widget.get_allocated_width() >= widget.get_preferred_width()[0]
+            settings.automatic.set_active(True)
+            assert not any(widget.is_sensitive() for widget in (settings.hour, settings.minute, settings.period))
+            settings.picker.response(Gtk.ResponseType.CANCEL)
             settings.clicked()
             scale = settings.opacity.scale
             scale.grab_focus()

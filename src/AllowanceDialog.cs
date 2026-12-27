@@ -4,7 +4,6 @@
 using System;
 using System.Globalization;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -26,27 +25,46 @@ namespace Pacer
             var hint = (TextBlock)dialog.FindName("Hint");
             var notice = (TextBlock)dialog.FindName("Notice");
             var time = (TextBox)dialog.FindName("Time");
-            time.GotKeyboardFocus += delegate { time.SelectAll(); };
+            var controls = (Panel)dialog.FindName("Clock");
             DateTime local = reset.HasValue ? reset.Value.LocalDateTime : DateTime.Now;
-            string automaticTime = local.ToString("HH':'mm", CultureInfo.InvariantCulture);
-            string draft = minutes.HasValue ? DateTime.Today.AddMinutes(minutes.Value)
-                .ToString("HH':'mm", CultureInfo.InvariantCulture) : automaticTime;
+            int automaticMinutes = local.Hour * 60 + local.Minute;
+            int lastCustom = minutes ?? automaticMinutes;
+            string draft = Format(lastCustom);
+            var clock = new TimePicker(dialog, picked => {
+                lastCustom = picked;
+                time.Text = Format(picked);
+                notice.Visibility = Visibility.Collapsed;
+            });
 
+            time.GotKeyboardFocus += delegate { time.SelectAll(); };
+            time.TextChanged += delegate {
+                notice.Visibility = Visibility.Collapsed;
+                if (time.IsEnabled) clock.Show(Parse(time.Text) ?? lastCustom);
+            };
+            time.LostKeyboardFocus += delegate {
+                if (!time.IsEnabled) return;
+                int? parsed = Parse(time.Text);
+                if (!parsed.HasValue) return; // Keep unfinished edits intact.
+                lastCustom = parsed.Value;
+                time.Text = Format(lastCustom);
+            };
             automatic.Checked += delegate {
                 notice.Visibility = Visibility.Collapsed;
-                time.IsEnabled = false;
-                time.Text = reset.HasValue ? automaticTime : "";
+                controls.IsEnabled = time.IsEnabled = false;
+                time.Text = reset.HasValue ? Format(automaticMinutes) : "";
+                clock.Show(reset.HasValue ? (int?)automaticMinutes : null);
                 hint.Text = reset.HasValue ?
-                    "Use the weekly reset time each day (" + local.ToShortTimeString() + " local time)." :
+                    "Use the weekly reset time each day (" + time.Text + " local time)." :
                     "Use the weekly reset time once Codex reports it.";
             };
             custom.Unchecked += delegate { draft = time.Text; };
             custom.Checked += delegate {
-                time.IsEnabled = true;
+                controls.IsEnabled = time.IsEnabled = true;
                 time.Text = draft;
+                clock.Show(Parse(draft) ?? lastCustom);
                 if (dialog.IsLoaded) time.Focus();
                 notice.Visibility = Visibility.Collapsed;
-                hint.Text = "Use this local time every day. The weekly reset still takes priority if it comes first.";
+                hint.Text = "Pick a time or type 9am, 245pm or 14:45. The weekly reset still takes priority if it comes first.";
             };
             var selected = minutes.HasValue ? custom : automatic;
             selected.IsChecked = true;
@@ -62,10 +80,11 @@ namespace Pacer
                     value = Parse(time.Text);
                     if (!value.HasValue)
                     {
-                        ScheduleDialog.Error(notice, "Enter a time from 00:00 to 23:59. Try 2, 930 or 14:30.", time);
+                        ScheduleDialog.Error(notice, "Enter a time such as 9am, 245pm or 14:45.", time);
                         return;
                     }
                 }
+                if (value.HasValue) time.Text = Format(value.Value);
                 if (save(value)) dialog.DialogResult = true;
                 else ScheduleDialog.Error(notice, "Could not save the time. Check your settings folder permissions and try again.");
             }));
@@ -75,13 +94,12 @@ namespace Pacer
 
         internal static int? Parse(string text)
         {
-            var match = Regex.Match(text.Trim(), @"\A([0-9]{1,2})(?::?([0-9]{2}))?\z");
-            if (!match.Success) return null;
-            int hour = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-            int minute = match.Groups[2].Success ?
-                int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
-            if (hour > 23 || minute > 59) return null;
-            return hour * 60 + minute;
+            return ResetInput.ParseTime(text);
+        }
+
+        internal static string Format(int minutes)
+        {
+            return DateTime.MinValue.AddMinutes(minutes).ToString(TimePicker.Format, CultureInfo.InvariantCulture);
         }
     }
 

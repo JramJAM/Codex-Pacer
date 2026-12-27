@@ -26,17 +26,69 @@ def draw_gear(widget, ctx):
     ctx.stroke()
 
 
+HOURS = tuple(str(n) for n in range(1, 13))
+MINUTES = tuple(f"{n:02d}" for n in range(60))
+PERIODS = ("AM", "PM")
+PART_NAMES = ("Hour", "Minute", "AM or PM")
+TIME_HINT = "Pick a time or type 9am, 245pm or 14:45."
+
+
+def time_parts(minutes):
+    hour, minute = divmod(minutes, 60)
+    return HOURS[(hour - 1) % 12], MINUTES[minute], PERIODS[hour // 12]
+
+
 def format_time(minutes):
-    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+    hour, minute, period = time_parts(minutes)
+    return f"{hour}:{minute} {period}"
+
+
+def initial_time(minutes):
+    if minutes is None:
+        now = datetime.now()
+        minutes = now.hour * 60 + now.minute
+    return format_time(minutes)
 
 
 def parse_time(text):
-    """Accept H, HH, HMM, HHMM, H:MM or HH:MM on the 24-hour clock."""
-    match = re.fullmatch(r"([0-9]{1,2})(?::?([0-9]{2}))?", text.strip())
+    """Match ResetInput's clock grammar without accepting dates."""
+    if len(text) > 100:
+        return None
+    match = re.fullmatch(r"([0-9]{1,2})(?::?([0-9]{2}))? *(am|pm)?", text.strip().lower())
     if not match:
         return None
     hour, minute = int(match[1]), int(match[2] or 0)
+    if match[3]:
+        if not 1 <= hour <= 12:
+            return None
+        hour = hour % 12 + (12 if match[3] == "pm" else 0)
     return hour * 60 + minute if hour < 24 and minute < 60 else None
+
+
+def normalize_time(entry, *_):
+    minutes = parse_time(entry.get_text())
+    if minutes is not None and entry.get_text() != format_time(minutes):
+        entry.set_text(format_time(minutes))
+    return False
+
+
+def clock_row(entry, pick):
+    def dropdown(name, choices, part):
+        combo = Gtk.ComboBoxText()
+        combo.get_accessible().set_name(name)
+        combo.set_tooltip_text(name)
+        for choice in choices:
+            combo.append_text(choice)
+        combo.connect("changed", lambda widget: pick(part, widget.get_active_text()))
+        return combo
+
+    row = Gtk.Box(spacing=4)
+    hour = dropdown("Hour (12-hour clock)", HOURS, 1)
+    minute = dropdown("Minute", MINUTES, 2)
+    period = dropdown("AM or PM", PERIODS, 3)
+    for widget in (entry, hour, Gtk.Label(label=":"), minute, period):
+        row.add(widget)
+    return row, hour, minute, period
 
 
 def draft(editor):
@@ -133,15 +185,7 @@ class WeeklyReset(Gtk.EventBox):
             if field == self.day:
                 box.add(field)
                 box.add(self.date)
-        row = Gtk.Box(spacing=4)
-        row.add(self.clock)
-        self.hour = self.dropdown("Hour (12-hour clock)", map(str, range(1, 13)), 1)
-        self.minute = self.dropdown("Minute", (f"{n:02d}" for n in range(60)), 2)
-        self.period = self.dropdown("AM or PM", ("AM", "PM"), 3)
-        row.add(self.hour)
-        row.add(Gtk.Label(label=":"))
-        row.add(self.minute)
-        row.add(self.period)
+        row, self.hour, self.minute, self.period = clock_row(self.clock, self.pick)
         box.add(row)
         box.add(self.notice)
         self.sync()
@@ -167,16 +211,7 @@ class WeeklyReset(Gtk.EventBox):
         # Track AM/PM separately so a click can override just that part
         # while the engine is still parsing a typed hour and minute.
         hour, minute = clock.split(":")
-        return str(int(hour) % 12 or 12), minute, "PM" if int(hour) >= 12 else "AM"
-
-    def dropdown(self, name, choices, part):
-        combo = Gtk.ComboBoxText()
-        combo.get_accessible().set_name(name)
-        combo.set_tooltip_text(name)
-        for choice in choices:
-            combo.append_text(choice)
-        combo.connect("changed", lambda widget: self.pick(part, widget.get_active_text()))
-        return combo
+        return time_parts(int(hour) * 60 + int(minute))
 
     def sync(self):
         self.syncing = True
@@ -308,24 +343,60 @@ class AllowanceMenu(Gtk.Menu):
         self.custom = Gtk.RadioMenuItem.new_with_label_from_widget(self.automatic, "Custom")
         self.choice_handler = self.custom.connect("toggled", self.choose)
         self.field = Gtk.MenuItem()
-        self.entry = Gtk.Entry(width_chars=9, xalign=.5, placeholder_text="HH:MM")
-        self.entry.get_accessible().set_name("Local time (24-hour clock)")
-        self.field.get_accessible().set_name("Local time (24-hour clock)")
+        self.entry = Gtk.Entry(width_chars=11, xalign=.5, placeholder_text="h:mm AM/PM")
+        for widget in (self.entry, self.field):
+            widget.get_accessible().set_name("Local time")
+            widget.get_accessible().set_description(TIME_HINT)
+        self.entry.set_tooltip_text(TIME_HINT)
         self.custom_draft = ""
         self.field.add(self.entry)
         self.field.connect("activate", self.edit)
+        self.field.connect("deselect", lambda _: normalize_time(self.entry))
+        # GTK menus already own the input grab. Native submenus let us
+        # choose a value without opening a competing combo box popup.
+        self.parts = []
+        for index, (name, values) in enumerate(zip(PART_NAMES, (HOURS, MINUTES, PERIODS))):
+            item = Gtk.MenuItem.new_with_label(name)
+            menu = Gtk.Menu()
+            item.set_submenu(menu)
+            for value in values:
+                choice = Gtk.MenuItem.new_with_label(value)
+                choice.connect("activate", self.pick, index)
+                menu.append(choice)
+            self.parts.append(item)
         self.notice = Gtk.MenuItem.new_with_label("")
         self.notice.set_sensitive(False)
         self.notice.set_no_show_all(True)
-        self.entry.connect("changed", lambda _: self.notice.hide())
+        self.entry.connect("changed", self.changed)
         self.save = Gtk.MenuItem.new_with_label("Save")
         self.save.connect("activate", self.submit)
         self.cancel = Gtk.MenuItem.new_with_label("Cancel")
         self.cancel.connect("activate", self.reset)
-        for item in (self.automatic, self.custom, self.field, self.notice, self.save, self.cancel):
+        for item in (self.automatic, self.custom, self.field, *self.parts, self.notice, self.save, self.cancel):
             self.append(item)
         self.connect("map", self.reset)
         self.connect("key-press-event", self.key)
+
+    def changed(self, entry):
+        self.notice.hide()
+        minutes = parse_time(entry.get_text())
+        if minutes is not None:
+            self.selection = list(time_parts(minutes))
+            for item, name, value in zip(self.parts, PART_NAMES, self.selection):
+                item.set_label(f"{name} ({value})")
+        elif not self.custom.get_active():
+            for item, name in zip(self.parts, PART_NAMES):
+                item.set_label(name)
+
+    def pick(self, choice, index):
+        self.selection[index] = choice.get_label()
+        hour, minute, period = self.selection
+        self.entry.set_text(f"{hour}:{minute} {period}")
+        choice.get_parent().popdown()
+
+    def enable_time(self):
+        for widget in (self.entry, *self.parts):
+            widget.set_sensitive(self.custom.get_active())
 
     def reset(self, *_):
         self.reset_from_data(self.app.data)
@@ -337,14 +408,14 @@ class AllowanceMenu(Gtk.Menu):
         initial = data["ResetMinute"] if value is None else value
         with self.custom.handler_block(self.choice_handler):
             (self.automatic if value is None else self.custom).set_active(True)
-        self.custom_draft = datetime.now().strftime("%H:%M") if initial is None else format_time(initial)
+        self.custom_draft = initial_time(initial)
         self.entry.set_text(self.custom_draft if initial is not None else "")
-        self.entry.set_sensitive(value is not None)
+        self.enable_time()
         self.notice.hide()
 
     def choose(self, *_):
         self.notice.hide()
-        self.entry.set_sensitive(self.custom.get_active())
+        self.enable_time()
         if self.custom.get_active():
             self.entry.set_text(self.custom_draft)
             if self.get_mapped():
@@ -366,7 +437,7 @@ class AllowanceMenu(Gtk.Menu):
         if event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Escape):
             return False
         if event.keyval == Gdk.KEY_Tab:
-            self.select_item(self.save)
+            self.select_item(self.parts[0])
             return True
         if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             self.submit()
@@ -382,9 +453,10 @@ class AllowanceMenu(Gtk.Menu):
             minutes = parse_time(self.entry.get_text())
             if minutes is None:
                 self.edit()
-                self.notice.set_label("Enter a time from 00:00 to 23:59.")
+                self.notice.set_label("Try 9am, 245pm or 14:45.")
                 self.notice.show()
                 return
+            normalize_time(self.entry)
             value = str(minutes)
         self.save.set_sensitive(False)
         submitted = draft(self)
@@ -521,6 +593,7 @@ class SettingsButton(Gtk.MenuButton):
                             transient_for=self.owner if self.owner.get_mapped() else None,
                             modal=True, destroy_with_parent=True)
         self.picker = dialog
+        dialog.get_style_context().add_class("reset-dialog")
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
         dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button("_Save", Gtk.ResponseType.OK)
@@ -538,20 +611,24 @@ class SettingsButton(Gtk.MenuButton):
         box.add(options)
         self.hint = Gtk.Label(xalign=0, wrap=True, max_width_chars=36)
         box.add(self.hint)
-        caption = Gtk.Label.new_with_mnemonic("_Local time (24-hour clock)")
+        caption = Gtk.Label.new_with_mnemonic("_Local time")
+        caption.set_xalign(0)
         box.add(caption)
-        self.entry = Gtk.Entry(halign=Gtk.Align.CENTER, width_chars=9, xalign=.5, activates_default=True)
+        self.entry = Gtk.Entry(activates_default=True, width_chars=10, hexpand=True)
         caption.set_mnemonic_widget(self.entry)
-        self.entry.get_accessible().set_name("Local time (24-hour clock)")
-        box.add(self.entry)
-        example = "Enter 2 for 02:00 or 1430 for 14:30."
-        self.entry.get_accessible().set_description(example)
+        self.entry.get_accessible().set_name("Local time")
+        self.entry.get_accessible().set_description(TIME_HINT)
+        self.syncing = False
+        row, self.hour, self.minute, self.period = clock_row(self.entry, self.pick)
+        box.add(row)
+        box.add(Gtk.Label(label=TIME_HINT, xalign=0, wrap=True, max_width_chars=36))
         self.notice = Gtk.Label(xalign=0, wrap=True, max_width_chars=36, no_show_all=True)
         box.add(self.notice)
-        self.entry.connect("changed", lambda _: self.notice.hide())
+        self.entry.connect("changed", self.changed)
+        self.entry.connect("focus-out-event", normalize_time)
         value = self.app.data["AllowanceTime"]
         initial = value if value is not None else self.app.data["ResetMinute"]
-        self.draft = datetime.now().strftime("%H:%M") if initial is None else format_time(initial)
+        self.draft = initial_time(initial)
         self.entry.set_text(self.draft)
         selected = self.automatic if value is None else self.custom
         selected.set_active(True)
@@ -559,9 +636,30 @@ class SettingsButton(Gtk.MenuButton):
         dialog.show_all()
         self.choose(self.custom)
 
+    def changed(self, entry):
+        self.notice.hide()
+        minutes = parse_time(entry.get_text())
+        if minutes is None and self.custom.get_active():
+            return  # Leave a partial edit intact while typing.
+        self.syncing = True
+        try:
+            self.hour.set_active((minutes // 60 - 1) % 12 if minutes is not None else -1)
+            self.minute.set_active(minutes % 60 if minutes is not None else -1)
+            self.period.set_active(minutes // 720 if minutes is not None else -1)
+        finally:
+            self.syncing = False
+
+    def pick(self, part, value):
+        if self.syncing or value is None:
+            return
+        hour, minute, period = (combo.get_active_text() for combo in (self.hour, self.minute, self.period))
+        if hour and minute and period:
+            self.entry.set_text(f"{hour}:{minute} {period}")
+
     def choose(self, custom):
         self.notice.hide()
-        self.entry.set_sensitive(custom.get_active())
+        for widget in (self.entry, self.hour, self.minute, self.period):
+            widget.set_sensitive(custom.get_active())
         if custom.get_active():
             self.entry.set_text(self.draft)
             self.hint.set_text("Use this local time every day. The weekly reset still takes priority if it comes first.")
@@ -586,10 +684,11 @@ class SettingsButton(Gtk.MenuButton):
         if self.custom.get_active():
             minutes = parse_time(self.entry.get_text())
             if minutes is None:
-                self.notice.set_text("Enter a valid time from 00:00 to 23:59.")
+                self.notice.set_text("Enter a valid time, such as 9:15am or 21:15.")
                 self.notice.show()
                 self.focus_entry()
                 return
+            normalize_time(self.entry)
             value = str(minutes)
         dialog.set_response_sensitive(Gtk.ResponseType.OK, False)
         submitted = draft(self)

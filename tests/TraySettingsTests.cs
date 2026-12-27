@@ -84,40 +84,78 @@ namespace Pacer
             var editor = (Item)tray.Items["AllowanceTime"];
             var controls = editor.DropDownItems;
             var time = (Forms.ToolStripTextBox)controls["Time"];
+            var hour = (Forms.ToolStripComboBox)controls["Hour"];
+            var minute = (Forms.ToolStripComboBox)controls["Minute"];
+            var period = (Forms.ToolStripComboBox)controls["Meridiem"];
+            var pickers = new[] { hour, minute, period };
             int closes = 0;
             editor.DropDown.Closed += delegate { ++closes; };
             Click(editor);
             await Task.Delay(100);
-            Check(editor.DropDown.Visible && !time.Enabled, "automatic time opens inside tray");
+            Check(editor.DropDown.Visible && !time.Enabled && pickers.All(p => !p.Enabled),
+                "automatic time opens inside tray");
             Click(controls["Custom"]);
             Check(time.TextBox.Focused && time.TextBox.ClientSize.Height >= time.Font.Height,
                 "custom time opens ready for typing");
+            Check(pickers.All(p => p.Enabled && p.Visible && !string.IsNullOrEmpty(p.AccessibleName)) &&
+                hour.Items.Count == 12 && minute.Items.Count == 60 && period.Items.Count == 2,
+                "hour, minute and AM/PM lists");
+            Action<string, int, int, int> preview = (text, h, m, ampm) => {
+                TypeTime(time, text);
+                Check(hour.SelectedIndex == h - 1 && minute.SelectedIndex == m && period.SelectedIndex == ampm,
+                    "preview " + text);
+            };
+            preview("9am", 9, 0, 0);
+            preview("245pm", 2, 45, 1);
+            preview("915am", 9, 15, 0);
+            preview("4pm", 4, 0, 1);
+            preview("09:00", 9, 0, 0);
+            preview("14:45", 2, 45, 1);
+            preview("1430", 2, 30, 1);
+            hour.Focus();
+            Check(time.Text == "2:30 PM", "focus change formats time");
+            ControlKey(hour.ComboBox, Forms.Keys.End);
+            minute.SelectedIndex = 0;
+            Check(time.Text == "12:00 PM", "pick noon");
+            period.SelectedIndex = 0;
+            Check(time.Text == "12:00 AM", "pick midnight");
+            minute.SelectedIndex = 57;
+            period.SelectedIndex = 1;
+            Check(time.Text == "12:57 PM", "period preserves minute");
+            Click(controls["Cancel"]);
+            Check(!time.Enabled && new Budget(directory).AllowanceTime == null, "cancel picker changes");
+            Click(controls["Custom"]);
             TypeTime(time, "2530");
             Click(controls["Save"]);
-            Check(new Budget(directory).AllowanceTime == null && controls["Status"].Text.Contains("23:59"),
+            Check(new Budget(directory).AllowanceTime == null && controls["Status"].Text.Contains("Invalid"),
                 "invalid time keeps editor open");
             TypeTime(time, "735");
             Click(controls["Automatic"]);
             Check(!time.Enabled && time.Text != "735", "automatic displays reset time");
             Click(controls["Custom"]);
-            Check(time.Text == "735", "switching back retains the custom draft");
+            Check(AllowanceDialog.Parse(time.Text) == 455, "switching back retains the custom draft");
             var themes = pacer.Appearance.Catalog.Themes;
             foreach (var theme in new[] { themes.First(t => !t.Dark), themes.First(t => t.Dark), null })
             {
                 pacer.Appearance.Select(theme);
-                Check(time.Text == "735" && time.BackColor == TrayMenu.Token(pacer.Window, "Input") &&
+                Check(AllowanceDialog.Parse(time.Text) == 455 &&
+                    pickers.All(p => p.BackColor == time.BackColor && p.ForeColor == time.ForeColor) &&
+                    time.BackColor == TrayMenu.Token(pacer.Window, "Input") &&
                     time.ForeColor == TrayMenu.Token(pacer.Window, "InputText"), "live theme preserves draft");
             }
             Click(controls["Save"]);
-            Check(new Budget(directory).AllowanceTime == 455 && time.Text == "07:35", "saved time");
+            Check(new Budget(directory).AllowanceTime == 455 && time.Text == "7:35 AM", "saved time");
+            minute.SelectedIndex = 59;
+            Click(controls["Save"]);
+            Check(new Budget(directory).AllowanceTime == 479 && time.Text == "7:59 AM", "save picked time");
             TypeTime(time, "15");
             Click(controls["Cancel"]);
-            Check(new Budget(directory).AllowanceTime == 455 && time.Text == "07:35", "cancel restores saved time");
+            Check(new Budget(directory).AllowanceTime == 479 && time.Text == "7:59 AM", "cancel restores saved time");
             Click(controls["Automatic"]);
             Click(controls["Save"]);
             Check(!time.Enabled && new Budget(directory).AllowanceTime == null, "restore automatic time");
             Click(controls["Custom"]);
-            TypeTime(time, "14:45");
+            TypeTime(time, "245pm");
             ControlKey(time.TextBox, Forms.Keys.Enter);
             Check(new Budget(directory).AllowanceTime == 885, "Enter saves time inside tray");
             Check(tray.Visible && editor.DropDown.Visible && closes == 0, "editor stays open for corrections");
@@ -125,7 +163,8 @@ namespace Pacer
             ControlKey(time.TextBox, Forms.Keys.Escape);
             Check(tray.Visible && !editor.DropDown.Visible, "Escape from time field returns to tray");
             Click(editor);
-            Check(time.Text == "14:45" && time.Enabled, "discard draft on Escape");
+            Check(time.Text == "2:45 PM" && time.Enabled && hour.SelectedIndex == 1 &&
+                minute.SelectedIndex == 45 && period.SelectedIndex == 1, "discard draft on Escape");
             TypeTime(time, "1530");
         }
 

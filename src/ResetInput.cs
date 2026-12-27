@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Pacer
 {
-    // Both editors accept either component or a date followed by a time.
+    // Both reset fields accept either component or a date followed by a time.
     // A missing component means "leave the current selection alone".
     internal sealed class ResetInput
     {
@@ -56,18 +56,28 @@ namespace Pacer
 
         const string Invalid = "Try YYYY-MM-DD, tomorrow, next Friday, 4pm or 09:15.";
 
+        internal static int? ParseTime(string text)
+        {
+            if (text == null || text.Length > 100) return null;
+            var match = Regex.Match(text.Trim().ToLowerInvariant(), "^" + Clock + "$");
+            return match.Success ? ClockMinutes(match) : null;
+        }
+
         void ReadClock(Match match)
+        {
+            Minutes = ClockMinutes(match);
+            if (!Minutes.HasValue) Error = "Enter a valid time, such as 9:15am or 21:15.";
+        }
+
+        static int? ClockMinutes(Match match)
         {
             int hour = int.Parse(match.Groups[1].Value, English);
             int minute = match.Groups[2].Success ? int.Parse(match.Groups[2].Value, English) : 0;
             string period = match.Groups[3].Value;
             if (minute > 59 || (period == "" ? hour > 23 : hour < 1 || hour > 12))
-            {
-                Error = "Enter a valid time, such as 9:15am or 21:15.";
-                return;
-            }
+                return null;
             if (period != "") hour = hour % 12 + (period == "pm" ? 12 : 0);
-            Minutes = hour * 60 + minute;
+            return hour * 60 + minute;
         }
 
         DateTime? ReadDay(string text, DateTime today)

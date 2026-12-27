@@ -316,7 +316,7 @@ namespace Pacer
             try { Click(dialog, name); }
             finally { menu.PreviewGotKeyboardFocus -= prime; }
             await Task.Delay(160);
-            if (menu.IsVisible) Checks.Capture(menu, "reset-" + name);
+            if (menu.IsVisible) Checks.Capture(menu, (dialog.FindName("Date") == null ? "daily-time-" : "reset-") + name);
             Check(menu.IsOpen && menu.Items.Count == (name == "Hour" ? 12 : name == "Minute" ? 60 : 2) &&
                 menu.Items.Cast<MenuItem>().Single(option => option.IsChecked).IsKeyboardFocused,
                 "accessible " + name + " grid, open " + menu.IsOpen + ", focus " + Keyboard.FocusedElement);
@@ -344,16 +344,20 @@ namespace Pacer
             var next = (TextBlock)window.FindName("Next");
             string original = next.Text;
             foreach (var bad in new[] { "", " ", "24", "2400", "1260", "9:5", "09:", ":30", "12345",
-                "123:45", "14::30", "-1", "+1", "2pm", "1 02", "1.5" })
+                "123:45", "14::30", "-1", "+1", "13pm", "0am", "1260pm", "1 02", "1.5", "today", "tomorrow 4pm", "2030-06-02" })
                 Check(!AllowanceDialog.Parse(bad).HasValue, "invalid time " + bad);
             var examples = new System.Collections.Generic.Dictionary<string, int> {
                 { "2", 120 }, { "1430", 870 }, { "07", 420 }, { "930", 570 },
-                { "9:30", 570 }, { "00:00", 0 }, { " 23:59 ", 1439 }
+                { "9:30", 570 }, { "00:00", 0 }, { " 23:59 ", 1439 },
+                { "9am", 540 }, { "245pm", 885 }, { "915am", 555 }, { "4pm", 960 },
+                { "09:00", 540 }, { "14:45", 885 }, { "12am", 0 }, { "12 PM", 720 }
             };
             foreach (var example in examples)
                 Check(AllowanceDialog.Parse(example.Key) == example.Value, "parse " + example.Key);
+            for (int minute = 0; minute < 1440; ++minute)
+                Check(AllowanceDialog.Parse(AllowanceDialog.Format(minute)) == minute, "daily time round trip");
             await SettingsTests.ToggleTopmost(window, true);
-            foreach (string input in new[] { "2", "1430", null })
+            foreach (string input in new[] { "2", "1430", "245pm", "pick", null })
             {
                 await SettingsTests.Open(window);
                 var open = window.Dispatcher.InvokeAsync(() => SettingsTests.Enter((MenuItem)window.FindName("AllowanceTime")));
@@ -368,18 +372,46 @@ namespace Pacer
                     if (input != null)
                     {
                         ((RadioButton)dialog.FindName("Custom")).IsChecked = true;
-                        Check(field.SelectedText == field.Text && field.Text.Length == 5, "replace on focus");
+                        Check(field.SelectedText == field.Text && (field.Text.EndsWith(" AM") || field.Text.EndsWith(" PM")), "replace on focus");
                         if (input == "1430")
                         {
-                            Check(field.Text == "02:00", "normalized hour");
+                            Check(field.Text == "2:00 AM", "normalized hour");
                             Submit(field, "24:30");
                             Check(dialog.IsVisible && new Budget(directory).AllowanceTime == 120, "invalid keeps time");
                         }
-                        Submit(field, input);
+                        if (input == "pick")
+                        {
+                            Check(field.Text == "2:45 PM", "reopen compact PM input");
+                            var hour = (Button)dialog.FindName("Hour");
+                            foreach (var sample in examples)
+                            {
+                                field.Focus();
+                                field.Text = sample.Key;
+                                Check(field.Text == sample.Key, "no rewriting while typing");
+                                hour.Focus();
+                                Check(field.Text == AllowanceDialog.Format(sample.Value), "normalize " + sample.Key);
+                            }
+                            field.Focus();
+                            field.Text = "9:";
+                            hour.Focus();
+                            Check(field.Text == "9:", "unfinished input stays editable");
+                            await PickTime(dialog, "Hour", 12);
+                            await PickTime(dialog, "Minute", 0);
+                            await PickTime(dialog, "Meridiem", 1);
+                            Check(field.Text == "12:00 PM", "daily noon");
+                            await PickTime(dialog, "Meridiem", 0);
+                            Check(field.Text == "12:00 AM", "daily midnight");
+                            await PickTime(dialog, "Hour", 9);
+                            await PickTime(dialog, "Minute", 17);
+                            Check(field.Text == "9:17 AM", "daily picker minutes");
+                            Checks.Capture(dialog, "daily-time-system");
+                            Click(dialog, "Save");
+                        }
+                        else Submit(field, input);
                     }
                     else
                     {
-                        Check(field.Text == "14:30", "normalized minutes");
+                        Check(field.Text == "9:17 AM", "reopen picker selection");
                         ((RadioButton)dialog.FindName("Automatic")).IsChecked = true;
                         Click(dialog, "Save");
                     }
@@ -389,7 +421,7 @@ namespace Pacer
                 await Task.Delay(200);
                 Check(!gear.ContextMenu.IsOpen && gear.IsKeyboardFocused, "return to Settings");
                 var budget = new Budget(directory);
-                int expected = input == "2" ? 120 : 870;
+                int expected = input == "pick" ? 557 : input == null ? 0 : examples[input];
                 Check(input != null ? budget.AllowanceTime == expected && next.Text.Contains(
                     DateTime.Today.AddMinutes(expected).ToShortTimeString()) : budget.AllowanceTime == null &&
                     next.Text == original, "gear save, redraw and reopen");
@@ -412,7 +444,9 @@ namespace Pacer
                     var time = (TextBox)dialog.FindName("Time");
                     var notice = (TextBlock)dialog.FindName("Notice");
                     Check(automatic.IsChecked == true && !time.IsEnabled &&
-                        time.Text == "09:17", "automatic reset");
+                        time.Text == "9:17 AM", "automatic reset");
+                    var controls = (Panel)dialog.FindName("Clock");
+                    Check(controls.Children.Cast<Button>().All(b => !b.IsEnabled), "disabled automatic pickers");
                     Check(((Button)dialog.FindName("Save")).IsDefault &&
                         ((Button)dialog.FindName("Cancel")).IsCancel &&
                         AutomationProperties.GetName(time) == "Local time", "keyboard and accessible names");
@@ -423,12 +457,16 @@ namespace Pacer
                         CheckColors(dialog, pacer.Window, theme.Id);
                         custom.IsChecked = true;
                         CheckColors(dialog, pacer.Window, theme.Id);
+                        Check(controls.Children.Cast<Button>().All(b => b.IsEnabled && b.Focusable &&
+                            AutomationProperties.GetName(b).Length > 0), "accessible custom pickers");
+                        Checks.Capture(dialog, "daily-time-" + theme.Id);
                         automatic.IsChecked = true;
                     }
                     appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
                     CheckColors(dialog, pacer.Window, "contrast");
                     var page = (StackPanel)dialog.FindName("Page");
                     Check(page.LayoutTransform.Value.M11 == 1.5, "live text scaling");
+                    Checks.Capture(dialog, "daily-time-contrast");
                     appearance.Select(null);
                     custom.IsChecked = true;
                     Check(time.IsEnabled, "custom field enabled");
@@ -439,7 +477,7 @@ namespace Pacer
                     Check(attempts == 0 && notice.IsVisible && time.SelectedText == time.Text, "invalid minute");
                     time.Text = "2359";
                     automatic.IsChecked = true;
-                    Check(time.Text == "09:17", "preview automatic");
+                    Check(time.Text == "9:17 AM", "preview automatic");
                     custom.IsChecked = true;
                     Check(time.Text == "2359", "retain edits");
                     Click(dialog, "Save");
@@ -449,7 +487,7 @@ namespace Pacer
                 });
                 await Open(pacer, saved, null, save, dialog => {
                     Check(((RadioButton)dialog.FindName("Custom")).IsChecked == true &&
-                        ((TextBox)dialog.FindName("Time")).Text == "23:59", "reopen custom");
+                        ((TextBox)dialog.FindName("Time")).Text == "11:59 PM", "reopen custom");
                     ((TextBox)dialog.FindName("Time")).Text = "0";
                     Click(dialog, "Cancel");
                     Check(!dialog.IsVisible && saved == 1439 && attempts == 2, "cancel");
