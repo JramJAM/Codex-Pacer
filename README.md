@@ -99,10 +99,10 @@ Open the **gear** beside the palette on the dashboard, or right-click the Pacer 
 To start each day at a time that fits your routine, open **Settings → Daily allowance time**.
 
 1. Choose **Automatic** to follow the local time of your weekly reset, or **Custom** to set your own time.
-2. For **Custom**, enter a time on the 24-hour clock. For example, `930` means 09:30 and `14:30` means 2:30 PM.
-3. Select **Save** or press **Enter**. Check **Next allowance** in Daily Allowance to confirm the change.
+2. For **Custom**, choose the hour, minute and **AM** or **PM**. You can also type a time. Try `9am` for 9:00 AM, or enter `245pm`, `14:45` or `1445` for 2:45 PM.
+3. Select **Save** or press **Enter**. Check **Next allowance** to confirm the change. To discard an edit, choose **Cancel** before saving.
 
-![Daily allowance time editor with Custom selected and 14:30 entered](docs/screenshots/time.png)
+![Daily allowance time editor with the hour, minute and PM controls set to 2:45 PM](docs/screenshots/time.png)
 
 Pacer counts points already spent when it recalculates your daily target. A partial day gets a proportional share. Changing this setting leaves Weekly Pace unchanged.
 
@@ -118,6 +118,8 @@ Choose **Compact** on Windows or **Compact Mode** on Linux to replace the dashbo
 
 ![Linux compact card showing a suggested pause and the curved return arrow](docs/screenshots/linux-compact.png)
 
+On Linux, launch Pacer again to bring back the dashboard, even if the card is minimized. A card you opened with **Shift** stays open.
+
 Pacer remembers your last single view and mode. If you quit with both windows open, the next launch opens only the dashboard.
 
 ### Adjust transparency or click through the card
@@ -132,9 +134,9 @@ To unlock in place, clear **Lock Compact Mode** in the tray menu. If you can’t
 
 ### Monitor usage from the tray
 
-Hover over the number or clock to see both readings and the weekly forecast. The number follows your selected mode. A **?** means Pacer needs a current reading. Windows may shorten the text, and Linux panels vary in how much they display.
+Hover over the number or clock to see both readings and the weekly forecast. If you’re likely to run out before the weekly reset, the forecast shows the expected time in the same regional format as the dashboard. The number follows your selected mode. A **?** means Pacer needs a current reading. Windows may shorten the text, and Linux panels vary in how much they display.
 
-On Windows, look beside the clock or under the hidden icons arrow. Right-click Pacer and select **Show points on tray icon** to switch between the number and the clock.
+Right-click Pacer and select **Show points on tray icon** to switch between the number and the clock. On Windows, look beside the clock or under the hidden icons arrow.
 
 - Select the tray icon or run the launcher again to reopen Pacer. Double-click the icon to open the full dashboard where supported.
 - When both the dashboard and card are hidden, Pacer can notify you when you reach today’s stop point or drop to zero or below in Weekly Pace. Only the selected mode sends alerts. Your desktop controls notification delivery.
@@ -144,11 +146,11 @@ On Windows, look beside the clock or under the hidden icons arrow. Right-click P
 
 Right-click Pacer’s tray icon once. Try a different **Forecast refresh** interval, adjust **Compact Mode opacity** and turn on **Always on top**. The menu stays open as you go. You can change your mind and select another value right away. Click outside the menu when you’re done, or press **Esc** to back out.
 
-For **Daily allowance time**, choose **Custom**, type a local time and select **Save**. The editor stays open so you can correct the time. **Cancel** restores the last saved choice. If you leave the editor without saving, Pacer discards the unfinished change.
+For **Daily allowance time**, choose **Custom**, pick or type a local time and select **Save**. The editor stays open so you can correct the time. **Cancel** restores the last saved choice. If you leave the editor without saving, Pacer discards the unfinished change.
 
-![Windows tray menu with the daily allowance editor open and a custom time of 14:30 saved](docs/screenshots/tray-time.png)
+![Windows tray menu with the daily allowance editor open and a custom time of 2:45 PM saved](docs/screenshots/tray-time.png)
 
-On Linux, this works when Pacer draws the menu. Some desktop panels draw their own menus, close them after each choice and open separate windows for the time and opacity controls.
+On Linux, this works when Pacer draws the menu. Some desktop panels draw their own menus, close them after each choice and open separate windows for the time and opacity controls. On Wayland, right-clicking may open **Settings** on the dashboard instead.
 
 ### Move the card to a screen corner
 

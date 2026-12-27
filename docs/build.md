@@ -49,7 +49,7 @@ Choose **Lock Compact Mode** in the dashboard’s gear menu or the tray menu. Bo
 
 Clear the tray checkmark to unlock in place. To reach Settings without using the card, choose **Open JAM Codex Pacer** in the tray or launch Pacer again while it is running. Both open the dashboard when the card is locked. A first launch still restores the last view and lock. The Windows tests check the native input target against a separate process at 100% and 75% opacity.
 
-Choose **Daily allowance time** to open the editor. **Automatic** uses the local time of the Codex weekly reset. **Custom** accepts a local time in one field. Type an hour alone or include two minute digits with or without a colon. For example, enter `2` for 02:00 or `1430` for 14:30. Press Enter or choose **Save**. Pacer stores the time in `allowance-time.txt` alongside the other preferences. **Cancel** leaves the setting unchanged.
+Choose **Daily allowance time** to open the editor. **Automatic** uses the local time of the Codex weekly reset. For **Custom**, choose an hour, minute and AM or PM in the dashboard or tray editor. Check that typing `9am` displays 9:00 AM and that `245pm`, `1445` and `14:45` all display 2:45 PM. Press Enter or choose **Save**. Pacer stores the time in `allowance-time.txt` alongside the other preferences. **Cancel** leaves the setting unchanged.
 
 Verify that **Save** updates **Next allowance** immediately in Daily Allowance and survives a restart. The clock only affects daily budgeting. Each complete local day gets equal weight. Partial periods at the beginning and end of the Codex week get proportional shares. Changing the time retains spending since the last cutoff. A new period starts with the first successful reading after the cutoff. A skipped local minute moves to the next valid minute and a repeated minute uses the later occurrence. The exact weekly reset always takes priority.
 
@@ -71,7 +71,7 @@ Check the ring in the dashboard and Compact Mode. The moving end should show an 
 
 In **Settings → Forecast refresh**, choose 5, 15, 30 or 60 seconds. A new profile starts at 60 seconds. Check that the selection applies immediately and survives a restart in `forecast-interval.txt`. The timer recalculates the forecast from the last reading. It does not increase the frequency of Codex usage checks.
 
-With either tray icon selected, check the four tooltip lines in both modes. Expect the app name, Daily Allowance, Weekly Pace and a weekly forecast. A projected shortfall shows the local weekday and 24-hour time plus the gap before reset. Windows may abbreviate labels to fit. Check that a failed reading clears the projection.
+With either tray icon selected, check the four tooltip lines in both modes. Expect the app name, Daily Allowance, Weekly Pace and a weekly forecast. A projected shortfall shows the local weekday and time plus the gap before reset. Check the time against the dashboard with both 12-hour and 24-hour regional formats. Windows may abbreviate labels to fit. Check that a failed reading clears the projection.
 
 Use **Hide to tray** or Escape on the dashboard to keep Pacer running. Restore it from the tray, then close the dashboard with **X** and verify that the process exits and the tray icon disappears. Closing the color picker should leave the dashboard open.
 
