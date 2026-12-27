@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
 using System;
+using System.Globalization;
 using System.IO;
+using System.Threading;
 
 namespace Pacer
 {
@@ -32,6 +34,7 @@ namespace Pacer
             var half = start.AddHours(84);
             CheckInterval(half);
             CheckHints(start, reset, half);
+            CheckRegionalClock();
             Check(!forecast(half, 50m).RunOut.HasValue && !forecast(half, 60m).RunOut.HasValue,
                 "on pace or ahead");
             Check(!forecast(half, 100m).RunOut.HasValue && !forecast(half, 0m).RunOut.HasValue,
@@ -96,14 +99,52 @@ namespace Pacer
             finally { Directory.Delete(dir, true); }
         }
 
+        static void CheckRegionalClock()
+        {
+            var thread = Thread.CurrentThread;
+            var original = thread.CurrentCulture;
+            try
+            {
+                var end = new DateTimeOffset(new DateTime(2026, 12, 15, 14, 45, 0, DateTimeKind.Local));
+                var now = end.AddHours(-1);
+                var reset = end.AddHours(166);
+                var plan = new Plan(new Reading(50, reset), now, TimeZoneInfo.Utc, 60m);
+                var pace = new WeeklyPace(plan, now);
+                Check(pace.RunOut == end, "regional sample depletion");
+                foreach (string pattern in new[] { "h:mm tt", "HH:mm", "tt h.mm", "HH:mm:ss", "h:mm:ss tt" })
+                {
+                    var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+                    culture.DateTimeFormat.ShortTimePattern = pattern;
+                    thread.CurrentCulture = culture;
+                    string clock = end.LocalDateTime.ToShortTimeString();
+                    var hint = new TrayHint(plan, pace, true, false);
+                    Check(hint.Text.EndsWith("Expected depletion Tue " + clock + ", 166h 0m before reset"),
+                        "regional projection " + pattern);
+                    foreach (int room in new[] { 47, 111 })
+                    {
+                        string body = hint.Fit(room);
+                        Check(body.Length <= room && body.Split('\n').Length == 3 &&
+                            body.Contains(clock) && body.Contains("166h 0m"), "regional tooltip " + pattern);
+                    }
+                    CheckHints(reset.AddDays(-7), reset, reset.AddHours(-84));
+                }
+                thread.CurrentCulture.DateTimeFormat.ShortTimePattern = "HH:mm '" + new string('x', 110) + "'";
+                var oversized = new TrayHint(plan, pace, true, false);
+                foreach (int room in new[] { 47, 111 })
+                    Check(oversized.Fit(room).Length <= room && oversized.Fit(room).EndsWith("166h 0m early"),
+                        "oversized time keeps the complete gap");
+            }
+            finally { thread.CurrentCulture = original; }
+        }
+
         static void CheckHints(DateTimeOffset start, DateTimeOffset reset, DateTimeOffset half)
         {
             Func<DateTimeOffset, decimal, TrayHint> hint = (now, remaining) =>
                 new PacingDisplay(new Plan(new Reading(remaining, reset), now, TimeZoneInfo.Utc, 40m),
                     now, false, null, null, null, false).Tip;
             var mid = hint(half, 45m);
-            string local = reset.AddMinutes(-916).LocalDateTime.ToString("ddd HH:mm",
-                System.Globalization.CultureInfo.InvariantCulture);
+            var localEnd = reset.AddMinutes(-916).LocalDateTime;
+            string local = localEnd.ToString("ddd", CultureInfo.InvariantCulture) + " " + localEnd.ToShortTimeString();
             string expected = "Expected depletion " + local + ", 15h 16m before reset";
             Check(mid.Text == "Daily Allowance 15 pts left · 45% weekly\nWeekly Pace −" +
                 5m.ToString("0.0") + " pts · Pause · 45% left\n" + expected, "daily mode with weekly projection");
@@ -133,7 +174,7 @@ namespace Pacer
                         lines[0].StartsWith(room == 47 ? "Day " : "Daily Allowance ") &&
                         lines[1].StartsWith(room == 47 ? "Pace " : "Weekly Pace ") &&
                         (!tip.Text.EndsWith("before reset") || lines[2].EndsWith(room == 47 ? "early" : "before reset")),
-                        "complete bounded tooltip");
+                        "complete bounded tooltip " + room + " " + tip.Text + " => " + body);
                 }
             }
         }

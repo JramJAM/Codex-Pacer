@@ -11,7 +11,7 @@ namespace Pacer
     internal sealed class TrayHint
     {
         internal readonly string Text;
-        readonly string concise, small;
+        readonly string concise, small, clockOnly, gapOnly;
 
         internal TrayHint(Plan plan, WeeklyPace pace, bool dailyCurrent, bool checking)
         {
@@ -30,6 +30,7 @@ namespace Pacer
             string daily = !dailyCurrent ? missing : plan.Left == 0 ? " 0 pts · Stop for today" :
                 " " + left + " pts left · " + balance + " weekly";
             string weekly = " · " + (pace.Warning ? "Pause" : "Ahead") + " · " + balance;
+            string summary = "Day " + left + "\nPace " + pace.Signed + "\n";
             string forecast, brief;
             if (plan.Remaining == 0) forecast = brief = "Weekly allowance depleted";
             else if (plan.Remaining == 100) forecast = brief = "No usage this week";
@@ -38,10 +39,15 @@ namespace Pacer
             else
             {
                 var local = pace.LocalRunOut(plan.Reset);
-                string when = local.ToString("ddd HH:mm", CultureInfo.InvariantCulture);
+                string clock = local.ToShortTimeString();
+                string when = local.ToString("ddd", CultureInfo.InvariantCulture) + " " + clock;
                 string early = EarlyBy(plan.Reset - pace.RunOut.Value);
                 forecast = "Expected depletion " + when + ", " + early + " before reset";
                 brief = when + ", " + early + " early";
+                // A long regional clock can exceed the legacy Windows tooltip.
+                // Drop the weekday before sacrificing the complete clock or gap.
+                clockOnly = summary + clock + ", " + early + " early";
+                gapOnly = summary + early + " early";
             }
             Text = day + daily + "\n" + week + " " + pace.Signed + " pts" + weekly + " left\n" + forecast;
 
@@ -49,7 +55,7 @@ namespace Pacer
             string dailyBrief = !dailyCurrent ? (checking ? " · Checking…" : " · Unavailable") :
                 plan.Left == 0 ? " 0 pts · Stop" : " " + left + " pts left";
             concise = day + dailyBrief + "\n" + week + " " + pace.Signed + weekly + "\n" + forecast;
-            small = "Day " + left + "\nPace " + pace.Signed + "\n" + brief;
+            small = summary + brief;
         }
 
         static string EarlyBy(TimeSpan span)
@@ -65,7 +71,10 @@ namespace Pacer
             if (concise.Length <= available) return concise;
             string abbreviated = concise.Replace("Expected depletion", "Est. depletion");
             if (abbreviated.Length <= available) return abbreviated;
-            return small;
+            string shorter = concise.Replace("Expected depletion", "Depletion").Replace(" · Pause · ", " Pause ");
+            if (shorter.Length <= available) return shorter;
+            if (small.Length <= available || clockOnly == null) return small;
+            return clockOnly.Length <= available ? clockOnly : gapOnly;
         }
     }
 }
