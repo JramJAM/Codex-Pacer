@@ -39,6 +39,17 @@ namespace Pacer
 
         object Handle(string[] command)
         {
+            // Editing a draft must not refresh usage, change the plan or reset a timer.
+            if (command.Length == 5 && command[1] == "parse-reset")
+            {
+                var input = new ResetInput(command[3], DateTime.Today, command[4] == "date");
+                return new {
+                    Token = command[2], input.Error,
+                    Date = input.Day.HasValue ? input.Day.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+                    Time = input.Minutes.HasValue ? DateTime.Today.AddMinutes(input.Minutes.Value)
+                        .ToString("HH:mm", CultureInfo.InvariantCulture) : null
+                };
+            }
             string alert = null;
             string themeError = null;
             string resetError = null;

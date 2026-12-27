@@ -8,6 +8,40 @@
         Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
+    <ItemsPanelTemplate x:Key="Hours"><UniformGrid Columns="6"/></ItemsPanelTemplate>
+    <ItemsPanelTemplate x:Key="Minutes"><UniformGrid Columns="10"/></ItemsPanelTemplate>
+    <Style x:Key="TimeOption" TargetType="MenuItem">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Border Name="Cell" Background="{TemplateBinding Background}" BorderBrush="Transparent"
+                    BorderThickness="2" CornerRadius="5" Padding="7,5" Margin="1">
+              <ContentPresenter ContentSource="Header" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Selected}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnSelected}"/>
+                <Setter Property="FontWeight" Value="Bold"/>
+              </Trigger>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Hover}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnHover}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Pressed}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnPressed}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Cell" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="CalendarCell" TargetType="ButtonBase">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -129,8 +163,8 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel Name="Page" Width="350" Margin="20">
       <TextBlock Text="Set One-Time Reset" FontSize="22" FontWeight="SemiBold"/>
-      <TextBlock Text="Choose a future local date and time for Daily Allowance and Weekly Pace. Pacer will return to the usual schedule after this reset."
-                 Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,16"/>
+      <TextBlock Text="Pick a future local date and time or type in either field. Try tomorrow, next Friday, 4pm or 915am."
+                 Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,12"/>
       <Border Style="{DynamicResource Panel}" Padding="12">
         <StackPanel>
           <Calendar Name="Date" SelectionMode="SingleDate" CalendarItemStyle="{StaticResource CalendarPanel}"
@@ -140,16 +174,28 @@
           <Border Height="1" Background="{DynamicResource Edge}" Margin="0,10"/>
           <DockPanel>
             <StackPanel DockPanel.Dock="Right">
-              <TextBlock Text="Time (HH:mm)" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-              <TextBox Name="Time" Style="{DynamicResource ScheduleField}" Margin="0,6,0,0"
-                       AutomationProperties.Name="Local time" AutomationProperties.HelpText="24-hour time, for example 14:30"/>
+              <TextBlock Text="Local time" FontWeight="SemiBold"/>
+              <TextBox Name="Time" Style="{DynamicResource ScheduleField}" Margin="0,5,0,0" FontSize="17"
+                       AutomationProperties.Name="Local time" AutomationProperties.HelpText="Enter 4pm, 915am or 16:00, or use the hour and minute buttons."/>
             </StackPanel>
-            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-              <TextBlock Text="Selected date" Foreground="{DynamicResource Secondary}"/>
-              <TextBlock Name="SelectedDay" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
-                         AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel Margin="0,0,10,0">
+              <TextBlock Text="Date (YYYY-MM-DD)" FontWeight="SemiBold"/>
+              <TextBox Name="DateText" Style="{DynamicResource ScheduleField}" Width="Auto" FontSize="17" Margin="0,5,0,0"
+                       AutomationProperties.Name="Local date" AutomationProperties.HelpText="Enter a date, tomorrow, next Friday or tomorrow 4pm."/>
             </StackPanel>
           </DockPanel>
+          <UniformGrid Columns="2" Margin="0,10,0,0">
+            <Button Name="Hour" Padding="6,5" Margin="0,0,5,0" AutomationProperties.HelpText="Choose an hour from 00 to 23">
+              <Button.ContextMenu>
+                <ContextMenu ItemsPanel="{StaticResource Hours}" Placement="Bottom" AutomationProperties.Name="Hour"/>
+              </Button.ContextMenu>
+            </Button>
+            <Button Name="Minute" Padding="6,5" Margin="5,0,0,0" AutomationProperties.HelpText="Choose a minute from 00 to 59">
+              <Button.ContextMenu>
+                <ContextMenu ItemsPanel="{StaticResource Minutes}" Placement="Bottom" AutomationProperties.Name="Minute"/>
+              </Button.ContextMenu>
+            </Button>
+          </UniformGrid>
         </StackPanel>
       </Border>
       <TextBlock Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,12,0,0" Padding="8,5"

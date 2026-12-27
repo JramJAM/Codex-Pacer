@@ -358,6 +358,9 @@ class Pacer(Gtk.Application):
         if self.closing:
             return
         action = self.pending.pop(0)
+        if action == "parse-reset":
+            self.full.reset.parsed(data)
+            return
         if action == "allowance":
             self.allowance_saves.pop(0)(data)
         elif action == "reset":

@@ -52,6 +52,7 @@ class WeeklyReset(Gtk.EventBox):
         self.app = app
         self.picker = None
         self.saving = False
+        self.serial = 0
         self.menu = Gtk.Menu()
         self.menu.attach_to_widget(self, None)
         action = Gtk.MenuItem.new_with_label("Set One-Time Reset")
@@ -97,52 +98,151 @@ class WeeklyReset(Gtk.EventBox):
         dialog.connect("destroy", lambda *_: setattr(self, "picker", None))
         dialog.connect("delete-event", lambda *_: self.saving)
         box = dialog.get_content_area()
-        box.set_border_width(16)
-        box.set_spacing(10)
-        box.add(Gtk.Label(label="Choose a future local time. Pacer will return to the usual schedule "
-                               "after this reset.", xalign=0, wrap=True, max_width_chars=36))
+        box.set_border_width(12)
+        box.set_spacing(6)
+        hint = "Pick a future local date and time, or type “tomorrow 4pm” in either field."
+        box.add(Gtk.Label(label=hint, xalign=0, wrap=True, max_width_chars=36))
         date, clock = data["ResetDefault"].split()
-        year, month, day = map(int, date.split("-"))
+        self.parts = [date, *clock.split(":")]
+        self.versions = [0, 0, 0]
+        self.drafts = {}
+        self.pending = set()
+        self.syncing = False
         self.date = Gtk.Calendar()
-        # GTK 3 numbers months from zero, while the engine uses ISO dates.
-        self.date.select_month(month - 1, year)
-        self.date.select_day(day)
-        self.clock = Gtk.Entry(text=clock, activates_default=True)
+        self.date.get_accessible().set_name("Reset date")
+        self.date.connect("day-selected", self.pick_date)
+        self.date.connect("month-changed", self.pick_date)
+        self.day = Gtk.Entry(activates_default=True)
+        self.clock = Gtk.Entry(activates_default=True, width_chars=10, hexpand=True)
         self.notice = Gtk.Label(xalign=0, wrap=True, max_width_chars=36, no_show_all=True)
-        self.date.connect("day-selected", lambda _: self.notice.hide())
-        self.date.connect("month-changed", lambda _: self.notice.hide())
-        self.clock.connect("changed", lambda _: self.notice.hide())
-        for name, field in (("Reset _date", self.date), ("Local _time (24-hour clock)", self.clock)):
+        for name, field in (("Reset _date", self.day), ("Local _time", self.clock)):
             caption = Gtk.Label.new_with_mnemonic(name)
             caption.set_xalign(0)
             caption.set_mnemonic_widget(field)
             field.get_accessible().set_name(caption.get_text())
+            field.get_accessible().set_description(hint)
+            field.connect("changed", self.edited)
+            field.connect("focus-out-event", self.parse)
             box.add(caption)
-            box.add(field)
+            if field == self.day:
+                box.add(field)
+                box.add(self.date)
+        row = Gtk.Box(spacing=4)
+        row.add(self.clock)
+        self.hour = self.dropdown("Hour (24-hour clock)", 24, 1)
+        self.minute = self.dropdown("Minute", 60, 2)
+        row.add(self.hour)
+        row.add(Gtk.Label(label=":"))
+        row.add(self.minute)
+        box.add(row)
         box.add(self.notice)
+        self.sync()
         dialog.show_all()
         self.date.grab_focus()
+
+    def dropdown(self, name, count, part):
+        combo = Gtk.ComboBoxText()
+        combo.get_accessible().set_name(name)
+        combo.set_tooltip_text(name)
+        for number in range(count):
+            combo.append_text(f"{number:02d}")
+        combo.connect("changed", lambda widget: self.pick(part, widget.get_active_text()))
+        return combo
+
+    def sync(self):
+        self.syncing = True
+        try:
+            date, hour, minute = self.parts
+            year, month, day = map(int, date.split("-"))
+            if self.date.get_date() != (year, month - 1, day):
+                self.date.select_month(month - 1, year)
+                self.date.select_day(day)
+            self.hour.set_active(int(hour))
+            self.minute.set_active(int(minute))
+            for entry, text in ((self.day, date), (self.clock, hour + ":" + minute)):
+                if entry not in self.drafts and entry.get_text() != text:
+                    entry.set_text(text)
+        finally:
+            self.syncing = False
+
+    def pick_date(self, calendar):
+        year, month, day = calendar.get_date()
+        self.pick(0, f"{year:04d}-{month + 1:02d}-{day:02d}")
+
+    def pick(self, part, value):
+        if self.syncing or value is None:
+            return
+        self.notice.hide()
+        self.serial += 1
+        self.versions[part] = self.serial
+        self.parts[part] = value
+        # A deliberate selection replaces an invalid draft for the same
+        # control. Let valid pending input still supply untouched components.
+        self.parse(self.day if part == 0 else self.clock)
+        self.sync()
+
+    def edited(self, entry):
+        if not self.syncing:
+            self.notice.hide()
+            self.serial += 1
+            self.drafts[entry] = self.serial
+
+    def parse(self, entry, event=None):
+        token = self.drafts.get(entry)
+        if token and token not in self.pending and self.picker:
+            self.pending.add(token)
+            self.app.command("parse-reset", str(token), entry.get_text(), "date" if entry == self.day else "time")
+        return False
+
+    def parsed(self, data):
+        token = int(data["Token"])
+        if not self.picker or token not in self.pending:
+            return
+        self.pending.remove(token)
+        entry = next((field for field, version in self.drafts.items() if version == token), None)
+        if entry is None:
+            return  # A later edit replaced this draft.
+        replaced = self.versions[0] > token if entry == self.day else max(self.versions[1:]) > token
+        if data["Error"] and not replaced:
+            self.saving = False
+            self.picker.set_sensitive(True)
+            self.notice.set_text(data["Error"])
+            self.notice.show()
+            return
+        del self.drafts[entry]
+        # A click or another field may have changed just one part while the
+        # engine was parsing. Apply only the parts this edit still owns.
+        values = [] if data["Error"] else [data["Date"]]
+        if not data["Error"] and data["Time"]:
+            values.extend(data["Time"].split(":"))
+        for part, value in enumerate(values):
+            if value is not None and token > self.versions[part]:
+                self.versions[part] = token
+                self.parts[part] = value
+        self.sync()
+        if self.saving and not self.drafts:
+            self.submit()
+
+    def submit(self):
+        date, hour, minute = self.parts
+        self.app.command("reset", date + " " + hour + ":" + minute)
 
     def respond(self, dialog, response):
         if self.saving:
             return
-        if response == Gtk.ResponseType.OK:
-            minutes = parse_time(self.clock.get_text())
-            if minutes is None:
-                self.notice.set_text("Enter a valid time from 00:00 to 23:59.")
-                self.notice.show()
-                self.clock.grab_focus()
-                return
-            year, month, day = self.date.get_date()
-            value = f"{year:04d}-{month + 1:02d}-{day:02d} {format_time(minutes)}"
-        elif response == Gtk.ResponseType.REJECT:
-            value = "clear"
-        else:
+        if response not in (Gtk.ResponseType.OK, Gtk.ResponseType.REJECT):
             dialog.destroy()
             return
         self.saving = True
         dialog.set_sensitive(False)
-        self.app.command("reset", value)
+        if response == Gtk.ResponseType.REJECT:
+            self.pending.clear()
+            self.app.command("reset", "clear")
+        elif self.drafts:
+            for entry in self.drafts:
+                self.parse(entry)
+        else:
+            self.submit()
 
     def saved(self, error):
         self.saving = False

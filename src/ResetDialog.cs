@@ -4,57 +4,187 @@
 using System;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Calendar = System.Windows.Controls.Calendar;
 
 namespace Pacer
 {
-    internal static class ResetDialog
+    internal sealed class ResetDialog
     {
+        static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+        readonly Window dialog;
+        readonly Calendar date;
+        readonly TextBox dateText, time;
+        readonly Button hour, minute;
+        readonly TextBlock notice;
+        readonly Func<string, string> save;
+        DateTime value;
+        bool syncing;
+
         internal static void Show(Window owner, Appearance appearance, string initial, bool active,
             Func<string, string> save)
         {
-            var dialog = ScheduleDialog.Load(owner, "ResetDialog.xaml");
-            var date = (System.Windows.Controls.Calendar)dialog.FindName("Date");
-            var selected = (TextBlock)dialog.FindName("SelectedDay");
-            var time = (TextBox)dialog.FindName("Time");
-            var notice = (TextBlock)dialog.FindName("Notice");
+            var editor = new ResetDialog(owner, initial, active, save);
+            ScheduleDialog.Show(owner, appearance, editor.dialog);
+        }
+
+        ResetDialog(Window owner, string initial, bool active, Func<string, string> save)
+        {
+            this.save = save;
+            dialog = ScheduleDialog.Load(owner, "ResetDialog.xaml");
+            date = (Calendar)dialog.FindName("Date");
+            dateText = (TextBox)dialog.FindName("DateText");
+            time = (TextBox)dialog.FindName("Time");
+            notice = (TextBlock)dialog.FindName("Notice");
+            hour = Picker("Hour", 24);
+            minute = Picker("Minute", 60);
             var clear = (Button)dialog.FindName("Clear");
-            var parts = initial.Split(' ');
-            var initialDate = DateTime.ParseExact(parts[0], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            value = DateTime.ParseExact(initial, "yyyy-MM-dd HH:mm", Invariant);
             date.Language = System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
             date.FirstDayOfWeek = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
             date.DisplayDateStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
             date.BlackoutDates.AddDatesInPast();
             date.SelectedDatesChanged += delegate {
+                if (syncing || !date.SelectedDate.HasValue) return;
+                value = date.SelectedDate.Value.Date + value.TimeOfDay;
+                dateText.Text = value.ToString("yyyy-MM-dd", Invariant);
                 notice.Visibility = Visibility.Collapsed;
-                selected.Text = date.SelectedDate.HasValue ? date.SelectedDate.Value.ToString("ddd, MMM d, yyyy") : "Choose a day";
             };
-            date.DisplayDate = initialDate;
-            date.SelectedDate = initialDate;
-            time.Text = parts[1];
-            Action<string> apply = value => {
-                string error = save(value);
-                if (error == null) dialog.DialogResult = true;
-                else ScheduleDialog.Error(notice, error);
-            };
+            Display(true, true);
             var submit = new RoutedCommand();
-            time.GotKeyboardFocus += delegate { time.SelectAll(); };
-            time.TextChanged += delegate { notice.Visibility = Visibility.Collapsed; };
-            time.InputBindings.Add(new KeyBinding(submit, Key.Enter, ModifierKeys.None));
+            foreach (var field in new[] { dateText, time })
+            {
+                field.GotKeyboardFocus += delegate { field.SelectAll(); };
+                field.TextChanged += delegate { Preview(field); };
+                field.LostKeyboardFocus += delegate { Commit(field, false); };
+                field.InputBindings.Add(new KeyBinding(submit, Key.Enter, ModifierKeys.None));
+            }
             dialog.Loaded += delegate { date.Focus(); };
             clear.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-            clear.Click += delegate { apply("clear"); };
+            clear.Click += delegate { Apply("clear"); };
             ((Button)dialog.FindName("Cancel")).Click += delegate { dialog.DialogResult = false; };
             ((Button)dialog.FindName("Save")).Command = submit;
             dialog.CommandBindings.Add(new CommandBinding(submit, delegate {
-                var minutes = AllowanceDialog.Parse(time.Text);
-                if (!date.SelectedDate.HasValue) ScheduleDialog.Error(notice, "Choose a date on the calendar.");
-                else if (minutes.HasValue)
-                    apply(date.SelectedDate.Value.AddMinutes(minutes.Value).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
-                else ScheduleDialog.Error(notice, "Enter a time from 00:00 to 23:59.", time);
+                if (Commit(dateText, true) && Commit(time, true))
+                    Apply(value.ToString("yyyy-MM-dd HH:mm", Invariant));
             }));
-            ScheduleDialog.Show(owner, appearance, dialog);
+        }
+
+        void Apply(string input)
+        {
+            string error = save(input);
+            if (error == null) dialog.DialogResult = true;
+            else ScheduleDialog.Error(notice, error);
+        }
+
+        // Never reformat a field while the user is still typing. In particular,
+        // the digits of a year must not change the stored time while entering a date.
+        void Preview(TextBox field)
+        {
+            if (syncing) return;
+            notice.Visibility = Visibility.Collapsed;
+            var input = new ResetInput(field.Text, DateTime.Today, field == dateText);
+            if (field == dateText)
+            {
+                var preview = input.Error == null && input.Day.HasValue ? input.Day.Value : value.Date;
+                if (date.SelectedDate != preview) ShowDay(preview);
+            }
+            else ShowTime(input.Error == null && input.Minutes.HasValue ? input.Minutes.Value :
+                value.Hour * 60 + value.Minute);
+        }
+
+        bool Commit(TextBox field, bool report)
+        {
+            if (syncing) return true;
+            bool isDate = field == dateText;
+            if (field.Text == value.ToString(isDate ? "yyyy-MM-dd" : "HH:mm", Invariant)) return true;
+            var input = new ResetInput(field.Text, DateTime.Today, isDate);
+            var error = input.Error;
+            // A cross-field shortcut must not discard a second unfinished edit.
+            var other = isDate ? time : dateText;
+            if (error == null && (isDate ? input.Minutes.HasValue : input.Day.HasValue) &&
+                other.Text != value.ToString(isDate ? "HH:mm" : "yyyy-MM-dd", Invariant))
+                error = "Finish the other field before using this shortcut.";
+            if (error != null)
+            {
+                if (report) ScheduleDialog.Error(notice, error, field);
+                return false;
+            }
+            value = (input.Day ?? value.Date) + (input.Minutes.HasValue ?
+                TimeSpan.FromMinutes(input.Minutes.Value) : value.TimeOfDay);
+            Display(isDate || input.Day.HasValue, !isDate || input.Minutes.HasValue);
+            return true;
+        }
+
+        void ShowDay(DateTime day)
+        {
+            syncing = true;
+            date.DisplayMode = CalendarMode.Month;
+            date.DisplayDate = day;
+            date.SelectedDate = day;
+            syncing = false;
+        }
+
+        void ShowTime(int minutes)
+        {
+            SetLabel(hour, minutes / 60);
+            SetLabel(minute, minutes % 60);
+        }
+
+        static void SetLabel(Button button, int number)
+        {
+            string label = button.Name + "   " + number.ToString("00", Invariant);
+            button.Content = label + "   ▾";
+            AutomationProperties.SetName(button, label);
+        }
+
+        void Display(bool showDate, bool showTime)
+        {
+            if (showDate) ShowDay(value.Date);
+            syncing = true;
+            if (showDate) dateText.Text = value.ToString("yyyy-MM-dd", Invariant);
+            if (showTime)
+            {
+                time.Text = value.ToString("HH:mm", Invariant);
+                ShowTime(value.Hour * 60 + value.Minute);
+            }
+            syncing = false;
+            notice.Visibility = Visibility.Collapsed;
+        }
+
+        Button Picker(string name, int count)
+        {
+            var button = (Button)dialog.FindName(name);
+            var menu = button.ContextMenu;
+            menu.PlacementTarget = button;
+            menu.Resources.MergedDictionaries.Add(dialog.Resources);
+            // Scale the cells so the popup measures the full grid at large text sizes.
+            var scale = new System.Windows.Data.Binding("LayoutTransform") { Source = dialog.FindName("Page") };
+            for (int n = 0; n < count; n++)
+            {
+                int number = n;
+                var option = new MenuItem {
+                    Header = number.ToString("00", Invariant),
+                    Style = (Style)dialog.FindResource("TimeOption")
+                };
+                option.SetBinding(FrameworkElement.LayoutTransformProperty, scale);
+                option.Click += delegate {
+                    value = value.Date.AddHours(button == hour ? number : value.Hour)
+                        .AddMinutes(button == minute ? number : value.Minute);
+                    Display(false, true);
+                    button.Focus();
+                };
+                menu.Items.Add(option);
+            }
+            button.Click += delegate { menu.IsOpen = true; };
+            menu.Opened += delegate {
+                int current = button == hour ? value.Hour : value.Minute;
+                foreach (MenuItem option in menu.Items) option.IsChecked = option == menu.Items[current];
+                ((MenuItem)menu.Items[current]).Focus();
+            };
+            return button;
         }
     }
 }

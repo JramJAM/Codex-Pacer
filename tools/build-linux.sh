@@ -17,7 +17,7 @@ tmp=$(mktemp -d "build/linux.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 set -- -warnaserror -define:LINUX -r:System.Web.Extensions -r:System.Drawing \
     src/AssemblyInfo.cs src/AllowanceTime.cs src/AppearanceChoice.cs src/Budget.cs src/CodexReader.cs \
-    src/ModeChoice.cs src/OneTimeReset.cs src/PacingDisplay.cs src/Reading.cs src/RefreshPolicy.cs \
+    src/ModeChoice.cs src/OneTimeReset.cs src/PacingDisplay.cs src/Reading.cs src/RefreshPolicy.cs src/ResetInput.cs \
     src/ThemeCatalog.cs src/ThemeLibrary.cs src/TrayHint.cs src/WeeklyPace.cs
 mcs "$@" -out:"$tmp/Pacer.Engine.dll" src/Linux/Engine.cs
 mkdir -p "$runtime" "$out/app/docs/screenshots"

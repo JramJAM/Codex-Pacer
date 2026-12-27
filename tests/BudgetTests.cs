@@ -28,11 +28,47 @@ namespace Pacer
                 TestRolloverClock(Path.Combine(directory, "rollover-time"));
                 TestDailyHint(Path.Combine(directory, "daily-hint"));
                 TestOneTimeReset(Path.Combine(directory, "reset"));
+                TestResetInput();
             }
             finally
             {
                 Directory.Delete(directory, true);
             }
+        }
+
+        static void TestResetInput()
+        {
+            var today = new DateTime(2030, 1, 4); // Friday
+            Action<string, DateTime?, int?> parse = (text, day, minutes) => {
+                var input = new ResetInput(text, today);
+                Check(input.Error == null && input.Day == day && input.Minutes == minutes, "recognize " + text);
+            };
+            parse("4pm", null, 960);
+            parse(" 915AM ", null, 555);
+            parse("09:17 pm", null, 1277);
+            parse("12am", null, 0);
+            parse("12 PM", null, 720);
+            parse("0000", null, 0);
+            parse("915", null, 555);
+            parse("23:59", null, 1439);
+            parse("2027", null, 1227);
+            Check(new ResetInput("2027", today, true).Error != null, "unfinished year in date field");
+            parse("7", null, 420);
+            parse("today", today, null);
+            parse("tomorrow 4pm", today.AddDays(1), 960);
+            parse("next Friday", today.AddDays(7), null);
+            parse("NEXT   Sat at 915am", today.AddDays(1), 555);
+            parse("2030-01-05 08:15", today.AddDays(1), 495);
+            parse("2030/1/5", today.AddDays(1), null);
+            parse("1/15/2030", today.AddDays(11), null);
+            parse("15/1/2030", today.AddDays(11), null);
+            parse("February 29, 2032 4 PM", new DateTime(2032, 2, 29), 960);
+            parse("5 Jan 2030", today.AddDays(1), null);
+            parse("Jan 5", today.AddDays(1), null);
+            foreach (var text in new[] { null, "", "9:", ":15", "9:5", "24:00", "4p", "00pm", "1315am",
+                "12:66pm", "next 5", "next F", "1/5/2030", "2030-02-29", "2030-01-03", "2030-01-05 25:00",
+                "tomorrow 4pm junk", "tomorrow 4pm 8pm", "2030-01-", "20300105", "clear" })
+                Check(new ResetInput(text, today).Error != null, "reject incomplete or ambiguous input " + text);
         }
 
         static void TestOneTimeReset(string directory)

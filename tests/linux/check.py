@@ -1332,7 +1332,13 @@ def run():
 
         def selected():
             year, month, day = reset.date.get_date()
-            return date(year, month + 1, day).isoformat() + " " + reset.clock.get_text()
+            assert reset.day.get_text() == date(year, month + 1, day).isoformat()
+            assert reset.clock.get_text() == reset.hour.get_active_text() + ":" + reset.minute.get_active_text()
+            return reset.day.get_text() + " " + reset.clock.get_text()
+
+        def blur(entry):
+            # A headless GTK test window may not have real desktop focus.
+            entry.emit("focus-out-event", Gdk.Event.new(Gdk.EventType.FOCUS_CHANGE))
 
         assert reset.get_mapped() and reset.get_child().get_text() == "Weekly reset"
         with patch.object(reset.menu, "popup_at_pointer") as popup:
@@ -1348,10 +1354,55 @@ def run():
         assert reset.picker.get_widget_for_response(Gtk.ResponseType.REJECT) is None
         assert isinstance(reset.date, Gtk.Calendar) and reset.date.get_mapped()
         assert reset.date.get_accessible().get_name() == "Reset date"
+        assert len(reset.hour.get_model()) == 24 and len(reset.minute.get_model()) == 60
+        assert reset.hour.get_accessible().get_name() and reset.minute.get_accessible().get_name()
         assert selected() == app.data["ResetDefault"]
+        tomorrow = date.today() + timedelta(days=1)
+        friday = date.today() + timedelta(days=(4 - date.today().weekday()) % 7 or 7)
+        for entry in (reset.day, reset.clock):
+            for draft, expected in (("tomorrow 4pm", "16:00"), ("915am", "09:15"),
+                                    ("9:17 PM", "21:17"), ("1234", "12:34"), ("4pm", "16:00")):
+                entry.set_text(draft)
+                blur(entry)
+                yield
+                assert selected() == tomorrow.isoformat() + " " + expected
+            entry.set_text("next Friday")
+            blur(entry)
+            yield
+            assert selected() == friday.isoformat() + " 16:00"
+
+        # Partial edits must not change the other field. A late reply must
+        # respect both a replacement draft and a newer picker selection.
+        reset.day.set_text("2027")
+        blur(reset.day)
+        yield
+        assert reset.day.get_text() == "2027" and reset.clock.get_text() == "16:00" and reset.notice.get_visible()
+        reset.day.set_text(tomorrow.isoformat())
+        blur(reset.day)
+        reset.clock.set_text("9")
+        yield
+        assert reset.clock.get_text() == "9" and reset.hour.get_active() == 16
+        reset.clock.set_text("9:")
+        blur(reset.clock)
+        reset.clock.set_text("21:33")
+        yield
+        assert reset.clock.get_text() == "21:33" and not reset.notice.get_visible()
+        blur(reset.clock)
+        reset.minute.set_active(17)
+        yield
+        assert selected() == tomorrow.isoformat() + " 21:17"
+
         reset.clock.set_text("24:00")
         reset.picker.response(Gtk.ResponseType.OK)
+        yield
         assert reset.notice.get_visible() and "reset" not in app.pending
+        reset.day.set_text("tomorrow 4pm")
+        blur(reset.day)
+        yield
+        assert reset.clock.get_text() == "24:00"
+        reset.hour.set_active(13)
+        yield
+        assert selected() == tomorrow.isoformat() + " 13:00" and not reset.notice.get_visible()
         reset.clock.set_text("1234")
         select(date.today() - timedelta(days=1))
         reset.picker.response(Gtk.ResponseType.OK)
@@ -1360,11 +1411,19 @@ def run():
         assert app.data["OneTimeReset"] is None and app.data["ResetError"]
 
         normal = app.data["Texts"]["Reset"]
-        for days in (40, 1):
+        for days, time in ((40, "09:17"), (1, "09:15")):
             day = date.today() + timedelta(days=days)
-            select(day)
-            assert not reset.notice.get_visible()
-            expected = day.isoformat() + " 12:34"
+            if days == 40:
+                select(day)
+                reset.hour.set_active(9)
+                reset.minute.set_active(17)
+                assert selected() == day.isoformat() + " " + time
+            else:
+                # Save before the focus-out reply, after typing in both fields.
+                reset.day.set_text("tomorrow 4pm")
+                blur(reset.day)
+                reset.clock.set_text("915am")
+            expected = day.isoformat() + " " + time
             reset.picker.response(Gtk.ResponseType.OK)
             yield
             assert reset.picker is None and app.data["OneTimeReset"] == expected
@@ -1376,10 +1435,15 @@ def run():
             action.activate()
             assert selected() == expected
         select(date.today() + timedelta(days=60))
+        reset.clock.set_text("4pm")
+        blur(reset.clock)
         reset.picker.response(Gtk.ResponseType.CANCEL)
         assert reset.picker is None and app.data["OneTimeReset"] == expected and "reset" not in app.pending
         action.activate()
+        yield
         assert selected() == expected
+        reset.day.set_text("invalid")
+        blur(reset.day)
         reset.picker.get_widget_for_response(Gtk.ResponseType.REJECT).clicked()
         yield
         assert reset.picker is None and app.data["OneTimeReset"] is None
@@ -1892,6 +1956,7 @@ def run():
             yield
             assert reset.picker.get_focus() == reset.date and reset.date.get_mapped()
             assert reset.date.get_date()[2] > 0
+            assert reset.day.get_mapped() and reset.hour.get_mapped() and reset.minute.get_mapped()
             assert save.get_state_flags() & Gtk.StateFlags.PRELIGHT and not reset.clock.is_sensitive()
             snapshot("one-time-reset-" + theme_id, reset.picker)
             reset.picker.response(Gtk.ResponseType.CANCEL)

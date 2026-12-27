@@ -118,7 +118,8 @@ namespace Pacer
             var later = DateTime.Today.AddDays(40);
             var earlier = DateTime.Today.AddDays(2);
             DateTime? saved = null;
-            foreach (string step in new[] { "save", "cancel", "replace", "clear" })
+            var savedTime = "09:17";
+            foreach (string step in new[] { "save", "cancel", "replace", "shortcut", "clear" })
             {
                 var showing = owner.Dispatcher.InvokeAsync(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
                 await Task.Delay(120);
@@ -128,12 +129,15 @@ namespace Pacer
                 {
                     await WaitForSave(dialog);
                     var date = (Calendar)dialog.FindName("Date");
+                    var day = (TextBox)dialog.FindName("DateText");
                     var time = (TextBox)dialog.FindName("Time");
                     var notice = (TextBlock)dialog.FindName("Notice");
                     Check(((Button)dialog.FindName("Clear")).IsVisible == (saved != null) &&
                         date.IsVisible && date.BlackoutDates.Contains(DateTime.Today.AddDays(-1)) &&
                         (saved == null || date.SelectedDate == saved && Day(date, saved.Value).IsSelected &&
-                        !Day(date, saved.Value).IsInactive && time.Text == "14:30"), "reset reopens " + step);
+                        !Day(date, saved.Value).IsInactive && time.Text == savedTime &&
+                        day.Text == saved.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+                        "reset reopens " + step);
                     if (step == "save")
                     {
                         var panel = (CalendarItem)date.Template.FindName("PART_CalendarItem", date);
@@ -150,7 +154,16 @@ namespace Pacer
                         Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "past reset rejected");
                         Pick(date, later);
                         Check(!notice.IsVisible && time.Text == "00:00", "selecting a date preserves the time");
+                        await PickTime(dialog, "Hour", 9);
+                        await PickTime(dialog, "Minute", 17);
+                        Check(time.Text == "09:17", "select time with no typing");
                         Checks.Capture(dialog, "reset-system");
+                        pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
+                        dialog.UpdateLayout();
+                        var minutes = ((Button)dialog.FindName("Minute")).ContextMenu;
+                        Check(((MenuItem)minutes.Items[59]).LayoutTransform.Value.M11 == 1.5,
+                            "picker follows text scaling");
+                        await PickTime(dialog, "Minute", 17);
                         foreach (var theme in pacer.Appearance.Catalog.Themes)
                         {
                             pacer.Appearance.Select(theme);
@@ -161,13 +174,41 @@ namespace Pacer
                             Checks.Capture(dialog, "reset-" + theme.Id);
                         }
                         pacer.Appearance.Select(null);
-                        Submit(time, "25:00");
-                        Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "bad reset rejected");
                         saved = later;
-                        Submit(time, "14:30");
+                        Click(dialog, "Save");
                     }
                     else if (step == "cancel")
                     {
+                        foreach (var field in new[] { day, time })
+                        {
+                            var other = field == time ? day : time;
+                            field.Focus();
+                            field.Text = "4pm";
+                            other.Focus();
+                            Check(time.Text == "16:00" && date.SelectedDate == later, "4pm from " + field.Name);
+                            field.Focus();
+                            field.Text = "915am";
+                            other.Focus();
+                            Check(time.Text == "09:15" && date.SelectedDate == later, "915am from " + field.Name);
+                        }
+                        day.Focus();
+                        day.Text = "2027";
+                        time.Focus();
+                        Check(day.Text == "2027" && time.Text == "09:15", "unfinished year leaves the time alone");
+                        day.Focus();
+                        day.Text = "tomorrow 4pm";
+                        time.Focus();
+                        Check(date.SelectedDate == DateTime.Today.AddDays(1) && time.Text == "16:00", "combined edit");
+                        time.Text = "9:";
+                        day.Focus();
+                        day.Text = "next Friday";
+                        time.Focus();
+                        Check(time.Text == "9:" && date.SelectedDate.Value.DayOfWeek == DayOfWeek.Friday,
+                            "partial time survives a date edit");
+                        Submit(time, "25:00");
+                        Check(dialog.IsVisible && notice.IsVisible, "bad reset rejected");
+                        Submit(day, "02/03/2099");
+                        Check(dialog.IsVisible && notice.IsVisible && day.Text == "02/03/2099", "ambiguous date retained");
                         Pick(date, earlier);
                         Click(dialog, "Cancel");
                     }
@@ -175,7 +216,14 @@ namespace Pacer
                     {
                         saved = earlier;
                         Pick(date, earlier);
-                        Click(dialog, "Save");
+                        savedTime = "16:00";
+                        Submit(day, "4pm");
+                    }
+                    else if (step == "shortcut")
+                    {
+                        saved = DateTime.Today.AddDays(1);
+                        savedTime = "09:15";
+                        Submit(time, "tomorrow 915am");
                     }
                     else
                     {
@@ -188,6 +236,31 @@ namespace Pacer
                 await showing.Task;
                 Check((reset.Text == normal) == (saved == null), "reset redraw " + step);
             }
+        }
+
+        static async Task PickTime(Window dialog, string name, int number)
+        {
+            var button = (Button)dialog.FindName(name);
+            var menu = button.ContextMenu;
+            button.Focus();
+            KeyboardFocusChangedEventHandler prime = delegate { DashboardMouseTests.PrimeMouse(menu); };
+            menu.PreviewGotKeyboardFocus += prime;
+            try { Click(dialog, name); }
+            finally { menu.PreviewGotKeyboardFocus -= prime; }
+            await Task.Delay(160);
+            if (menu.IsVisible) Checks.Capture(menu, "reset-" + name);
+            Check(menu.IsOpen && menu.Items.Count == (name == "Hour" ? 24 : 60) &&
+                menu.Items.Cast<MenuItem>().Single(option => option.IsChecked).IsKeyboardFocused,
+                "accessible " + name + " grid, open " + menu.IsOpen + ", focus " + Keyboard.FocusedElement);
+            var item = (MenuItem)menu.Items[number];
+            var last = (MenuItem)menu.Items[menu.Items.Count - 1];
+            var end = last.TranslatePoint(new Point(last.ActualWidth, last.ActualHeight), menu);
+            Check(last.IsVisible && end.X <= menu.ActualWidth + 1 && end.Y <= menu.ActualHeight + 1,
+                "last " + name + " fits the popup");
+            Check(item.IsVisible && item.Focus(), "focus " + name);
+            SettingsTests.Enter(item);
+            await Task.Delay(160);
+            Check(!menu.IsOpen, "close " + name + " picker");
         }
 
         internal static async Task Run(Controller pacer, string directory)
