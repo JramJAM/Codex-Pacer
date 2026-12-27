@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
 """Dashboard settings and local time editors."""
-from datetime import datetime
+from datetime import date, datetime, timedelta
 import math
 import re
 import cairo
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, Gdk, GLib
 from appearance import CompactOpacity, style_icon_button, tab_between
 
 
@@ -95,12 +95,12 @@ class WeeklyReset(Gtk.EventBox):
         dialog.add_button("_Save", Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.OK)
         dialog.connect("response", self.respond)
-        dialog.connect("destroy", lambda *_: setattr(self, "picker", None))
+        dialog.connect("destroy", self.closed)
         dialog.connect("delete-event", lambda *_: self.saving)
         box = dialog.get_content_area()
         box.set_border_width(12)
         box.set_spacing(6)
-        hint = "Pick a future local date and time, or type “tomorrow 4pm” in either field."
+        hint = "Pick a day or type a later date. Both fields accept shortcuts like tomorrow, 4pm or 915am."
         box.add(Gtk.Label(label=hint, xalign=0, wrap=True, max_width_chars=36))
         date, clock = data["ResetDefault"].split()
         self.parts = [date, *self.clock_parts(clock)]
@@ -108,10 +108,16 @@ class WeeklyReset(Gtk.EventBox):
         self.drafts = {}
         self.pending = set()
         self.syncing = False
-        self.date = Gtk.Calendar()
+        self.date = Gtk.Grid(column_homogeneous=True, row_spacing=4, column_spacing=4)
         self.date.get_accessible().set_name("Reset date")
-        self.date.connect("day-selected", self.pick_date)
-        self.date.connect("month-changed", self.pick_date)
+        self.days = []
+        self.today = None
+        for offset in range(8):
+            button = Gtk.ToggleButton()
+            button.get_style_context().add_class("reset-day")
+            button.connect("clicked", self.pick_date)
+            self.date.attach(button, offset % 4, offset // 4, 1, 1)
+            self.days.append(button)
         self.day = Gtk.Entry(activates_default=True)
         self.clock = Gtk.Entry(activates_default=True, width_chars=10, hexpand=True)
         self.notice = Gtk.Label(xalign=0, wrap=True, max_width_chars=36, no_show_all=True)
@@ -139,8 +145,22 @@ class WeeklyReset(Gtk.EventBox):
         box.add(row)
         box.add(self.notice)
         self.sync()
+        self.day_timer = GLib.timeout_add_seconds(1, self.check_day)
         dialog.show_all()
-        self.date.grab_focus()
+        self.focus_date()
+
+    def closed(self, dialog):
+        GLib.source_remove(self.day_timer)
+        self.picker = None
+
+    def focus_date(self):
+        next((button for button in self.days if button.get_active()), self.day).grab_focus()
+
+    def check_day(self):
+        # Also handles suspend, a change of local time zone and DST.
+        if self.today != date.today():
+            self.sync()
+        return GLib.SOURCE_CONTINUE
 
     @staticmethod
     def clock_parts(clock):
@@ -161,23 +181,34 @@ class WeeklyReset(Gtk.EventBox):
     def sync(self):
         self.syncing = True
         try:
-            date, hour, minute, period = self.parts
-            year, month, day = map(int, date.split("-"))
-            if self.date.get_date() != (year, month - 1, day):
-                self.date.select_month(month - 1, year)
-                self.date.select_day(day)
+            selected, hour, minute, period = self.parts
+            today = date.today()
+            for offset, button in enumerate(self.days):
+                if today != self.today:
+                    day = today + timedelta(days=offset)
+                    button.iso_date = day.isoformat()
+                    weekday = day.strftime("%a") if offset else "Today"
+                    button.set_label(f"{weekday}\n{day:%b} {day.day}")
+                    button.get_child().set_justify(Gtk.Justification.CENTER)
+                    name = ("Today, " if not offset else "") + day.strftime("%A, %B %d, %Y")
+                    button.get_accessible().set_name(name)
+                    button.set_tooltip_text(name)
+                button.set_active(button.iso_date == selected)
+            self.today = today
             self.hour.set_active(int(hour) - 1)
             self.minute.set_active(int(minute))
             self.period.set_active(1 if period == "PM" else 0)
-            for entry, text in ((self.day, date), (self.clock, f"{hour}:{minute} {period}")):
+            for entry, text in ((self.day, selected), (self.clock, f"{hour}:{minute} {period}")):
                 if entry not in self.drafts and entry.get_text() != text:
                     entry.set_text(text)
         finally:
             self.syncing = False
 
-    def pick_date(self, calendar):
-        year, month, day = calendar.get_date()
-        self.pick(0, f"{year:04d}-{month + 1:02d}-{day:02d}")
+    def pick_date(self, button):
+        if not self.syncing and self.today != date.today():
+            self.sync()  # Ignore a stale click immediately after waking.
+            return
+        self.pick(0, button.iso_date)
 
     def pick(self, part, value):
         if self.syncing or value is None:
@@ -263,7 +294,7 @@ class WeeklyReset(Gtk.EventBox):
             self.picker.set_sensitive(True)
             self.notice.set_text(error)
             self.notice.show()
-            self.date.grab_focus()
+            self.focus_date()
         else:
             self.picker.destroy()
 

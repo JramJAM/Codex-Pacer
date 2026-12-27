@@ -1326,13 +1326,21 @@ def run():
         from datetime import date, timedelta
         reset = app.full.reset
 
-        def select(day):
-            reset.date.select_month(day.month - 1, day.year)
-            reset.date.select_day(day.day)
+        def check_days(today):
+            assert len(reset.date.get_children()) == 8
+            for offset, button in enumerate(reset.days):
+                day = today + timedelta(days=offset)
+                assert reset.date.get_child_at(offset % 4, offset // 4) == button
+                assert button.get_mapped() and button.get_can_focus()
+                assert button.iso_date == day.isoformat()
+                weekday = day.strftime("%a") if offset else "Today"
+                assert button.get_label() == f"{weekday}\n{day:%b} {day.day}"
+                assert day.strftime("%A, %B %d, %Y") in button.get_accessible().get_name()
 
         def selected():
-            year, month, day = reset.date.get_date()
-            assert reset.day.get_text() == date(year, month + 1, day).isoformat()
+            assert reset.day.get_text() == reset.parts[0]
+            for button in reset.days:
+                assert button.get_active() == (button.iso_date == reset.day.get_text())
             hour = reset.hour.get_active_text()
             minute = reset.minute.get_active_text()
             period = reset.period.get_active_text()
@@ -1354,9 +1362,11 @@ def run():
         assert action.get_label() == "Set One-Time Reset"
         action.activate()
         yield
-        assert reset.picker.get_modal() and reset.picker.get_focus() == reset.date
+        assert reset.picker.get_modal()
+        assert reset.picker.get_focus() == next((b for b in reset.days if b.get_active()), reset.day)
         assert reset.picker.get_widget_for_response(Gtk.ResponseType.REJECT) is None
-        assert isinstance(reset.date, Gtk.Calendar) and reset.date.get_mapped()
+        assert isinstance(reset.date, Gtk.Grid) and reset.date.get_mapped()
+        check_days(date.today())
         assert reset.date.get_accessible().get_name() == "Reset date"
         assert [row[0] for row in reset.hour.get_model()] == [str(n) for n in range(1, 13)]
         assert [row[0] for row in reset.minute.get_model()] == [f"{n:02d}" for n in range(60)]
@@ -1367,6 +1377,36 @@ def run():
             focus = reset.picker.get_focus()
             assert focus == combo or focus.is_ancestor(combo)
         assert selected() == app.data["ResetDefault"]
+        reset.days[0].grab_focus()
+        assert reset.picker.get_focus() == reset.days[0]
+        reset.days[0].clicked()
+        assert selected().startswith(date.today().isoformat())
+        reset.days[0].clicked()
+        assert reset.days[0].get_active()
+        # Simulate midnight with no real clock changes or drafts submitted.
+        with patch("allowance.date") as local:
+            local.today.return_value = date(2028, 12, 29)
+            reset.check_day()
+            check_days(local.today())
+            reset.days[7].clicked()
+            assert selected().startswith("2029-01-05")
+            reset.clock.set_text("9:")
+            local.today.return_value += timedelta(days=1)
+            reset.check_day()
+            check_days(local.today())
+            assert reset.days[6].get_active() and reset.clock.get_text() == "9:"
+            local.today.return_value = date(2029, 3, 9)
+            reset.check_day()
+            check_days(local.today())
+            assert not any(b.get_active() for b in reset.days)
+            assert reset.day.get_text() == "2029-01-05"
+        reset.check_day()
+        check_days(date.today())
+        reset.days[7].clicked()
+        reset.clock.set_text("12am")
+        blur(reset.clock)
+        yield
+        assert selected() == (date.today() + timedelta(days=7)).isoformat() + " 00:00"
         reset.hour.set_active(11)
         reset.minute.set_active(0)
         reset.period.set_active(0)
@@ -1434,21 +1474,34 @@ def run():
         yield
         assert selected() == tomorrow.isoformat() + " 13:00" and not reset.notice.get_visible()
         reset.clock.set_text("1234")
-        select(date.today() - timedelta(days=1))
+        reset.day.set_text((date.today() - timedelta(days=1)).isoformat())
+        reset.picker.response(Gtk.ResponseType.OK)
+        yield
+        assert reset.notice.get_visible() and reset.picker.get_sensitive()
+        assert "today or a later date" in reset.notice.get_text() and app.data["OneTimeReset"] is None
+        # A past day fails during parsing. A past time today reaches the save check.
+        reset.days[0].clicked()
+        reset.clock.set_text("00:00")
         reset.picker.response(Gtk.ResponseType.OK)
         yield
         assert reset.notice.get_visible() and reset.picker.get_sensitive()
         assert app.data["OneTimeReset"] is None and app.data["ResetError"]
 
         normal = app.data["Texts"]["Reset"]
-        for days, time in ((40, "21:17"), (1, "09:15")):
+        for days, time in ((7, "21:17"), (8, "21:17"), (40, "21:17"), (1, "09:15")):
             day = date.today() + timedelta(days=days)
-            if days == 40:
-                select(day)
+            if days == 7:
+                reset.days[7].clicked()
                 reset.hour.set_active(8)
                 reset.minute.set_active(17)
                 reset.period.set_active(1)
                 assert selected() == day.isoformat() + " " + time
+            elif days > 7:
+                reset.day.set_text(day.isoformat())
+                blur(reset.day)
+                yield
+                assert selected() == day.isoformat() + " " + time
+                assert not any(b.get_active() for b in reset.days)
             else:
                 # Save before the focus-out reply, after typing in both fields.
                 reset.day.set_text("tomorrow 4pm")
@@ -1465,7 +1518,9 @@ def run():
             assert app.full.labels["Reset"].get_text() != normal
             action.activate()
             assert selected() == expected
-        select(date.today() + timedelta(days=60))
+            if days > 7:
+                assert reset.picker.get_focus() == reset.day
+        reset.day.set_text((date.today() + timedelta(days=60)).isoformat())
         reset.clock.set_text("4pm")
         blur(reset.clock)
         reset.picker.response(Gtk.ResponseType.CANCEL)
@@ -1985,8 +2040,14 @@ def run():
             save.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
             reset.clock.set_sensitive(False)
             yield
-            assert reset.picker.get_focus() == reset.date and reset.date.get_mapped()
-            assert reset.date.get_date()[2] > 0
+            assert reset.date.get_mapped()
+            reset.days[3].grab_focus()
+            reset.days[3].clicked()
+            reset.days[4].set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            reset.days[5].set_sensitive(False)
+            yield
+            assert reset.picker.get_focus() == reset.days[3] and reset.days[3].get_active()
+            assert all(b.get_allocated_width() >= b.get_child().get_preferred_width()[0] for b in reset.days)
             assert reset.day.get_mapped() and reset.hour.get_mapped() and reset.minute.get_mapped()
             assert reset.period.get_mapped()
             assert save.get_state_flags() & Gtk.StateFlags.PRELIGHT and not reset.clock.is_sensitive()

@@ -19,6 +19,10 @@ button.rollover:hover { background-color: alpha(@theme_fg_color, .14); }
 button.rollover:checked { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }
 button.rollover:checked:hover { box-shadow: inset 0 0 0 1px currentColor; }
 button.rollover:focus { outline: 1px solid currentColor; outline-offset: -2px; }
+button.reset-day { padding: 6px; border-radius: 5px; }
+button.reset-day:hover { border-color: currentColor; }
+button.reset-day:checked { box-shadow: inset 0 0 0 2px currentColor; }
+button.reset-day:focus { outline: 1px dashed currentColor; outline-offset: -5px; }
 .appearance-button { min-width: 24px; padding: 4px; font-size: 125%; }
 .theme-name { font-weight: bold; font-size: 108%; }
 .themes { background: transparent; }
@@ -49,15 +53,6 @@ entry {
  background: %(appBackground)s; color: %(primaryText)s; text-shadow: none;
 }
 .reset-dialog button { transition: none; }
-calendar {
- background: %(inputBackground)s; color: %(inputText)s; border-color: %(inputBorder)s;
-}
-calendar.header, calendar.button {
- background: %(secondaryAction)s; color: %(onSecondaryAction)s;
-}
-calendar.button:hover { background: %(primaryHover)s; color: %(onPrimaryHover)s; }
-calendar:indeterminate { color: %(disabledText)s; }
-calendar:selected { background: %(selectedBackground)s; color: %(selectedForeground)s; }
 .compact-opacity trough { background: %(inputBackground)s; border-color: %(controlBorder)s; }
 .compact-opacity highlight { background: %(primaryAction)s; border-color: %(controlBorder)s; }
 .compact-opacity slider { background: %(primaryAction)s; border-color: %(controlBorder)s; }

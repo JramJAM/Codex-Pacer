@@ -7,7 +7,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using Calendar = System.Windows.Controls.Calendar;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 
 namespace Pacer
 {
@@ -15,7 +16,7 @@ namespace Pacer
     {
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         readonly Window dialog;
-        readonly Calendar date;
+        readonly UniformGrid days;
         readonly TextBox dateText, time;
         readonly Button hour, minute, meridiem;
         const string TimeFormat = "h:mm tt";
@@ -35,7 +36,7 @@ namespace Pacer
         {
             this.save = save;
             dialog = ScheduleDialog.Load(owner, "ResetDialog.xaml");
-            date = (Calendar)dialog.FindName("Date");
+            days = (UniformGrid)dialog.FindName("Date");
             dateText = (TextBox)dialog.FindName("DateText");
             time = (TextBox)dialog.FindName("Time");
             notice = (TextBlock)dialog.FindName("Notice");
@@ -47,16 +48,21 @@ namespace Pacer
                 () => value.Hour / 12, n => value.Hour % 12 + n * 12, n => value.Minute);
             var clear = (Button)dialog.FindName("Clear");
             value = DateTime.ParseExact(initial, "yyyy-MM-dd HH:mm", Invariant);
-            date.Language = System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
-            date.FirstDayOfWeek = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
-            date.DisplayDateStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-            date.BlackoutDates.AddDatesInPast();
-            date.SelectedDatesChanged += delegate {
-                if (syncing || !date.SelectedDate.HasValue) return;
-                value = date.SelectedDate.Value.Date + value.TimeOfDay;
-                dateText.Text = value.ToString("yyyy-MM-dd", Invariant);
-                notice.Visibility = Visibility.Collapsed;
-            };
+            for (int i = 0; i <= 7; i++)
+            {
+                var button = new RadioButton { Style = (Style)dialog.FindResource("Day") };
+                button.Click += delegate {
+                    var today = DateTime.Today;
+                    if (!today.Equals(days.Tag))
+                    {
+                        PreviewDay(today);
+                        return;
+                    }
+                    value = (DateTime)button.Tag + value.TimeOfDay;
+                    Display(true, false);
+                };
+                days.Children.Add(button);
+            }
             Display(true, true);
             var submit = new RoutedCommand();
             foreach (var field in new[] { dateText, time })
@@ -66,7 +72,20 @@ namespace Pacer
                 field.LostKeyboardFocus += delegate { Commit(field, false); };
                 field.InputBindings.Add(new KeyBinding(submit, Key.Enter, ModifierKeys.None));
             }
-            dialog.Loaded += delegate { date.Focus(); };
+            // A reset editor can stay open across midnight or a suspended session.
+            // Change only the available days, never the stored date or a draft.
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += delegate {
+                var today = DateTime.Today;
+                if (!today.Equals(days.Tag)) PreviewDay(today);
+            };
+            dialog.Loaded += delegate {
+                int index = (value.Date - (DateTime)days.Tag).Days;
+                if (index >= 0 && index < days.Children.Count) days.Children[index].Focus();
+                else dateText.Focus();
+                timer.Start();
+            };
+            dialog.Closed += delegate { timer.Stop(); };
             clear.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
             clear.Click += delegate { Apply("clear"); };
             ((Button)dialog.FindName("Cancel")).Click += delegate { dialog.DialogResult = false; };
@@ -90,14 +109,19 @@ namespace Pacer
         {
             if (syncing) return;
             notice.Visibility = Visibility.Collapsed;
-            var input = new ResetInput(field.Text, DateTime.Today, field == dateText);
-            if (field == dateText)
+            if (field == dateText) PreviewDay(DateTime.Today);
+            else
             {
-                var preview = input.Error == null && input.Day.HasValue ? input.Day.Value : value.Date;
-                if (date.SelectedDate != preview) ShowDay(preview);
+                var input = new ResetInput(time.Text, DateTime.Today);
+                ShowTime(input.Error == null && input.Minutes.HasValue ? input.Minutes.Value :
+                    value.Hour * 60 + value.Minute);
             }
-            else ShowTime(input.Error == null && input.Minutes.HasValue ? input.Minutes.Value :
-                value.Hour * 60 + value.Minute);
+        }
+
+        void PreviewDay(DateTime today)
+        {
+            var input = new ResetInput(dateText.Text, today, true);
+            ShowDays(days, today, input.Error == null && input.Day.HasValue ? input.Day.Value : value.Date);
         }
 
         bool Commit(TextBox field, bool report)
@@ -123,13 +147,25 @@ namespace Pacer
             return true;
         }
 
-        void ShowDay(DateTime day)
+        internal static void ShowDays(UniformGrid days, DateTime today, DateTime selected)
         {
-            syncing = true;
-            date.DisplayMode = CalendarMode.Month;
-            date.DisplayDate = day;
-            date.SelectedDate = day;
-            syncing = false;
+            // Calendar dates advance by one even across short and long DST days.
+            int offset = 0;
+            foreach (RadioButton button in days.Children)
+            {
+                var day = today.AddDays(offset++);
+                if (!day.Equals(button.Tag))
+                {
+                    button.Tag = day;
+                    var title = day == today ? "Today" : day.ToString("ddd", Invariant);
+                    button.Content = title + "\n" + day.ToString("MMM d", Invariant);
+                    var full = day.ToString("dddd, MMMM d, yyyy", Invariant);
+                    AutomationProperties.SetName(button, day == today ? "Today, " + full : full);
+                    button.ToolTip = full;
+                }
+                button.IsChecked = day == selected;
+            }
+            days.Tag = today;
         }
 
         void ShowTime(int minutes)
@@ -149,7 +185,7 @@ namespace Pacer
 
         void Display(bool showDate, bool showTime)
         {
-            if (showDate) ShowDay(value.Date);
+            if (showDate) ShowDays(days, DateTime.Today, value.Date);
             syncing = true;
             if (showDate) dateText.Text = value.ToString("yyyy-MM-dd", Invariant);
             if (showTime)

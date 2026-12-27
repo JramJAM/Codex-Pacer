@@ -42,135 +42,59 @@
         </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key="CalendarCell" TargetType="ButtonBase">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="Margin" Value="1"/>
+    <Style x:Key="Day" TargetType="RadioButton">
+      <Setter Property="Background" Value="{DynamicResource Button}"/>
+      <Setter Property="Foreground" Value="{DynamicResource OnButton}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>
+      <Setter Property="Margin" Value="2"/>
       <Setter Property="Template">
         <Setter.Value>
-          <ControlTemplate TargetType="ButtonBase">
-            <Border Name="Frame" CornerRadius="5" Background="{TemplateBinding Background}"
-                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <ControlTemplate TargetType="RadioButton">
+            <Border Name="Frame" CornerRadius="6" BorderThickness="1" Padding="2"
+                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+              <Border Name="Ring" CornerRadius="4" BorderThickness="2" Padding="0,3">
+                <TextBlock Name="Label" Text="{TemplateBinding Content}" TextAlignment="Center"
+                           Foreground="{TemplateBinding Foreground}"/>
+              </Border>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}"/>
-                <Setter TargetName="Frame" Property="TextElement.Foreground" Value="{DynamicResource OnHover}"/>
+                <Setter TargetName="Label" Property="TextDecorations" Value="Underline"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Pressed}"/>
-                <Setter TargetName="Frame" Property="TextElement.Foreground" Value="{DynamicResource OnPressed}"/>
+                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource OnPressed}"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Frame" Property="BorderBrush" Value="{Binding Path=(TextElement.Foreground), ElementName=Frame}"/>
-                <Setter TargetName="Frame" Property="BorderThickness" Value="2"/>
+                <Setter TargetName="Ring" Property="BorderBrush" Value="{Binding Foreground, ElementName=Label}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Card}"/>
-                <Setter TargetName="Frame" Property="TextElement.Foreground" Value="{DynamicResource Disabled}"/>
+                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource Disabled}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
-    </Style>
-    <Style x:Key="Day" TargetType="CalendarDayButton" BasedOn="{StaticResource CalendarCell}">
       <Style.Triggers>
-        <Trigger Property="IsInactive" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
-        </Trigger>
-        <Trigger Property="IsToday" Value="True">
-          <Setter Property="BorderBrush" Value="{DynamicResource Focus}"/>
-        </Trigger>
-        <Trigger Property="IsSelected" Value="True">
+        <Trigger Property="IsChecked" Value="True">
           <Setter Property="Background" Value="{DynamicResource Selected}"/>
           <Setter Property="Foreground" Value="{DynamicResource OnSelected}"/>
+          <Setter Property="BorderBrush" Value="{DynamicResource SelectedBorder}"/>
           <Setter Property="FontWeight" Value="Bold"/>
         </Trigger>
-        <Trigger Property="IsBlackedOut" Value="True">
-          <Setter Property="IsHitTestVisible" Value="False"/>
-          <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
-        </Trigger>
       </Style.Triggers>
-    </Style>
-    <Style x:Key="Period" TargetType="CalendarButton" BasedOn="{StaticResource CalendarCell}">
-      <Style.Triggers>
-        <Trigger Property="IsInactive" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
-        </Trigger>
-        <Trigger Property="HasSelectedDays" Value="True">
-          <Setter Property="Background" Value="{DynamicResource Selected}"/>
-          <Setter Property="Foreground" Value="{DynamicResource OnSelected}"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="CalendarPanel" TargetType="CalendarItem">
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="CalendarItem">
-            <ControlTemplate.Resources>
-              <DataTemplate x:Key="{x:Static CalendarItem.DayTitleTemplateResourceKey}">
-                <TextBlock Text="{Binding}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </DataTemplate>
-            </ControlTemplate.Resources>
-            <StackPanel Name="PART_Root" Width="324">
-              <DockPanel Margin="0,0,0,4">
-                <Button Name="PART_PreviousButton" Content="❮" Width="36" Padding="4" Focusable="False"
-                        AutomationProperties.Name="Previous period" ToolTip="Previous"/>
-                <Button Name="PART_NextButton" Content="❯" Width="36" Padding="4" Focusable="False"
-                        DockPanel.Dock="Right" AutomationProperties.Name="Next period" ToolTip="Next"/>
-                <Button Name="PART_HeaderButton" Margin="6,0" Padding="4" FontWeight="SemiBold"
-                        Focusable="False" ToolTip="Choose a month or year"/>
-              </DockPanel>
-              <Grid Height="224">
-                <Grid Name="PART_MonthView">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
-                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
-                  </Grid.ColumnDefinitions>
-                  <Grid.RowDefinitions>
-                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                    <RowDefinition/><RowDefinition/><RowDefinition/>
-                  </Grid.RowDefinitions>
-                </Grid>
-                <Grid Name="PART_YearView" Visibility="Hidden">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
-                  </Grid.ColumnDefinitions>
-                  <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                </Grid>
-              </Grid>
-            </StackPanel>
-            <ControlTemplate.Triggers>
-              <DataTrigger Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=Calendar}}" Value="Year">
-                <Setter TargetName="PART_MonthView" Property="Visibility" Value="Hidden"/>
-                <Setter TargetName="PART_YearView" Property="Visibility" Value="Visible"/>
-              </DataTrigger>
-              <DataTrigger Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=Calendar}}" Value="Decade">
-                <Setter TargetName="PART_MonthView" Property="Visibility" Value="Hidden"/>
-                <Setter TargetName="PART_YearView" Property="Visibility" Value="Visible"/>
-              </DataTrigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
     </Style>
   </Window.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel Name="Page" Width="350" Margin="20">
       <TextBlock Text="Set One-Time Reset" FontSize="22" FontWeight="SemiBold"/>
-      <TextBlock Text="Pick a future local date and time or type in either field. Try tomorrow, next Friday, 4pm or 915am."
+      <TextBlock Text="Pick a day or type a later date. Both fields accept shortcuts like tomorrow, 4pm or 915am."
                  Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,12"/>
       <Border Style="{DynamicResource Panel}" Padding="12">
         <StackPanel>
-          <Calendar Name="Date" SelectionMode="SingleDate" CalendarItemStyle="{StaticResource CalendarPanel}"
-                    CalendarDayButtonStyle="{StaticResource Day}" CalendarButtonStyle="{StaticResource Period}"
-                    Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}"
-                    AutomationProperties.Name="Local reset date" AutomationProperties.HelpText="Use the arrow keys to choose a day or Page Up and Page Down to change months."/>
+          <UniformGrid Name="Date" Columns="4" Margin="-2" KeyboardNavigation.DirectionalNavigation="Contained"
+                       AutomationProperties.Name="Today and the next seven days"/>
           <Border Height="1" Background="{DynamicResource Edge}" Margin="0,10"/>
           <DockPanel>
             <StackPanel DockPanel.Dock="Right">

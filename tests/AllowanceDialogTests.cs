@@ -80,29 +80,39 @@ namespace Pacer
                 save.Background == owner.FindResource("Accent"), name + " live colors");
         }
 
-        static CalendarDayButton Day(Calendar calendar, DateTime target)
+        static RadioButton Day(UniformGrid grid, DateTime target)
         {
-            var item = (CalendarItem)calendar.Template.FindName("PART_CalendarItem", calendar);
-            var grid = (Grid)item.Template.FindName("PART_MonthView", item);
-            return grid.Children.OfType<CalendarDayButton>().Single(b => target.Equals(b.DataContext));
+            return grid.Children.Cast<RadioButton>().Single(b => target.Equals(b.Tag));
         }
 
-        static void Pick(Calendar calendar, DateTime target)
+        static DateTime? Selection(UniformGrid grid)
         {
-            var item = (CalendarItem)calendar.Template.FindName("PART_CalendarItem", calendar);
-            for (int i = 0; i < 3 && (calendar.DisplayDate.Year != target.Year ||
-                calendar.DisplayDate.Month != target.Month); i++)
+            return grid.Children.Cast<RadioButton>().Where(b => b.IsChecked == true)
+                .Select(b => (DateTime?)b.Tag).SingleOrDefault();
+        }
+
+        static void CheckDays(UniformGrid grid, DateTime today)
+        {
+            Check(grid.IsVisible && grid.Children.Count == 8, "today through next week only");
+            for (int i = 0; i <= 7; ++i)
             {
-                string name = calendar.DisplayDate < target ? "PART_NextButton" : "PART_PreviousButton";
-                var arrow = (Button)item.Template.FindName(name, item);
-                Check(arrow.IsVisible && arrow.IsEnabled, "calendar navigation");
-                arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                calendar.UpdateLayout();
+                var date = today.AddDays(i);
+                var button = (RadioButton)grid.Children[i];
+                var culture = System.Globalization.CultureInfo.InvariantCulture;
+                var title = i == 0 ? "Today" : date.ToString("ddd", culture);
+                Check(date.Equals(button.Tag) && button.IsVisible && button.Focusable && button.IsEnabled &&
+                    (string)button.Content == title + "\n" + date.ToString("MMM d", culture) &&
+                    AutomationProperties.GetName(button).Contains(date.ToString("dddd, MMMM d, yyyy", culture)),
+                    "visible and accessible date " + i);
             }
-            var day = Day(calendar, target);
-            Check(day.IsVisible && !day.IsInactive && !day.IsBlackedOut && day.IsHitTestVisible, "available day");
-            day.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(calendar.SelectedDate == target && day.IsSelected, "choose date in calendar grid");
+        }
+
+        static void Pick(UniformGrid grid, DateTime target)
+        {
+            var button = Day(grid, target);
+            Check(button.Focus() && button.IsHitTestVisible, "available day");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(Selection(grid) == target, "choose date in grid");
         }
 
         static async Task CheckReset(Controller pacer)
@@ -115,11 +125,11 @@ namespace Pacer
                 (string)item.Header == "Set One-Time Reset", "calendar-only reset menu");
             var reset = (TextBlock)owner.FindName("Reset");
             var normal = reset.Text;
-            var later = DateTime.Today.AddDays(40);
+            var later = DateTime.Today.AddDays(7);
             var earlier = DateTime.Today.AddDays(2);
             DateTime? saved = null;
             var savedTime = "9:17 AM";
-            foreach (string step in new[] { "save", "cancel", "replace", "shortcut", "clear" })
+            foreach (string step in new[] { "save", "cancel", "outside", "edit outside", "replace", "shortcut", "clear" })
             {
                 var showing = owner.Dispatcher.InvokeAsync(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
                 await Task.Delay(120);
@@ -128,28 +138,36 @@ namespace Pacer
                 try
                 {
                     await WaitForSave(dialog);
-                    var date = (Calendar)dialog.FindName("Date");
+                    var date = (UniformGrid)dialog.FindName("Date");
                     var day = (TextBox)dialog.FindName("DateText");
                     var time = (TextBox)dialog.FindName("Time");
                     var notice = (TextBlock)dialog.FindName("Notice");
+                    CheckDays(date, DateTime.Today);
                     Check(((Button)dialog.FindName("Clear")).IsVisible == (saved != null) &&
-                        date.IsVisible && date.BlackoutDates.Contains(DateTime.Today.AddDays(-1)) &&
-                        (saved == null || date.SelectedDate == saved && Day(date, saved.Value).IsSelected &&
-                        !Day(date, saved.Value).IsInactive && time.Text == savedTime &&
+                        (saved == null || Selection(date) == (saved > later ? null : saved) &&
+                        time.Text == savedTime &&
                         day.Text == saved.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
                         "reset reopens " + step);
                     if (step == "save")
                     {
-                        var panel = (CalendarItem)date.Template.FindName("PART_CalendarItem", date);
-                        var header = (Button)panel.Template.FindName("PART_HeaderButton", panel);
-                        var periods = (Grid)panel.Template.FindName("PART_YearView", panel);
-                        header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        dialog.UpdateLayout();
-                        Check(date.DisplayMode == CalendarMode.Year && periods.IsVisible, "choose a month");
-                        var month = periods.Children.OfType<CalendarButton>().Single(b => b.HasSelectedDays);
-                        month.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        Check(date.DisplayMode == CalendarMode.Month, "return to days");
-                        Pick(date, DateTime.Today);
+                        foreach (var start in new[] { new DateTime(2026, 12, 28), new DateTime(2028, 2, 26),
+                            new DateTime(2026, 3, 6), new DateTime(2026, 10, 30) })
+                        {
+                            ResetDialog.ShowDays(date, start, start.AddDays(8));
+                            CheckDays(date, start);
+                            Check(Selection(date) == null, "outside date unselected");
+                            ResetDialog.ShowDays(date, start.AddDays(1), start.AddDays(8));
+                            CheckDays(date, start.AddDays(1));
+                            Check(Selection(date) == start.AddDays(8), "date becomes visible after midnight");
+                        }
+                        ResetDialog.ShowDays(date, DateTime.Today, later);
+                        var first = Day(date, DateTime.Today);
+                        Check(first.Focus(), "focus first day");
+                        DashboardMouseTests.PrimeMouse(first);
+                        foreach (var keyEvent in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
+                            first.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(first),
+                                Environment.TickCount, Key.Space) { RoutedEvent = keyEvent });
+                        Check(Selection(date) == DateTime.Today, "Space selects today");
                         Submit(time, "00:00");
                         Check(dialog.IsVisible && notice.IsVisible && reset.Text == normal, "past reset rejected");
                         Pick(date, later);
@@ -164,6 +182,23 @@ namespace Pacer
                         Checks.Capture(dialog, "reset-system");
                         pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
                         dialog.UpdateLayout();
+                        var inactive = Day(date, earlier);
+                        inactive.IsEnabled = false;
+                        dialog.UpdateLayout();
+                        var label = (TextBlock)inactive.Template.FindName("Label", inactive);
+                        Check(label.Foreground == owner.FindResource("Disabled") &&
+                            inactive.Template.Triggers.OfType<Trigger>().Any(t => t.Property == UIElement.IsMouseOverProperty),
+                            "disabled and hover styles");
+                        Check(Day(date, later).Focus(), "focus selected day at large text");
+                        dialog.UpdateLayout();
+                        foreach (RadioButton button in date.Children)
+                        {
+                            var text = (TextBlock)button.Template.FindName("Label", button);
+                            Check(text.ActualWidth <= button.ActualWidth && text.ActualHeight <= button.ActualHeight,
+                                "day labels fit at large text");
+                        }
+                        Checks.Capture(dialog, "reset-contrast");
+                        inactive.IsEnabled = true;
                         var minutes = ((Button)dialog.FindName("Minute")).ContextMenu;
                         Check(((MenuItem)minutes.Items[59]).LayoutTransform.Value.M11 == 1.5,
                             "picker follows text scaling");
@@ -195,16 +230,16 @@ namespace Pacer
                             {
                                 field.Text = example.Key;
                                 other.Focus();
-                                Check(time.Text == example.Value && date.SelectedDate == later, example.Key + " from " + field.Name);
+                                Check(time.Text == example.Value && Selection(date) == later, example.Key + " from " + field.Name);
                                 field.Focus();
                             }
                             field.Text = "4pm";
                             other.Focus();
-                            Check(time.Text == "4:00 PM" && date.SelectedDate == later, "4pm from " + field.Name);
+                            Check(time.Text == "4:00 PM" && Selection(date) == later, "4pm from " + field.Name);
                             field.Focus();
                             field.Text = "915am";
                             other.Focus();
-                            Check(time.Text == "9:15 AM" && date.SelectedDate == later, "915am from " + field.Name);
+                            Check(time.Text == "9:15 AM" && Selection(date) == later, "915am from " + field.Name);
                         }
                         day.Focus();
                         day.Text = "2027";
@@ -213,12 +248,12 @@ namespace Pacer
                         day.Focus();
                         day.Text = "tomorrow 4pm";
                         time.Focus();
-                        Check(date.SelectedDate == DateTime.Today.AddDays(1) && time.Text == "4:00 PM", "combined edit");
+                        Check(Selection(date) == DateTime.Today.AddDays(1) && time.Text == "4:00 PM", "combined edit");
                         time.Text = "9:";
                         day.Focus();
                         day.Text = "next Friday";
                         time.Focus();
-                        Check(time.Text == "9:" && date.SelectedDate.Value.DayOfWeek == DayOfWeek.Friday,
+                        Check(time.Text == "9:" && Selection(date).Value.DayOfWeek == DayOfWeek.Friday,
                             "partial time survives a date edit");
                         Submit(time, "25:00");
                         Check(dialog.IsVisible && notice.IsVisible, "bad reset rejected");
@@ -226,6 +261,24 @@ namespace Pacer
                         Check(dialog.IsVisible && notice.IsVisible && day.Text == "02/03/2099", "ambiguous date retained");
                         Pick(date, earlier);
                         Click(dialog, "Cancel");
+                    }
+                    else if (step == "outside")
+                    {
+                        saved = DateTime.Today.AddDays(8);
+                        Submit(day, saved.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                    else if (step == "edit outside")
+                    {
+                        var original = day.Text;
+                        time.Focus();
+                        time.Text = "9:";
+                        ResetDialog.ShowDays(date, DateTime.Today.AddDays(-1), saved.Value);
+                        for (int i = 0; i < 30 && !DateTime.Today.Equals(date.Tag); i++) await Task.Delay(100);
+                        CheckDays(date, DateTime.Today);
+                        Check(Selection(date) == null && day.Text == original && time.Text == "9:",
+                            "midnight preserves later date and pending time");
+                        savedTime = "2:45 PM";
+                        Submit(time, "245pm");
                     }
                     else if (step == "replace")
                     {
