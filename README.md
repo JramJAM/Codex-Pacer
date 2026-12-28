@@ -11,7 +11,7 @@ New here? [Check the requirements](#system-requirements) and [install Pacer](#in
 ## Getting Started
 
 1. Sign in to Codex on the computer where you’ll run Pacer. Open **JAM Codex Pacer.exe** on Windows or run `./jam-codex-pacer` in the extracted folder on Linux.
-2. Wait for **Updated** and a time. If you see a small floating card, press **Esc** or select the curved arrow to open the dashboard. If the arrow is missing, launch Pacer again to reach the dashboard.
+2. Wait for **Updated** and a time. If you see a floating ring or card, press **Esc** with it focused to open the dashboard. If it’s locked, launch Pacer again.
 3. Start with **Daily Allowance**. Read **points left** in the circle and **Stop at** beside it. One point is one percentage point of your weekly limit. Using one point takes a balance of 63% down to 62%.
 4. Select **Weekly Pace** to check the forecast. You can switch back at any time without losing your daily plan.
 
@@ -67,9 +67,11 @@ Choose **Weekly Pace**. Pacer compares your remaining balance with the percentag
 | 50% | 0.0 | You’re exactly on pace. A break gives you a cushion. |
 | 45% | −5.0 | You’re 5 points behind. Check the suggested pause. |
 
-The ring fills clockwise for a positive score and counterclockwise for a negative one. It fills completely at +10 or −10. The number in the middle continues past those values.
+The ring fills clockwise for a positive score and counterclockwise for a negative one. By default, it fills completely at +10 or −10. The number in the middle continues past those values.
 
 ![Weekly Pace showing +10.0 points and a forecast that the allowance should last until reset](docs/screenshots/weekly.png)
+
+To change when the ring fills, open **Settings → Weekly Ring Range** on the dashboard or choose **Weekly Ring Range** in the tray menu. Drag the slider or type a whole number from **1 to 100**. At 20, a score of +10 fills half the ring. Pacer remembers the range for the dashboard, Mini and Compact. Your score, forecast and Daily Allowance stay the same.
 
 When you’re below pace, compare the suggested pause with the forecast.
 
@@ -88,11 +90,11 @@ On Linux, choose a mode below the heading. Read the forecast under the ring and 
 
 ### Set your schedule and update frequency
 
-Open the **gear** beside the palette on the dashboard, or right-click the Pacer tray icon. Both menus share the same settings. The options are in alphabetical order, with **Compact Mode opacity** at the bottom. Here’s the Windows gear menu.
+Open the **gear** beside the palette on the dashboard, or right-click the Pacer tray icon. Changes in either menu carry over to the other.
 
-![Windows Settings with Lock Compact Mode on, forecast refresh at 60 seconds and compact opacity at 75%](docs/screenshots/settings.png)
+![Windows Settings with Mini and Compact locked, opacity at 75% and Weekly Ring Range set to 10](docs/screenshots/settings.png)
 
-- **Always on top** keeps both views above ordinary windows. Some Linux desktops may ignore this setting.
+- **Always on top** keeps the dashboard, Mini and Compact above ordinary windows. Some Linux desktops may ignore this setting.
 - **Forecast refresh** recalculates the forecast from the latest balance every **5, 15, 30 or 60 seconds**. The default is 60 seconds. Pacer still checks Codex about once a minute. Choose **Refresh** or press **F5** for a new reading.
 - **Start with Windows** or **Start at sign-in** starts Pacer automatically. With a compatible tray, it starts in the background. Select the option again to turn it off.
 
@@ -106,31 +108,44 @@ To start each day at a time that fits your routine, open **Settings → Daily al
 
 Pacer counts points already spent when it recalculates your daily target. A partial day gets a proportional share. Changing this setting leaves Weekly Pace unchanged.
 
+### Plan around a different weekly reset
+
+If you expect a different reset this week, right-click the calendar icon beside **Weekly reset** on Windows or the **Weekly reset** label on Linux. Choose **Set One-Time Reset**. Pick a future date and local time, then select **Save**. You can also type a shortcut such as `tomorrow 4pm`.
+
+![Set One-Time Reset with January 4 selected and the local time set to 9:17 AM](docs/screenshots/reset.png)
+
+This changes Pacer’s calculations only. Codex still controls your actual reset and limits. Pacer returns to the regular schedule at the chosen time. To return sooner, reopen the same editor and choose **Clear**.
+
 ### Keep a small widget on screen
 
-Choose **Compact** on Windows or **Compact Mode** on Linux to replace the dashboard with a small card. To keep **both windows open**, hold **Shift** while selecting the button, or focus it and press **Shift+Enter**.
+Choose **Mini** to replace the dashboard with just the ring and your points. Choose **Compact** for a wider card with advice and the update time.
+
+![Windows Mini showing 11 points left in Daily Allowance](docs/screenshots/mini.png)
 
 ![Windows compact widget showing the suggested pause and a return arrow at the top right](docs/screenshots/compact.png)
 
-- Click the circle or text to switch modes. With the card focused, **Space** or **Enter** also works. The card and dashboard share the same readings, mode and settings.
-- Drag the card to move it. Use its curved arrow or press **Esc** on the card to return to the dashboard.
-- When both windows are open, you can hide the dashboard and leave the card in view. Select **Close Compact** on the dashboard to close just the card, even if it’s locked. Closing the dashboard quits Pacer.
+- Click either widget to switch between Daily Allowance and Weekly Pace. With the widget focused, **Space** or **Enter** also works. Drag it to move it.
+- Press **Esc** in either widget to return to the dashboard. Compact also has a curved return arrow. Mini has no arrow.
+- To keep **both windows open**, hold **Shift** while choosing **Mini** or **Compact**, or focus the button and press **Shift+Enter**. Both windows share one reading and mode. You can hide the dashboard and keep the widget in view.
+- On the dashboard, choose the other widget to switch sizes. **Close Mini** or **Close Compact** closes just the separate widget, even if it’s locked. Closing the dashboard quits Pacer.
+
+![Linux Mini showing a Weekly Pace score of −1.9](docs/screenshots/linux-mini.png)
 
 ![Linux compact card showing a suggested pause and the curved return arrow](docs/screenshots/linux-compact.png)
 
-On Linux, launch Pacer again to bring back the dashboard, even if the card is minimized. A card you opened with **Shift** stays open.
+On Linux, launch Pacer again to bring back the dashboard, even if the widget is minimized. A widget you opened with **Shift** stays open.
 
 Pacer remembers your last single view and mode. If you quit with both windows open, the next launch opens only the dashboard.
 
-### Adjust transparency or click through the card
+### Adjust transparency or click through a widget
 
-Choose **Compact Mode opacity** in Settings or the tray menu. Drag the slider between **50% and 100%**, or focus it and use the arrow keys for one percentage point at a time. The card starts at 100% and remembers the value. The dashboard stays fully opaque.
+Choose **Mini and Compact opacity** in Settings or the tray menu. Drag the slider between **50% and 100%**, or focus it and use the arrow keys for one percentage point at a time. Both widgets share the same saved value, starting at 100%. The dashboard stays fully opaque.
 
-To work in a window underneath the card, move the card into position, then turn on **Lock Compact Mode** in Settings or the tray menu. The card keeps updating on top, the return arrow disappears, and clicks and drags pass through. The dashboard stays interactive and keeps its own **Always on top** setting.
+To work in a window underneath the widget, move it into position, then turn on **Lock Mini and Compact** in Settings or the tray menu. The widget keeps updating on top, Compact’s return arrow disappears, and clicks and drags pass through. The dashboard stays interactive and keeps its own **Always on top** setting.
 
 ![Locked Linux card showing Weekly Pace without the return arrow](docs/screenshots/locked.png)
 
-To unlock in place, clear **Lock Compact Mode** in the tray menu. If you can’t reach the tray, launch Pacer again while it’s running and clear the setting on the dashboard. The lock starts off and stays set across restarts. Some Linux desktops limit window placement, stacking or click-through.
+To unlock in place, clear **Lock Mini and Compact** in the tray menu. If you can’t reach the tray, launch Pacer again while it’s running and clear the setting on the dashboard. The lock starts off and stays set across restarts. Some Linux desktops limit window placement, stacking or click-through.
 
 ### Monitor usage from the tray
 
@@ -138,13 +153,14 @@ Hover over the number or clock to see both readings and the weekly forecast. If 
 
 Right-click Pacer and select **Show points on tray icon** to switch between the number and the clock. On Windows, look beside the clock or under the hidden icons arrow.
 
-- Select the tray icon or run the launcher again to reopen Pacer. Double-click the icon to open the full dashboard where supported.
-- When both the dashboard and card are hidden, Pacer can notify you when you reach today’s stop point or drop to zero or below in Weekly Pace. Only the selected mode sends alerts. Your desktop controls notification delivery.
+- **Click once** to switch between Daily Allowance and Weekly Pace, even while the dashboard is hidden. Pacer waits briefly for a possible second click.
+- **Double-click** to open the dashboard and keep the current mode. If your Linux panel doesn’t pass both clicks to Pacer, choose **Open JAM Codex Pacer** in the tray menu or launch Pacer again.
+- When the dashboard and widget are hidden, Pacer can notify you when you reach today’s stop point or drop to zero or below in Weekly Pace. Only the selected mode sends alerts. Your desktop controls notification delivery.
 - Press **Ctrl+Q** in Pacer or choose **Quit** from the tray menu to stop checking.
 
 ### Change several settings from the tray
 
-Right-click Pacer’s tray icon once. Try a different **Forecast refresh** interval, adjust **Compact Mode opacity** and turn on **Always on top**. The menu stays open as you go. You can change your mind and select another value right away. Click outside the menu when you’re done, or press **Esc** to back out.
+Right-click Pacer’s tray icon once. Try a different **Forecast refresh** interval, adjust **Mini and Compact opacity** and turn on **Always on top**. The menu stays open as you go. You can change your mind and select another value right away. Click outside the menu when you’re done, or press **Esc** to back out.
 
 For **Daily allowance time**, choose **Custom**, pick or type a local time and select **Save**. The editor stays open so you can correct the time. **Cancel** restores the last saved choice. If you leave the editor without saving, Pacer discards the unfinished change.
 
@@ -152,15 +168,15 @@ For **Daily allowance time**, choose **Custom**, pick or type a local time and s
 
 On Linux, this works when Pacer draws the menu. Some desktop panels draw their own menus, close them after each choice and open separate windows for the time and opacity controls. On Wayland, right-clicking may open **Settings** on the dashboard instead.
 
-### Move the card to a screen corner
+### Move a widget to a screen corner
 
-1. Right-click Pacer’s tray icon on the monitor where you want the card.
-2. Point to **Snap Compact Window To**. Choose **Top Left**, **Top Right**, **Bottom Left** or **Bottom Right**.
-3. The card moves immediately. Try another corner in the same list, then click outside to finish.
+1. Right-click Pacer’s tray icon on the monitor where you want the widget.
+2. Point to **Snap Mini or Compact To**. Choose **Top Left**, **Top Right**, **Bottom Left** or **Bottom Right**.
+3. The widget moves immediately. Try another corner in the same list, then click outside to finish.
 
-![Windows tray menu showing all four choices under Snap Compact Window To with Bottom Right highlighted](docs/screenshots/tray-menu.png)
+![Windows tray menu showing all four choices under Snap Mini or Compact To with Bottom Right highlighted](docs/screenshots/tray-menu.png)
 
-Pacer shows the card if it’s hidden and keeps it locked if you’ve locked it. It leaves the dashboard where it is, even if it’s hidden. The card stays clear of the taskbar and remembers its last position. Moving the pointer to another screen while the menu is open won’t change the target monitor.
+If neither widget is open, Pacer opens Compact. Snapping keeps the current lock setting and leaves the dashboard where it is, even if it’s hidden. The widget stays clear of the taskbar and remembers its last position. Moving the pointer to another screen while the menu is open won’t change the target monitor.
 
 On Linux, snapping is available on X11. If the panel doesn’t tell Pacer where you opened the menu, the card may appear on the primary monitor. On native Wayland, the desktop controls placement and the corner choices are unavailable.
 
