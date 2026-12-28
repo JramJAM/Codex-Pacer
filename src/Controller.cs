@@ -128,10 +128,13 @@ namespace Pacer
                 if (view.Layout.IsCompact && !Locked) ChangeMode(!mode.Weekly);
             };
             view.ReturnDashboard.Click += delegate { if (!Locked) SetCompact(false); };
-            view.CompactMode.PreviewKeyDown += (s, e) => {
-                if (e.IsRepeat && (e.Key == Key.Enter || e.Key == Key.Space)) e.Handled = true;
-            };
-            view.CompactMode.Click += delegate { ToggleCompact(Keyboard.Modifiers); };
+            foreach (var button in new[] { view.MiniMode, view.CompactMode })
+            {
+                button.PreviewKeyDown += (s, e) => {
+                    if (e.IsRepeat && (e.Key == Key.Enter || e.Key == Key.Space)) e.Handled = true;
+                };
+                button.Click += delegate { ToggleCompact(Keyboard.Modifiers, button == view.MiniMode); };
+            }
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
             menu.Opening += delegate {
@@ -186,12 +189,17 @@ namespace Pacer
             else pointsIcon.Update(view.TrayLabel, traySize, TrayMenu.Token(Window, "Card"), TrayMenu.Token(Window, "Ink"));
         }
 
-        internal void ToggleCompact(ModifierKeys modifiers)
+        internal void ToggleCompact(ModifierKeys modifiers, bool mini = false)
         {
             if (closing || view.Layout.IsCompact) return;
-            if (independent != null) independent.Window.Close();
-            else if ((modifiers & ModifierKeys.Shift) != 0) OpenIndependent();
-            else SetCompact(true);
+            if (independent != null)
+            {
+                bool same = independent.Layout.IsMini == mini;
+                independent.Window.Close();
+                if (!same) OpenIndependent(mini);
+            }
+            else if ((modifiers & ModifierKeys.Shift) != 0) OpenIndependent(mini);
+            else SetCompact(true, mini);
         }
 
         void SnapCompact(System.Drawing.Rectangle workArea, CompactCorner corner)
@@ -213,15 +221,15 @@ namespace Pacer
             cardPlacement.Snap(workArea, corner);
         }
 
-        void OpenIndependent()
+        void OpenIndependent(bool mini = false)
         {
             // Keep the card unowned so hiding the dashboard cannot hide it.
-            var card = independent = Dashboard.CreateCard();
+            var card = independent = Dashboard.CreateCard(mini);
             var window = card.Window;
             window.ShowInTaskbar = false;
             card.SetMode(mode);
             Appearance.StyleCard(card);
-            cardPlacement = new WindowPlacement(window, placement, card.Layout.TextScale);
+            cardPlacement = new WindowPlacement(window, placement, card.Layout.TextScale, mini);
             card.Layout.TextScaleChanged += cardPlacement.ResizeWidget;
             WidgetDrag.Attach(window, card.SwitchPacing, cardPlacement);
             card.SwitchPacing.Click += delegate { if (!compactLock.Locked) ChangeMode(!mode.Weekly); };
@@ -246,7 +254,7 @@ namespace Pacer
                 if (!Window.IsVisible) Show(dashboard: true);
                 else Draw();
             };
-            view.ShowCompactCommand(true);
+            view.ShowCompactCommand(true, mini);
             ApplyCompactLock();
             if (independent == null) return;
             Draw();
@@ -254,18 +262,19 @@ namespace Pacer
             window.Show();
         }
 
-        void SetCompact(bool compact)
+        void SetCompact(bool compact, bool mini = false)
         {
             if (view.Layout.IsCompact == compact) return;
             // Restore the opaque surface before WPF changes the native frame.
             if (!compact) opacity.SetCompact(Window, false, false);
-            view.Layout.SetCompact(compact);
-            placement.SetCompact(compact, view.Layout.TextScale);
+            var command = view.Layout.IsMini ? view.MiniMode : view.CompactMode;
+            view.Layout.SetCompact(compact, mini);
+            placement.SetCompact(compact, view.Layout.TextScale, mini);
             if (compact) ApplyCompactLock();
             else placement.SetAlwaysOnTop(stacking.AlwaysOnTop);
             placement.Save();
             Draw();
-            if (!Locked) (view.Layout.IsCompact ? view.SwitchPacing : view.CompactMode).Focus();
+            if (!Locked) (view.Layout.IsCompact ? view.SwitchPacing : command).Focus();
         }
 
         void ChangeCompactLock(bool locked)
@@ -438,7 +447,7 @@ namespace Pacer
             if (!Window.IsLoaded && placement.StartCompact && !view.Layout.IsCompact)
             {
                 new System.Windows.Interop.WindowInteropHelper(Window).EnsureHandle();
-                SetCompact(true);
+                SetCompact(true, placement.StartMini);
             }
             // Changing WindowState while hidden can leave the native window minimized.
             // Restoring a hidden card from Snap must leave the tray menu in control.

@@ -44,7 +44,7 @@ namespace Pacer
         public bool Locked { get { return Value; } }
 
         public CompactLockChoice(string directory) : base(Path.Combine(directory, "compact-lock.txt"), "on", "off",
-            false, "Compact Mode lock", "Invalid Compact Mode lock setting. Using Off. Toggle it in Settings to repair it.") { }
+            false, "Mini and Compact lock", "Invalid Mini and Compact lock setting. Using Off. Toggle it in Settings to repair it.") { }
     }
 
     internal sealed class ForecastInterval : SavedPreference<int>

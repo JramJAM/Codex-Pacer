@@ -52,7 +52,10 @@ namespace Pacer
             Check(SetWindowPos(target, card, (int)origin.X, (int)origin.Y, (int)(end.X - origin.X),
                 (int)(end.Y - origin.Y), 0x0010), "position test surface without activation");
             var expected = locked ? target : card;
-            foreach (var point in new[] { new Point(12, 12), new Point(55, 65), new Point(160, 80), new Point(282, 17) })
+            var points = window.ActualWidth == window.ActualHeight ?
+                new[] { new Point(window.ActualWidth / 2, window.ActualHeight / 2) } :
+                new[] { new Point(12, 12), new Point(55, 65), new Point(160, 80), new Point(282, 17) };
+            foreach (var point in points)
             {
                 var screen = window.PointToScreen(point);
                 var actual = WindowFromPoint(new Drawing.Point((int)screen.X, (int)screen.Y));
@@ -74,7 +77,7 @@ namespace Pacer
             pacer.Start(hidden);
             await Checks.Ready(w);
             await Task.Delay(180);
-            Check(tray.CheckOnClick && tray.AccessibilityObject.Name == "Lock Compact Mode" &&
+            Check(tray.CheckOnClick && tray.AccessibilityObject.Name == "Lock Mini and Compact" &&
                 setting.IsCheckable && setting.IsChecked == tray.Checked && tray.Checked == (step != "lock"),
                 "synchronized initial state");
             if (step == "lock")
@@ -84,7 +87,7 @@ namespace Pacer
                 Check(setting.Focus(), "focus Settings command");
                 SettingsTests.Enter(setting);
                 await Task.Delay(100);
-                Check(settings.IsOpen && peer.GetName() == "Lock Compact Mode (On)" && tray.Checked &&
+                Check(settings.IsOpen && peer.GetName() == "Lock Mini and Compact (On)" && tray.Checked &&
                     new CompactLockChoice(directory).Locked, "Settings updates tray and saves");
                 SettingsTests.CheckTopmost(w, false);
                 Checks.Capture(settings, "lock-settings");

@@ -25,7 +25,7 @@ namespace Pacer
 
         internal WidgetOpacity(Window window, string directory)
             : base(Path.Combine(directory, "opacity.txt"), 100, "compact opacity",
-                "Invalid compact opacity. Adjust Compact Mode opacity in Settings to repair it.",
+                "Invalid compact opacity. Adjust Mini and Compact opacity in Settings to repair it.",
                 Parse, value => value.ToString(CultureInfo.InvariantCulture))
         {
             slider = (Slider)window.FindName("CompactOpacity");
@@ -83,7 +83,7 @@ namespace Pacer
         void UpdateLabel()
         {
             percentage.Text = slider.Value.ToString("0") + "%";
-            slider.ToolTip = Notice ?? "Compact Mode opacity " + percentage.Text;
+            slider.ToolTip = Notice ?? "Mini and Compact opacity " + percentage.Text;
         }
 
         // WPF element opacity blends with the window background. Use native
@@ -141,8 +141,8 @@ namespace Pacer
             if (!ok)
             {
                 SetStyles(hwnd, 0);
-                error = locked ? "Windows could not pass clicks through the card. Reopen Compact Mode to retry." :
-                    "Windows could not change the compact window opacity. Adjust it in Settings and reopen Compact Mode.";
+                error = locked ? "Windows could not pass clicks through the card. Reopen Mini or Compact to retry." :
+                    "Windows could not change the compact window opacity. Adjust it in Settings and reopen Mini or Compact.";
             }
             return ok;
         }

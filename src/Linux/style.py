@@ -8,8 +8,13 @@ BASE = """
 .title-value { font-size: 135%; font-weight: bold; }
 .points { font-size: 155%; font-weight: bold; }
 .caption { font-size: 92%; }
-.card { border-radius: 12px; padding: 10px 5px 10px 3px; }
+.card { border-radius: 12px; padding: 10px 5px 10px 3px; transition: none; }
 .card:focus { outline-offset: -4px; }
+.card.mini {
+ min-width: 0; min-height: 0; margin: 0; padding: 0; border: none;
+ border-radius: 50%; box-shadow: none;
+}
+.card-modes button { padding-left: 5px; padding-right: 5px; }
 .return-button { min-width: 24px; min-height: 24px; padding: 0; }
 button.rollover {
  min-width: 0; min-height: 0; margin: 0; padding: 0; border: none; border-radius: 4px;

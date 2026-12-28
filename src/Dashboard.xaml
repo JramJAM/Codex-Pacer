@@ -115,28 +115,28 @@
             <Button.ContextMenu>
               <ContextMenu Placement="Bottom" AutomationProperties.Name="Settings">
                 <MenuItem Name="AlwaysOnTop" Header="_Always on top" IsCheckable="True" StaysOpenOnClick="True"
-                          ToolTip="Keep the dashboard and Compact Mode above other windows."/>
+                          ToolTip="Keep the dashboard, Mini and Compact above other windows."/>
                 <MenuItem Name="AllowanceTime" Header="_Daily allowance time…"/>
                 <MenuItem Name="ForecastRefresh" Header="_Forecast refresh"
                           ToolTip="How often to recalculate the forecast using the latest reading."/>
-                <MenuItem Name="LockCompact" Header="_Lock Compact Mode" IsCheckable="True" StaysOpenOnClick="True"
+                <MenuItem Name="LockCompact" Header="_Lock Mini and Compact" IsCheckable="True" StaysOpenOnClick="True"
                           ToolTip="Keep the card on top and pass clicks through it. Unlock from the tray or reopen Pacer."/>
                 <MenuItem Name="Startup" Header="Start with _Windows" IsCheckable="True"
                           StaysOpenOnClick="True" ToolTipService.ShowOnDisabled="True"/>
                 <MenuItem Name="OpacitySetting" StaysOpenOnClick="True"
-                          AutomationProperties.Name="Compact Mode opacity">
+                          AutomationProperties.Name="Mini and Compact opacity">
                   <MenuItem.Header>
                     <StackPanel MinWidth="202">
                       <DockPanel>
                         <TextBlock Name="OpacityPercent" DockPanel.Dock="Right" Margin="12,0,0,0"
                                    Text="100%"/>
-                        <TextBlock Text="Compact Mode opacity"/>
+                        <TextBlock Text="Mini and Compact opacity"/>
                       </DockPanel>
                       <Slider Name="CompactOpacity" Height="26" Margin="0,3,0,0"
                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"
                               Minimum="50" Maximum="100" Value="100" SmallChange="1" LargeChange="5"
                               IsSnapToTickEnabled="True" TickFrequency="1" IsMoveToPointEnabled="True"
-                              AutomationProperties.Name="Compact Mode opacity (percent)"
+                              AutomationProperties.Name="Mini and Compact opacity (percent)"
                               AutomationProperties.HelpText="Use Left or Right to adjust from 50 to 100 percent."/>
                     </StackPanel>
                   </MenuItem.Header>
@@ -162,17 +162,19 @@
           <RadioButton Name="WeeklyMode" Style="{StaticResource PacingMode}" GroupName="Mode"
                        Margin="3,0,0,0" Content="Weekly Pace" ToolTip="Stay above zero over the full seven days"/>
         </UniformGrid>
-        <TextBlock Name="AppearanceNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,12"
+        <StackPanel Name="Notices">
+          <TextBlock Name="AppearanceNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,12"
                    AutomationProperties.LiveSetting="Polite"/>
-        <TextBlock Name="Notice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,14"
+          <TextBlock Name="Notice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="0,0,0,14"
                    FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
         <Grid>
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
           <Border Name="Overview" Style="{StaticResource Panel}" VerticalAlignment="Top">
-            <StackPanel>
+            <StackPanel Name="OverviewContent">
               <DockPanel>
                 <Grid Name="Dial" Height="132" Width="132" Margin="0,0,21,0" DockPanel.Dock="Left">
                   <Ellipse Stroke="{DynamicResource Track}" StrokeThickness="10"/>
@@ -203,7 +205,7 @@
                                   AutomationProperties.HelpText="Use earlier days’ unused points today. Keep a normal share for each later day."/>
                   </Canvas>
                 </Grid>
-                <DockPanel>
+                <DockPanel Name="DialDetails">
                   <TextBlock Name="CompactStatus" DockPanel.Dock="Top" Margin="0,0,30,0" TextAlignment="Right"
                              Text="{Binding Text, ElementName=Status}" FontSize="13"
                              Visibility="{Binding Visibility, ElementName=CompactSummary}"
@@ -248,7 +250,8 @@
                 <Setter Property="Template">
                   <Setter.Value>
                     <ControlTemplate>
-                      <Rectangle Margin="3" RadiusX="11" RadiusY="11" Stroke="{DynamicResource Focus}" StrokeThickness="2"/>
+                      <Border Margin="3" CornerRadius="{DynamicResource WidgetFocusRadius}"
+                              BorderBrush="{DynamicResource Focus}" BorderThickness="2"/>
                     </ControlTemplate>
                   </Setter.Value>
                 </Setter>
@@ -257,7 +260,7 @@
             <Button.Template>
               <ControlTemplate TargetType="Button">
                 <Grid Background="Transparent">
-                  <Border Name="Ring" CornerRadius="14" BorderBrush="{DynamicResource Focus}"/>
+                  <Border Name="Ring" CornerRadius="{DynamicResource WidgetRadius}" BorderBrush="{DynamicResource Focus}"/>
                 </Grid>
                 <ControlTemplate.Triggers>
                   <Trigger Property="IsMouseOver" Value="True">
@@ -322,13 +325,14 @@
             <TextBlock Name="StartupNotice" Padding="8,5" Foreground="{DynamicResource OnWarning}" Background="{DynamicResource Warning}" Visibility="Collapsed" Margin="2,6,0,0"
                        AutomationProperties.LiveSetting="Polite" FontSize="13"/>
             <DockPanel Name="Footer" Margin="0,8,0,0">
-              <StackPanel Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                <Button Name="CompactMode" MinWidth="110" Margin="0,0,6,0" Padding="6,7" TabIndex="5"/>
-                <Button Name="Refresh" Content="_Refresh" Margin="0,0,6,0" Padding="6,7"
-                        ToolTip="Check Codex usage (F5)" TabIndex="6"/>
-                <Button Name="Hide" Content="_Hide to tray" ToolTip="Hide to tray (Esc)" Padding="6,7"
+              <StackPanel Name="Actions" TextElement.FontSize="13" Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                <Button Name="MiniMode" Margin="0,0,2,0" Padding="2,7" TabIndex="6"/>
+                <Button Name="CompactMode" Margin="0,0,4,0" Padding="2,7" TabIndex="7"/>
+                <Button Name="Refresh" Content="_Refresh" Margin="0,0,4,0" Padding="4,7"
+                        ToolTip="Check Codex usage (F5)" TabIndex="8"/>
+                <Button Name="Hide" Content="_Hide to tray" ToolTip="Hide to tray (Esc)" Padding="4,7"
                         Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                        BorderBrush="{DynamicResource ControlBorder}" TabIndex="7"/>
+                        BorderBrush="{DynamicResource ControlBorder}" TabIndex="9"/>
               </StackPanel>
               <TextBlock Name="Status" FontSize="13" TextWrapping="NoWrap"
                          Foreground="{DynamicResource Secondary}" Margin="0,0,6,0"/>

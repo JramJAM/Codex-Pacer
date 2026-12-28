@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 JramJAM
 # SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
-"""Native GTK dashboard and compact card."""
+"""Native GTK dashboard, Compact and Mini views."""
 import math
 import cairo
 from gi.repository import Gtk, Gdk, GLib, Pango
@@ -267,6 +267,7 @@ class Widget(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=TITLE)
         self.locked = False
+        self.mini = False
         self.set_decorated(False)
         visual = self.get_screen().get_rgba_visual()
         if visual:
@@ -278,8 +279,8 @@ class Widget(Gtk.ApplicationWindow):
         self.card.box.set_size_request(290, -1)
         self.notice = label()
         self.notice.set_max_width_chars(22)
-        content = self.card.detail.get_parent()
-        content.add(self.notice)
+        self.details = self.card.detail.get_parent()
+        self.details.add(self.notice)
         self.switch = Gtk.Button()
         self.switch.add(self.card.box)
         self.switch.get_style_context().add_class("card")
@@ -309,6 +310,20 @@ class Widget(Gtk.ApplicationWindow):
         self.connect("map", lambda w: self.shape(w, w.get_allocation()))
         overlay.show_all()
 
+    def set_mini(self, mini):
+        if self.mini == mini:
+            return
+        self.mini = mini
+        self.start = None
+        style = self.switch.get_style_context()
+        if mini:
+            style.add_class("mini")
+        else:
+            style.remove_class("mini")
+        self.details.set_visible(not mini)
+        self.card.box.set_size_request(-1 if mini else 290, -1)
+        self.back.set_visible(not mini and not self.locked)
+
     def set_locked(self, locked):
         if locked == self.locked:
             return
@@ -317,7 +332,7 @@ class Widget(Gtk.ApplicationWindow):
         self.set_accept_focus(not locked)
         self.set_focus_on_map(not locked)
         self.switch.set_can_focus(not locked)
-        self.back.set_visible(not locked)
+        self.back.set_visible(not locked and not self.mini)
         if locked:
             self.set_focus(None)
         elif self.get_mapped():
@@ -336,7 +351,9 @@ class Widget(Gtk.ApplicationWindow):
         if not self.get_realized():
             return
         region = cairo.Region()
-        r = min(12, size.width // 2, size.height // 2)
+        r = min(size.width, size.height) // 2
+        if not self.mini:
+            r = min(12, r)
         for y in range(r):
             inset = round(r - math.sqrt(r*r - (r-y-.5)**2))
             for top in (y, size.height-1-y):
@@ -384,7 +401,8 @@ class Widget(Gtk.ApplicationWindow):
         self.card.update(data, roles)
         self.notice.set_text(notice)
         self.notice.set_visible(bool(notice))
-        action = ("Compact Mode locked" if self.locked else
+        mode = "Mini" if self.mini else "Compact"
+        action = (f"{mode} Mode locked" if self.locked else
                   "Switch to " + ("Daily Allowance" if data["Weekly"] else "Weekly Pace"))
         self.switch.set_tooltip_text(None if self.locked else action)
         self.switch.get_accessible().set_description(
@@ -410,12 +428,17 @@ class Dashboard(Gtk.ApplicationWindow):
         self.heading = label("", "title-value")
         self.remaining = self.target = 0
         self.refresh = button("_Refresh", app.refresh)
-        self.compact = button("_Compact Mode", self.compact_clicked)
-        self.compact.connect("style-updated", self.size_compact_label)
+        self.mini = button("_Mini", lambda: self.compact_clicked(True))
+        self.compact = button("_Compact", lambda: self.compact_clicked(False))
+        modes = Gtk.Box(valign=Gtk.Align.CENTER)
+        modes.get_style_context().add_class(Gtk.STYLE_CLASS_LINKED)
+        modes.get_style_context().add_class("card-modes")
+        for item, name in ((self.mini, "Mini"), (self.compact, "Compact")):
+            item.connect("style-updated", self.size_compact_label, name)
+            modes.add(item)
         self.set_independent(False)
-        for item in (self.compact, self.refresh):
-            item.set_valign(Gtk.Align.CENTER)
-        main.add(row(self.heading, self.compact, self.refresh))
+        self.refresh.set_valign(Gtk.Align.CENTER)
+        main.add(row(self.heading, modes, self.refresh))
         self.daily = Gtk.RadioButton.new_with_label(None, "Daily Allowance")
         # Native GTK tooltips handle hover. A non-modal popover also works
         # with keyboard focus when the pointer is outside the dashboard.
@@ -467,27 +490,35 @@ class Dashboard(Gtk.ApplicationWindow):
         self.labels["Days"].connect("style-updated", self.schedule_fit)
         scroll.show_all()
 
-    def compact_clicked(self):
+    def compact_clicked(self, mini):
         active, state = Gtk.get_current_event_state()
-        self.get_application().compact_action(active and bool(state & Gdk.ModifierType.SHIFT_MASK))
+        self.get_application().compact_action(active and bool(state & Gdk.ModifierType.SHIFT_MASK), mini)
 
-    def size_compact_label(self, *_):
+    @staticmethod
+    def size_compact_label(item, name):
         # Reserve the wider caption in the current font, so a change never
         # displaces the heading or the refresh button.
-        caption = self.compact.get_child()
-        width = max(caption.create_pango_layout(text).get_pixel_size().width
-                    for text in ("Compact Mode", "Close Compact"))
+        caption = item.get_child()
+        width = caption.create_pango_layout("Close " + name).get_pixel_size().width
         caption.set_size_request(width, -1)
 
-    def set_independent(self, opened):
-        name = "Close Compact Window" if opened else "Compact Mode"
-        hint = (name if opened else
-                "Compact Mode replaces the dashboard. Shift-click or press Shift+Enter to keep both windows open.")
-        self.compact.set_label("_Close Compact" if opened else "_Compact Mode")
-        self.compact.get_accessible().set_name(name)
-        self.compact.get_accessible().set_description(hint)
-        self.compact.set_tooltip_text(hint)
-        self.size_compact_label()
+    def set_independent(self, opened, mini=False):
+        active = self.mini if mini else self.compact
+        for item, mode in ((self.mini, "Mini"), (self.compact, "Compact")):
+            close = opened and item == active
+            name = f"Close {mode} Window" if close else f"{mode} Mode"
+            if close:
+                hint = name
+            elif opened:
+                hint = f"Switch the separate window to {mode} Mode."
+            else:
+                hint = (f"{mode} Mode replaces the dashboard. Shift-click or press Shift+Enter "
+                        "to keep both windows open.")
+            item.set_label(("Close " if close else "") + "_" + mode)
+            item.get_accessible().set_name(name)
+            item.get_accessible().set_description(hint)
+            item.set_tooltip_text(hint)
+            self.size_compact_label(item, mode)
 
     def daily_focus(self, *_):
         if not self.daily.has_visible_focus():

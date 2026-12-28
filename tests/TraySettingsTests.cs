@@ -183,7 +183,7 @@ namespace Pacer
             Check(tray.Items.OfType<Item>().Skip(3).Select(i => i.Name).SequenceEqual(new[] {
                 "SnapCompact", "AlwaysOnTop", "AllowanceTime", "ForecastRefresh", "LockCompact",
                 "Startup", "OpacitySetting", "Quit" }), "one sorted group, preserving tray actions");
-            Check(snap.Text.Replace("&", "") == "Snap Compact Window To" &&
+            Check(snap.Text.Replace("&", "") == "Snap Mini or Compact To" &&
                 snap.DropDownItems.Cast<Item>().Select(i => i.Text).SequenceEqual(
                     new[] { "Top Left", "Top Right", "Bottom Left", "Bottom Right" }), "corner labels");
             snap.ShowDropDown();

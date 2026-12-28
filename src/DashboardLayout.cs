@@ -15,6 +15,7 @@ namespace Pacer
         readonly Window window;
         readonly ScrollViewer scroll;
         readonly StackPanel body;
+        internal bool IsMini { get; private set; }
         internal bool IsCompact { get; private set; }
         internal event Action<double> TextScaleChanged;
         internal double TextScale { get; private set; }
@@ -64,21 +65,30 @@ namespace Pacer
         {
             var controls = IsCompact && !locked ? Visibility.Visible : Visibility.Collapsed;
             ((Button)window.FindName("SwitchPacing")).Visibility = controls;
-            ((Button)window.FindName("ReturnDashboard")).Visibility = controls;
+            ((Button)window.FindName("ReturnDashboard")).Visibility = IsMini ? Visibility.Collapsed : controls;
             window.IsHitTestVisible = !locked;
             window.ShowActivated = !locked;
             if (locked && window.IsMouseCaptureWithin) Mouse.Capture(null);
             if (locked && window.IsKeyboardFocusWithin) Keyboard.ClearFocus();
         }
 
-        internal void SetCompact(bool compact)
+        internal void SetCompact(bool compact, bool mini = false)
         {
             IsCompact = compact;
+            IsMini = compact && mini;
+            window.Resources["WidgetRadius"] = new CornerRadius(IsMini ? MiniDiameter / 2 : 14);
+            window.Resources["WidgetFocusRadius"] = new CornerRadius(IsMini ? MiniDiameter / 2 - 3 : 11);
+            ((StackPanel)window.FindName("OverviewContent")).VerticalAlignment =
+                IsMini ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+            ((UIElement)window.FindName("DialDetails")).Visibility = IsMini ? Visibility.Collapsed : Visibility.Visible;
+            ((UIElement)window.FindName("Notices")).Visibility = IsMini ? Visibility.Collapsed : Visibility.Visible;
+            scroll.VerticalScrollBarVisibility = IsMini ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+
             SetCompactInput(false);
             foreach (string id in new[] { "DashboardHeader", "Modes", "Spent", "BalanceDivider",
                 "WeeklyBalance", "BalanceMeter", "Details" })
                 ((UIElement)window.FindName(id)).Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-            ((TextBlock)window.FindName("CompactSummary")).Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+            ((TextBlock)window.FindName("CompactSummary")).Visibility = compact && !IsMini ? Visibility.Visible : Visibility.Collapsed;
             ((TextBlock)window.FindName("Goal")).Margin = new Thickness(0, 2, 0, compact ? 4 : 13);
             var overview = (Border)window.FindName("Overview");
             overview.BorderThickness = new Thickness(compact ? 0 : 1);
@@ -153,7 +163,7 @@ namespace Pacer
             forecast.Measure(unconstrained);
             var border = ((Border)window.FindName("Overview")).BorderThickness;
             double card = forecast.DesiredSize.Width + 2 * CardPadding + border.Left + border.Right;
-            body.HorizontalAlignment = HorizontalAlignment.Center;
+            body.HorizontalAlignment = HorizontalAlignment.Left;
             body.Width = Math.Ceiling(Math.Max(footerWidth, card) + 2 * NarrowInset);
             body.LayoutTransform = new ScaleTransform(MinimumDensity * TextScale, MinimumDensity * TextScale);
             LayoutCards(body.Width);
@@ -185,11 +195,18 @@ namespace Pacer
             window.Height = height;
         }
 
+        // Leave room for the signed tip beyond the 132-unit track.
+        const double MiniDiameter = 136;
+        internal static int MiniSize(double textScale)
+        {
+            return (int)Math.Ceiling(MiniDiameter * MinimumDensity * textScale);
+        }
+
         void LayoutWidget()
         {
             double scale = MinimumDensity * TextScale;
-            double width = Math.Max(296, Math.Floor((scroll.ActualWidth - 1) / scale));
-            bool fits = scroll.ActualWidth >= 296 * scale;
+            double width = IsMini ? MiniDiameter : Math.Max(296, Math.Floor((scroll.ActualWidth - 1) / scale));
+            bool fits = IsMini || scroll.ActualWidth >= 296 * scale;
             scroll.HorizontalScrollBarVisibility = fits ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             body.HorizontalAlignment = HorizontalAlignment.Stretch;
             body.Width = fits ? double.NaN : width;
@@ -205,14 +222,20 @@ namespace Pacer
             ((StackPanel)window.FindName("MainContent")).Margin = IsCompact ?
                 new Thickness(0) : new Thickness(NarrowInset, 2, NarrowInset, 8);
             var overview = (Border)window.FindName("Overview");
-            // Round to the nearest layout unit so scaled cards do not leave a dead strip at the bottom.
-            overview.MinHeight = IsCompact ? Math.Round(scroll.ActualHeight / (MinimumDensity * TextScale)) : 0;
+            // Fill the input surface. If WPF's two rounding steps would add a
+            // vertical scrollbar at fractional DPI, use the next smaller height.
+            double dpi = VisualTreeHelper.GetDpi(window).DpiScaleY;
+            double pixels = Math.Round(scroll.ActualHeight * dpi);
+            double scale = MinimumDensity * TextScale;
+            double height = Math.Round(pixels / scale);
+            if (Math.Round(height * scale) > pixels) --height;
+            overview.MinHeight = IsCompact ? height / dpi : 0;
             // Trade horizontal padding for width without scaling the dial or text.
-            overview.Padding = IsCompact ? new Thickness(3, CardPadding, 3, CardPadding) : new Thickness(CardPadding);
+            overview.Padding = IsMini ? new Thickness(0) : IsCompact ? new Thickness(3, CardPadding, 3, CardPadding) : new Thickness(CardPadding);
             bool stacked = !IsCompact && width < 380;
             var dial = (Grid)window.FindName("Dial");
-            DockPanel.SetDock(dial, stacked ? Dock.Top : Dock.Left);
-            dial.Margin = stacked ? new Thickness(0, 0, 0, 14) : new Thickness(0, 0, IsCompact ? 2 : 21, 0);
+            DockPanel.SetDock(dial, stacked || IsMini ? Dock.Top : Dock.Left);
+            dial.Margin = IsMini ? new Thickness(0) : stacked ? new Thickness(0, 0, 0, 14) : new Thickness(0, 0, IsCompact ? 2 : 21, 0);
         }
     }
 }

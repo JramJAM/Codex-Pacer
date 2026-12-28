@@ -85,7 +85,7 @@ namespace Pacer
             var thumb = track.Thumb;
             Check(slider.IsVisible && slider.IsEnabled && slider.IsTabStop &&
                 slider.Minimum == 50 && slider.Maximum == 100 &&
-                new SliderAutomationPeer(slider).GetName() == "Compact Mode opacity (percent)",
+                new SliderAutomationPeer(slider).GetName() == "Mini and Compact opacity (percent)",
                 "accessible compact opacity slider");
             var area = new Rect(menu.RenderSize);
             var bar = slider.TransformToAncestor(menu).TransformBounds(new Rect(slider.RenderSize));
@@ -164,7 +164,7 @@ namespace Pacer
             view.Window.Close();
         }
 
-        static void CheckCorners(Window window, bool compact)
+        internal static void CheckCorners(Window window, bool compact, bool mini = false)
         {
             var region = CreateRectRgn(0, 0, 0, 0);
             Check(region != IntPtr.Zero, "test region");
@@ -179,6 +179,7 @@ namespace Pacer
                 var dpi = VisualTreeHelper.GetDpi(window);
                 int x = (int)Math.Round(window.ActualWidth * dpi.DpiScaleX) - 1;
                 int y = (int)Math.Round(window.ActualHeight * dpi.DpiScaleY) - 1;
+                Check(PtInRegion(region, x / 10, y / 10) != mini, "circle or rounded rectangle");
                 Check(shape != 0 && !PtInRegion(region, 0, 0) && !PtInRegion(region, x, 0) &&
                     !PtInRegion(region, 0, y) && !PtInRegion(region, x, y) &&
                     PtInRegion(region, x / 2, y / 2) && PtInRegion(region, x, y / 2) &&
@@ -272,6 +273,10 @@ namespace Pacer
             CheckReturn(window);
             CheckCardLayout(window);
             RolloverTests.CheckCompact(window);
+            Press(card, Key.Escape);
+            Click((Button)window.FindName("MiniMode"));
+            window.UpdateLayout();
+            MiniTests.CheckRing(window);
             Press(card, Key.Escape);
         }
 

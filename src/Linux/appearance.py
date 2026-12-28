@@ -232,10 +232,10 @@ class CompactOpacity(Gtk.Box):
         self.scale.get_style_context().add_class("compact-opacity")
         self.scale.set_increments(1, 5)
         self.scale.set_value(self.preference.percent)
-        self.scale.get_accessible().set_name("Compact Mode opacity (percent)")
+        self.scale.get_accessible().set_name("Mini and Compact opacity (percent)")
         self.scale.connect("value-changed", self.changed)
         header = Gtk.Box(spacing=12)
-        caption = Gtk.Label.new_with_mnemonic("Compact Mode _opacity")
+        caption = Gtk.Label.new_with_mnemonic("Mini and Compact _opacity")
         caption.set_mnemonic_widget(self.scale)
         header.add(caption)
         self.value = Gtk.Label(width_chars=5, xalign=1)
@@ -260,7 +260,7 @@ class CompactOpacity(Gtk.Box):
             self.dialog.present()
             return
         app = self.owner.get_application()
-        title = "Compact Mode opacity"
+        title = "Mini and Compact opacity"
         self.dialog = Gtk.Dialog(title=title, application=app, resizable=False,
                                  transient_for=app.full if app.full.get_mapped() else None)
         self.dialog.add_button("_Done", Gtk.ResponseType.CLOSE)
@@ -280,7 +280,7 @@ class CompactOpacity(Gtk.Box):
         self.value.set_text(f"{percent}%")
         supported = self.owner.is_composited()
         Gtk.Widget.set_opacity(self.owner, percent / 100 if supported else 1)
-        hint = f"Compact Mode opacity: {percent}%"
+        hint = f"Mini and Compact opacity: {percent}%"
         if not supported:
             hint += ". Transparency requires desktop compositing."
         self.scale.set_tooltip_text(hint)

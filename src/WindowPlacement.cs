@@ -19,6 +19,9 @@ namespace Pacer
         readonly Window window;
         readonly WindowPlacement primary;
         readonly PlacementFile dashboard, widget;
+        WidgetCorners corners;
+        bool isMini;
+        internal bool StartMini { get; private set; }
         internal bool StartCompact { get; private set; }
         bool ready;
         Rectangle fullBounds, widgetBounds;
@@ -42,6 +45,7 @@ namespace Pacer
             bool compact;
             widgetBounds = widget.Load(out compact);
             StartCompact = compact;
+            StartMini = widget.StartMini;
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.SourceInitialized += delegate {
                 // Older files include a user-selected size and maximize flag. Keep only the position.
@@ -160,10 +164,11 @@ namespace Pacer
 
         // An independent card shares the saved widget position, but never changes
         // the dashboard position or requests compact startup.
-        internal WindowPlacement(Window window, WindowPlacement primary, double textScale)
+        internal WindowPlacement(Window window, WindowPlacement primary, double textScale, bool mini = false)
         {
             this.window = window;
             this.primary = primary;
+            isMini = mini;
             dashboard = primary.dashboard;
             widget = primary.widget;
             window.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -171,7 +176,7 @@ namespace Pacer
             new WindowInteropHelper(window).EnsureHandle();
             PlaceWidget(primary.widgetBounds, textScale);
             PlaceBesideDashboard();
-            WidgetCorners.Attach(window);
+            corners = new WidgetCorners(window, isMini);
             ready = true;
         }
 
@@ -222,8 +227,9 @@ namespace Pacer
         bool IsWidget { get { return primary != null || !fullBounds.IsEmpty; } }
 
         // Each view owns its placement. The widget always uses the current text scale.
-        internal void SetCompact(bool compact, double textScale)
+        internal void SetCompact(bool compact, double textScale, bool mini = false)
         {
+            isMini = compact && mini;
             if (compact)
             {
                 fullBounds = NormalBounds();
@@ -232,11 +238,11 @@ namespace Pacer
                 fullResize = window.ResizeMode;
                 SetWidgetFrame();
                 PlaceWidget(widgetBounds.IsEmpty ? fullBounds : widgetBounds, textScale);
-                WidgetCorners.Attach(window);
+                corners = new WidgetCorners(window, isMini);
             }
             else
             {
-                WidgetCorners.Detach(window);
+                corners.Detach(window);
                 widgetBounds = NormalBounds();
                 window.WindowState = WindowState.Normal;
                 window.WindowStyle = fullStyle;
@@ -263,8 +269,12 @@ namespace Pacer
 
         void PlaceWidget(Rectangle bounds, double textScale)
         {
-            bounds.Width = (int)Math.Ceiling(300 * textScale);
-            bounds.Height = (int)Math.Ceiling(134 * textScale);
+            if (isMini) bounds.Width = bounds.Height = DashboardLayout.MiniSize(textScale);
+            else
+            {
+                bounds.Width = (int)Math.Ceiling(300 * textScale);
+                bounds.Height = (int)Math.Ceiling(134 * textScale);
+            }
             Place(bounds);
         }
 
@@ -307,7 +317,7 @@ namespace Pacer
             var bounds = NormalBounds();
             if (bounds.IsEmpty) return;
             (primary ?? this).widgetBounds = bounds;
-            widget.Save(Encode(bounds, primary == null));
+            widget.Save(Encode(bounds, primary == null) + (primary == null && isMini ? "|mini" : ""));
         }
 
         internal void Save()

@@ -164,7 +164,7 @@ class Tray:
         menu_item(self.menu, "Refresh", app.refresh)
         self.controls = {}
         self._add_toggle(app.full.points, app.full.points.get_label())
-        self.snap = menu_item(self.menu, "Snap Compact Window To")
+        self.snap = menu_item(self.menu, "Snap Mini or Compact To")
         corners = self.snap.get_submenu()
         for corner in ("Top Left", "Top Right", "Bottom Left", "Bottom Right"):
             menu_item(corners, corner, lambda name=corner: self._snap(name))
@@ -273,7 +273,7 @@ class Tray:
             self.controls[startup].set_label("Start at sign-in" + suffix)
             scale = self.settings.opacity.scale
             self.opacity.set_sensitive(ready and scale.get_sensitive())
-            self.opacity.set_label(f"Compact Mode opacity ({scale.get_value():.0f}%)…")
+            self.opacity.set_label(f"Mini and Compact opacity ({scale.get_value():.0f}%)…")
         finally:
             self.syncing = False
         self._publish_properties()

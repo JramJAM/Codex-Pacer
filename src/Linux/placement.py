@@ -75,6 +75,7 @@ class Placement:
         self.warning = ""
         self.damaged = False
         self.compact = False
+        self.mini = False
         # Retain size for older v1 readers. The dashboard now measures its content.
         self.size = [510, 623]
         self.positions = {}
@@ -97,6 +98,7 @@ class Placement:
                 else:
                     self.positions[key] = pair
             self.compact = data.get("compact") is True
+            self.mini = self.compact and data.get("mini") is True
         except FileNotFoundError:
             pass
         except (ValueError, RecursionError):
@@ -157,7 +159,7 @@ class Placement:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=self.path.parent, mode="w", delete=False) as stream:
                 try:
-                    json.dump(dict(self.positions, version=1, compact=self.compact,
+                    json.dump(dict(self.positions, version=1, compact=self.compact, mini=self.mini,
                                    maximized=False, size=self.size), stream)
                     stream.flush()
                     if self.damaged:

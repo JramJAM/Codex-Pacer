@@ -1,0 +1,136 @@
+// SPDX-FileCopyrightText: 2026 JramJAM
+// SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+
+using System;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Forms = System.Windows.Forms;
+
+namespace Pacer
+{
+    internal static class MiniTests
+    {
+        static void Check(bool ok, string step)
+        {
+            if (!ok) throw new Exception("Mini failed at " + step);
+        }
+
+        static void Click(Window window, string name)
+        {
+            ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        internal static void CheckRing(Window window)
+        {
+            window.UpdateLayout();
+            var dial = (Grid)window.FindName("Dial");
+            var value = (TextBlock)window.FindName("Left");
+            var bounds = dial.TransformToAncestor(window).TransformBounds(new Rect(dial.RenderSize));
+            var center = new Point(window.ActualWidth / 2, window.ActualHeight / 2);
+            Check(dial.IsVisible && value.IsVisible && value.Text.Length > 0 &&
+                Math.Abs(window.ActualWidth - window.ActualHeight) < 1 &&
+                Math.Abs(bounds.Left + bounds.Width / 2 - center.X) < 1.5 &&
+                Math.Abs(bounds.Top + bounds.Height / 2 - center.Y) < 1.5 &&
+                bounds.Width > window.ActualWidth * .94 && new Rect(window.RenderSize).Contains(bounds),
+                "ring fits and is centered " + bounds + " in " + window.RenderSize);
+            foreach (string name in new[] { "ReturnDashboard", "CompactStatus", "CompactSummary", "Notice",
+                "AppearanceNotice", "Advice", "Goal", "Rollover", "DashboardHeader", "Details" })
+                Check(!((UIElement)window.FindName(name)).IsVisible, "hidden " + name);
+            Check(((SolidColorBrush)value.Foreground).Color == ((SolidColorBrush)window.FindResource("Ink")).Color,
+                "theme follows dashboard");
+            CompactTests.CheckCorners(window, true, true);
+        }
+
+        internal static async Task Run(Controller pacer, bool restart)
+        {
+            var w = pacer.Window;
+            var mini = (Button)w.FindName("MiniMode");
+            var action = (Button)w.FindName("SwitchPacing");
+            pacer.Start(false);
+            await Checks.Ready(w);
+            await Task.Delay(160);
+            if (restart)
+            {
+                CheckRing(w);
+                CompactTests.CheckOpacity(w, 75);
+                CompactTests.Press(action, Key.Escape);
+                await Task.Delay(140);
+                RestartTests.CheckFixedDashboard(w);
+                Check(mini.IsKeyboardFocused, "Escape restores Mini focus after restart");
+                return;
+            }
+
+            Check(new ButtonAutomationPeer(mini).GetHelpText().Contains("Shift"), "Shift hint");
+            var full = w.RestoreBounds;
+            double footerHeight = ((StackPanel)w.FindName("Actions")).ActualHeight;
+            Checks.Capture(w, "mini-dashboard");
+            Click(w, "MiniMode");
+            await Task.Delay(140);
+            CheckRing(w);
+            Checks.Capture(w, "mini-daily");
+            Check(action.IsKeyboardFocused, "keyboard target");
+            Click(w, "SwitchPacing");
+            Check(((RadioButton)w.FindName("WeeklyMode")).IsChecked == true, "switch to weekly");
+            CheckRing(w);
+            Checks.Capture(w, "mini-weekly");
+            Click(w, "SwitchPacing");
+            CompactTests.Press(action, Key.Escape);
+            await Task.Delay(140);
+            Check(w.RestoreBounds == full && mini.IsKeyboardFocused, "Escape restores dashboard " + w.RestoreBounds + " / " + full + " focus " + mini.IsKeyboardFocused);
+            CompactTests.CheckCorners(w, false);
+
+            pacer.ToggleCompact(ModifierKeys.Shift, true);
+            await Task.Delay(140);
+            var card = pacer.IndependentWindow;
+            Check(card != null && w.IsVisible && new ButtonAutomationPeer(mini).GetName() == "Close Mini Window",
+                "Shift opens alongside");
+            CheckRing(card);
+            RestartTests.CheckFooter(w);
+            Check(((StackPanel)w.FindName("Actions")).ActualHeight == footerHeight, "single row with Close Mini");
+            Checks.Capture(w, "mini-alongside");
+            Click(card, "SwitchPacing");
+            Check(((RadioButton)w.FindName("WeeklyMode")).IsChecked == true, "shared pacing");
+            ((Slider)w.FindName("CompactOpacity")).Value = 75;
+            var tray = Checks.Menu(pacer);
+            tray.Items["LockCompact"].PerformClick();
+            await Task.Delay(100);
+            CompactTests.CheckOpacity(card, 75, true, w);
+            CompactLockTests.CheckHits(card, true);
+            SettingsTests.CheckTopmost(card, true);
+            tray.Items["LockCompact"].PerformClick();
+            CheckRing(card);
+            CompactLockTests.CheckHits(card, false);
+            Click(w, "CompactMode");
+            await Task.Delay(140);
+            CompactTests.CheckCardLayout(pacer.IndependentWindow);
+            Check(((StackPanel)w.FindName("Actions")).ActualHeight == footerHeight, "single row with Close Compact");
+            Checks.Capture(w, "compact-alongside");
+            Click(w, "MiniMode");
+            await Task.Delay(140);
+            card = pacer.IndependentWindow;
+            CheckRing(card);
+            var area = Forms.Screen.FromPoint(Forms.Cursor.Position).WorkingArea;
+            tray.Show(area.Location);
+            ((Forms.ToolStripMenuItem)tray.Items["SnapCompact"]).DropDownItems[3].PerformClick();
+            tray.Close();
+            await Task.Delay(100);
+            var corner = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
+            Check(corner.X == area.Right && corner.Y == area.Bottom, "tray snap");
+            Click(w, "Hide");
+            CompactTests.Press((Button)card.FindName("SwitchPacing"), Key.Escape);
+            await Task.Delay(140);
+            Check(w.IsVisible && pacer.IndependentWindow == null, "Escape restores a hidden dashboard");
+            Click(w, "MiniMode");
+            pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
+            await Task.Delay(150);
+            CheckRing(w);
+            Check(Math.Abs(w.ActualWidth - DashboardLayout.MiniSize(1.5)) < 1, "text scaling");
+            Checks.Capture(w, "mini-contrast");
+            Console.WriteLine("Mini shape, Escape, pacing, Shift, opacity, lock, switching and snap passed.");
+        }
+    }
+}

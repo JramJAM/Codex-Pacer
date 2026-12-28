@@ -8,10 +8,12 @@ using Rectangle = System.Drawing.Rectangle;
 namespace Pacer
 {
     // Both files use the existing versioned geometry format. The last flag means
-    // maximized for window.txt and open in compact mode for widget.txt.
+    // maximized for window.txt and open as a widget for widget.txt. Only an
+    // active primary Mini appends a view marker to the original format.
     internal sealed class PlacementFile
     {
         readonly string file, name;
+        internal bool StartMini { get; private set; }
         internal string Baseline { private get; set; }
         internal string Warning { get; private set; }
 
@@ -25,8 +27,10 @@ namespace Pacer
         {
             try
             {
-                var bounds = Read(out flag);
-                Baseline = WindowPlacement.Encode(bounds, flag);
+                bool mini;
+                var bounds = Read(out flag, out mini);
+                StartMini = mini;
+                Baseline = WindowPlacement.Encode(bounds, flag) + (mini ? "|mini" : "");
                 return bounds;
             }
             catch (FileNotFoundException) { }
@@ -34,7 +38,7 @@ namespace Pacer
             catch (FormatException)
             {
                 Warning = "Invalid " + name + " settings. " + (name == "widget" ?
-                    "Switch to compact mode to save a new position." :
+                    "Open Mini or Compact to save a new position." :
                     "Move the window to save a new position.");
             }
             catch (Exception ex)
@@ -46,10 +50,13 @@ namespace Pacer
             return Rectangle.Empty;
         }
 
-        Rectangle Read(out bool flag)
+        Rectangle Read(out bool flag, out bool mini)
         {
             if (new FileInfo(file).Length > 128) throw new FormatException();
-            return WindowPlacement.Decode(File.ReadAllText(file), out flag);
+            string value = File.ReadAllText(file).Trim();
+            mini = name == "widget" && value.EndsWith("|1|mini", StringComparison.Ordinal);
+            if (mini) value = value.Substring(0, value.Length - "|mini".Length);
+            return WindowPlacement.Decode(value, out flag);
         }
 
         internal void Save(string value)
@@ -78,8 +85,8 @@ namespace Pacer
                 if (File.Exists(file))
                 {
                     string backup = null;
-                    bool ignored;
-                    try { Read(out ignored); }
+                    bool ignored, mini;
+                    try { Read(out ignored, out mini); }
                     catch (FormatException) { backup = temporary + ".damaged"; }
                     File.Replace(temporary, file, backup);
                 }

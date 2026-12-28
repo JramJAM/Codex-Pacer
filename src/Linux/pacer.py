@@ -92,6 +92,7 @@ class Pacer(Gtk.Application):
     def build(self, themes):
         self.style = Style(themes, self.redraw)
         self.widget = Widget(self)
+        self.widget.set_mini(self.place.mini)
         self.full = Dashboard(self, themes)
         for window in (self.full, self.widget):
             window.set_icon_name("appointment-soon")
@@ -200,6 +201,7 @@ class Pacer(Gtk.Application):
     def snap_compact(self, area, corner):
         if not self.place.compact and not self.independent:
             self.independent = True
+            self.widget.set_mini(False)
             self.full.set_independent(True)
         # Skip normal restore, including placement beside a dashboard that
         # might never have been mapped on a hidden sign-in launch.
@@ -244,16 +246,17 @@ class Pacer(Gtk.Application):
         self.place.remember(self.widget, True)
         self.place.save()
 
-    def compact_action(self, shift):
-        if self.independent:
+    def compact_action(self, shift, mini=False):
+        if self.independent and self.widget.mini == mini:
             self.select(False)
-        elif shift:
+        elif self.independent or shift:
             self.independent = True
-            self.full.set_independent(True)
+            self.widget.set_mini(mini)
+            self.full.set_independent(True, mini)
             self.present_window(self.widget)
             self.command("tick")
         else:
-            self.select(True)
+            self.select(True, mini)
 
     def widget_closed(self, *_):
         if self.independent:
@@ -262,7 +265,7 @@ class Pacer(Gtk.Application):
             self.dismiss()
         return True
 
-    def select(self, compact):
+    def select(self, compact, mini=False):
         if self.independent:
             self.save()
             self.widget.hide()
@@ -275,6 +278,9 @@ class Pacer(Gtk.Application):
         self.place.remember(self.window, self.place.compact)
         self.window.hide()
         self.place.compact = compact
+        self.place.mini = mini
+        if compact:
+            self.widget.set_mini(mini)
         self.place.save()
         self.show(restore=False)
 
@@ -305,11 +311,11 @@ class Pacer(Gtk.Application):
                 self.full.settings.get_popover().hide()
             else:
                 self.dismiss()
-        elif (window == self.full and self.full.get_focus() == self.full.compact
+        elif (window == self.full and self.full.get_focus() in (self.full.mini, self.full.compact)
               and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space)
               and event.state & Gdk.ModifierType.SHIFT_MASK):
             self.compact_key = event.keyval
-            self.compact_action(True)
+            self.compact_action(True, self.full.get_focus() == self.full.mini)
         elif window == self.widget and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             if self.widget.get_focus() == self.widget.back:
                 self.widget.back.clicked()

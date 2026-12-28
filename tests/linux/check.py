@@ -189,13 +189,17 @@ def check_input_shape(window, locked):
         connection = display.Display()
         try:
             card = connection.create_resource_object("window", window.get_window().get_xid())
-            assert card.shape_get_rectangles(shape.SK.Bounding).rectangles
+            outline = card.shape_get_rectangles(shape.SK.Bounding).rectangles
+            assert outline
+            if window.mini:
+                top = min(outline, key=lambda rect: rect.y)
+                assert top.x > window.get_size().width // 4
             assert bool(card.shape_get_rectangles(shape.SK.Input).rectangles) != locked
         finally:
             connection.close()
 
 
-def check_compact_restart():
+def check_compact_restart(mini):
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, GLib, Gtk, Dashboard, Widget
     from unittest.mock import patch
@@ -208,27 +212,44 @@ def check_compact_restart():
 
     checked = False
 
-    def finish():
-        nonlocal checked
+    def wait_for_card():
         if not app.ready or not app.window.get_mapped():
             return True
+        # GDK queues the native shape until paint. Query X11 only after
+        # the mapped card has presented a frame, even on a fast startup.
+        app.widget.connect_after("draw", after_draw)
+        app.widget.queue_draw()
+        return False
+
+    def after_draw(window, ctx):
+        window.disconnect_by_func(after_draw)
+        GLib.idle_add(finish)
+
+    def finish():
+        nonlocal checked
         try:
             check_x11_above(app.window, True)
             assert app.widget.locked and app.full.settings.lock.get_active() and app.tray.lock.get_active()
             assert app.window is app.widget and not app.widget.get_accept_focus()
+            assert app.widget.mini == app.place.mini == mini
+            assert app.widget.details.get_mapped() != mini and not app.widget.back.get_visible()
             check_input_shape(app.widget, True)
             assert list(app.style.themes) == ["sample-3", "sample-4", "sample-5", "sample-6"]
             assert app.style.current == "system"
             assert app.full.settings.opacity.scale.get_value() == 75
             expected = .75 if app.widget.is_composited() else 1
-            print("GTK compact restart opacity", expected, flush=True)
+            print("GTK restart", "Mini" if mini else "Compact", "opacity", expected, flush=True)
             assert abs(Gtk.Widget.get_opacity(app.widget) - expected) < .005
+            if not mini:
+                # Save a primary Mini window for a second clean launch.
+                app.show_dashboard()
+                app.full.mini.clicked()
             checked = True
         finally:
             app.quit()
         return False
 
-    GLib.timeout_add(120, finish)
+    GLib.timeout_add(120, wait_for_card)
     with patch.object(Dashboard, "set_keep_above", keep_above), patch.object(Widget, "set_keep_above", keep_above):
         assert app.run([str(LAUNCHER)]) == 0
     assert checked and app.place.compact and app.data["AlwaysOnTop"] and app.full.settings.topmost.get_active()
@@ -271,7 +292,7 @@ def check_independent():
 
         def header():
             return [(item.translate_coordinates(full, 0, 0), item.get_allocated_width(),
-                     item.get_allocated_height()) for item in (full, full.heading, button, full.refresh)]
+                     item.get_allocated_height()) for item in (full, full.heading, full.mini, button, full.refresh)]
 
         def both():
             # GTK can still have a newly created one-pixel mnemonic label
@@ -360,7 +381,34 @@ def check_independent():
         button.clicked()
         yield
         assert not app.independent and full.get_mapped() and not card.get_visible()
-        assert header() == initial and button.get_child().get_text() == "Compact Mode"
+        assert header() == initial and button.get_child().get_text() == "Compact"
+        assert full.mini.get_child().get_text() == "Mini" and "Shift" in full.mini.get_tooltip_text()
+        full.mini.grab_focus()
+        key = SimpleNamespace(keyval=Gdk.KEY_Return, state=shift)
+        assert app.key(full, key) and app.release_compact_key(full, key)
+        yield
+        assert card.mini and card.get_mapped() and app.independent and not card.get_focus_on_map()
+        assert full.mini.get_child().get_text() == "Close Mini" and header() == initial
+        app.save()
+        saved = Placement(state)
+        assert not saved.compact and not saved.mini
+        button.clicked()
+        yield
+        both()
+        assert not card.mini and card.back.get_mapped() and card.details.get_mapped()
+        full.mini.clicked()
+        yield
+        assert card.mini and card.get_mapped() and not card.back.get_mapped() and not card.details.get_mapped()
+        full.mini.clicked()
+        yield
+        assert not app.independent and full.get_mapped() and not card.get_visible()
+        with patch.object(Gtk, "get_current_event_state", return_value=(True, shift)):
+            full.mini.clicked()
+        yield
+        assert card.mini and app.independent and full.get_mapped() and card.get_mapped()
+        assert app.key(card, escape)
+        yield
+        assert not app.independent and full.get_mapped() and not card.get_visible()
         for close in (shifted_click, card.back.clicked, lambda: app.key(card, escape), card.close):
             button.grab_focus()
             key = SimpleNamespace(keyval=Gdk.KEY_Return, state=shift)
@@ -561,9 +609,9 @@ def run():
         opacity = button.opacity
         slider = opacity.scale
         assert slider.get_can_focus() and slider.is_ancestor(menu) and not slider.get_mapped()
-        assert slider.get_accessible().get_name() == "Compact Mode opacity (percent)"
+        assert slider.get_accessible().get_name() == "Mini and Compact opacity (percent)"
         caption = slider.list_mnemonic_labels()[0]
-        assert caption.get_text() == "Compact Mode opacity"
+        assert caption.get_text() == "Mini and Compact opacity"
         adjustment = slider.get_adjustment()
         assert (adjustment.get_lower(), adjustment.get_upper(), slider.get_value()) == (50, 100, 100)
         assert not opacity.preference.path.exists()
@@ -624,9 +672,9 @@ def run():
         tray, gear = app.tray, app.full.settings
         layout = panel("GetLayout", "(iias)", 0, -1, [])[1][2]
         labels = [props.get("label", "|") for _, props, _ in layout]
-        assert labels == ["Open JAM Codex Pacer", "Refresh", "Show points on tray icon", "Snap Compact Window To", "|",
+        assert labels == ["Open JAM Codex Pacer", "Refresh", "Show points on tray icon", "Snap Mini or Compact To", "|",
                           "Always on top", "Daily allowance time…", "Forecast refresh",
-                          "Lock Compact Mode", "Start at sign-in", "Compact Mode opacity (100%)…", "|", "Quit"]
+                          "Lock Mini and Compact", "Start at sign-in", "Mini and Compact opacity (100%)…", "|", "Quit"]
         points = app.full.points
         original = points.get_active()
         panel("Event", "(isvu)", layout[2][0], "clicked", GLib.Variant("i", 0), 0)
@@ -883,13 +931,20 @@ def run():
             monitor.assert_called_once()
         yield
         assert card.get_mapped() and app.independent and full.get_mapped()
+        assert not card.mini
         assert card.get_position() == (area.x, area.y)
-        for item in submenu[1:]:
-            item.activate()
-            yield
-            expected = corner_position(area, *card.get_size(), item.get_label())
-            assert card.get_position() == expected and full.get_position() == original
-            assert tuple(Placement(state).positions["widget"]) == expected
+        for mini in (False, True):
+            if mini:
+                full.mini.clicked()
+                yield
+                yield from settle_card()
+            for item in submenu[1:]:
+                item.activate()
+                yield
+                expected = corner_position(area, *card.get_size(), item.get_label())
+                assert card.mini == mini and app.independent
+                assert card.get_position() == expected and full.get_position() == original
+                assert tuple(Placement(state).positions["widget"]) == expected
         tray.available = True
         app.dismiss()
         submenu[0].activate()
@@ -1080,7 +1135,7 @@ def run():
 
     def check_lock(locked):
         item = app.full.settings.lock
-        label = "Lock Compact Mode (On)" if locked else "Lock Compact Mode (Off)"
+        label = "Lock Mini and Compact (On)" if locked else "Lock Mini and Compact (Off)"
         assert item.get_child().get_text() == item.get_accessible().get_name() == label
         assert item.get_active() == app.widget.locked == app.data["Locked"] == locked
         assert isinstance(app.tray.lock, Gtk.CheckMenuItem) and app.tray.lock.get_active() == locked
@@ -1088,11 +1143,11 @@ def run():
         app.tray._method(None, "panel", "/Menu", "com.canonical.dbusmenu", "GetLayout",
                          GLib.Variant("(iias)", (0, -1, [])), SimpleNamespace(return_value=reply.append))
         children = reply[0].unpack()[1][2]
-        props = [attrs for _, attrs, _ in children if attrs.get("label") == "Lock Compact Mode"]
-        assert props == [{"label": "Lock Compact Mode", "enabled": True,
+        props = [attrs for _, attrs, _ in children if attrs.get("label") == "Lock Mini and Compact"]
+        assert props == [{"label": "Lock Mini and Compact", "enabled": True,
                           "toggle-type": "checkmark", "toggle-state": int(locked)}]
         if app.place.compact:
-            assert app.widget.get_mapped() and app.widget.back.get_visible() != locked
+            assert app.widget.get_mapped() and app.widget.back.get_visible() == (not locked and not app.widget.mini)
             assert app.widget.get_accept_focus() != locked and app.widget.switch.get_can_focus() != locked
             check_input_shape(app.widget, locked)
         check_x11_above(app.window, app.data["AlwaysOnTop"] or (app.place.compact and locked))
@@ -1108,6 +1163,53 @@ def run():
             if widget.get_size() == (size.width, size.height):
                 return
             yield
+
+    def check_mini():
+        w = app.widget
+        app.full.mini.clicked()
+        yield
+        yield from settle_card()
+        saved = Placement(state)
+        assert saved.compact and saved.mini and w.mini
+        assert w.get_mapped() and not app.full.get_visible() and w.get_focus() == w.switch
+        assert not w.back.get_visible() and not w.details.get_mapped()
+        assert w.card.left.get_mapped() and w.card.unit.get_mapped()
+        assert w.card.left.get_text() == app.data["Texts"]["Left"]
+        assert w.card.unit.get_text() == app.data["Texts"]["Unit"]
+        side = w.card.meter.get_allocated_width()
+        assert w.get_size() == (side, side) and w.card.meter.translate_coordinates(w, 0, 0) == (0, 0)
+        check_input_shape(w, False)
+        check_meter(w.card)
+        snapshot("mini-" + app.style.current)
+        w.switch.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+        yield
+        assert w.get_size() == (side, side)
+        w.switch.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+        if app.style.current == "system":
+            assert abs(Gtk.Widget.get_opacity(w) - (.75 if w.is_composited() else 1)) < .005
+            weekly = app.data["Weekly"]
+            event = SimpleNamespace(button=1, type=Gdk.EventType.BUTTON_PRESS, x_root=20, y_root=30,
+                                    state=Gdk.ModifierType.BUTTON1_MASK, time=1)
+            with patch.object(w, "begin_move_drag") as move:
+                w.press(w.switch, event)
+                event.x_root += 80
+                w.motion(w.switch, event)
+                w.release(w.switch, event)
+                move.assert_called_once()
+            assert not {"daily", "weekly"}.intersection(app.pending)
+            w.switch.clicked()
+            yield
+            assert app.data["Weekly"] != weekly and w.card.left.get_text() == app.data["Texts"]["Left"]
+            assert app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
+            yield
+            assert app.data["Weekly"] == weekly
+            for locked in (True, False):
+                app.tray.lock.activate()
+                yield
+                check_lock(locked)
+        assert app.key(w, SimpleNamespace(keyval=Gdk.KEY_Escape))
+        yield
+        assert app.full.get_mapped() and not w.get_visible() and not Placement(state).mini
 
     def check_rollover():
         import math
@@ -2074,6 +2176,7 @@ def run():
             toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
             assert toolbar.picker is None and app.full.get_focus() == toolbar.palette
             assert app.style.current == theme_id
+            yield from check_mini()
             yield from check_license("window")
             reset = app.full.reset
             reset.menu.get_children()[0].activate()
@@ -2225,6 +2328,7 @@ def run():
         yield from check_height()
         yield from toggle_topmost(False)
         yield from check_lock_workflow()
+        yield from check_mini()
         yield from check_snap()
         app.full.compact.clicked()
         yield
@@ -2364,6 +2468,7 @@ def run():
     if errors:
         raise errors[0]
     subprocess.run([sys.executable, "-B", __file__, "compact-restart"], check=True, timeout=12)
+    subprocess.run([sys.executable, "-B", __file__, "mini-restart"], check=True, timeout=12)
     saved = state / "windows.json"
     before = (state / "budget.txt").stat().st_mtime_ns
     # Start an independent production process and request the existing window.
@@ -2399,8 +2504,8 @@ if __name__ == "__main__":
         isolate()
     elif sys.argv[1] == "close":
         check_close()
-    elif sys.argv[1] == "compact-restart":
-        check_compact_restart()
+    elif sys.argv[1] in ("compact-restart", "mini-restart"):
+        check_compact_restart(sys.argv[1] == "mini-restart")
     elif sys.argv[1] == "independent":
         check_independent()
     else:

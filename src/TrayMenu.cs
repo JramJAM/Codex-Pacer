@@ -76,7 +76,7 @@ namespace Pacer
 
         internal void AddSnap(System.Action<Rectangle, CompactCorner> snap)
         {
-            var menu = Submenu("SnapCompact", "&Snap Compact Window To");
+            var menu = Submenu("SnapCompact", "&Snap Mini or Compact To");
             System.Action<string, CompactCorner> add = (label, corner) =>
                 menu.DropDownItems.Add(label, null, delegate {
                     snap(invocationArea, corner);
@@ -128,7 +128,7 @@ namespace Pacer
                 option.Checked += delegate { forecast.Text = label; };
                 if (option.IsChecked) forecast.Text = label;
             }
-            Items.Add(Toggle(view.LockCompact, "&Lock Compact Mode"));
+            Items.Add(Toggle(view.LockCompact, "&Lock Mini and Compact"));
             var startup = Toggle(view.Startup, "Start with &Windows");
             Items.Add(startup);
             System.Action updateStartup = delegate {
@@ -143,10 +143,10 @@ namespace Pacer
         void AddOpacity(Dashboard view, System.Action flush)
         {
             var source = (Slider)view.Window.FindName("CompactOpacity");
-            var item = Submenu("OpacitySetting", "Compact Mode opacity");
+            var item = Submenu("OpacitySetting", "Mini and Compact opacity");
             MatchEnabled(item, source);
             var slider = new TrackBar {
-                AccessibleName = "Compact Mode opacity (percent)", TickStyle = TickStyle.None,
+                AccessibleName = "Mini and Compact opacity (percent)", TickStyle = TickStyle.None,
                 Minimum = (int)source.Minimum, Maximum = (int)source.Maximum,
                 SmallChange = (int)source.SmallChange, LargeChange = (int)source.LargeChange,
                 Value = (int)source.Value, Width = 200
@@ -154,7 +154,7 @@ namespace Pacer
             item.DropDownItems.Add(new ToolStripControlHost(slider) { Name = "CompactOpacity" });
             System.Action sync = delegate {
                 slider.Value = (int)System.Math.Round(source.Value);
-                item.Text = "Compact Mode &opacity (" + slider.Value + "%)";
+                item.Text = "Mini and Compact &opacity (" + slider.Value + "%)";
             };
             sync();
             source.ValueChanged += delegate { sync(); };

@@ -493,12 +493,12 @@ class SettingsButton(Gtk.MenuButton):
         self.startup = Gtk.CheckButton.new_with_mnemonic("_Start at sign-in")
         self.startup.connect("toggled", self.toggle_setting)
         self.topmost = Gtk.CheckButton.new_with_mnemonic("_Always on top")
-        hint = "Keep the dashboard and Compact Mode above other windows if your desktop supports it."
+        hint = "Keep the dashboard, Mini and Compact above other windows if your desktop supports it."
         self.topmost.set_tooltip_text(hint)
         self.topmost.get_accessible().set_description(hint)
         self.topmost.connect("toggled", self.toggle_setting)
-        self.lock = Gtk.CheckButton.new_with_mnemonic("_Lock Compact Mode")
-        hint = ("Let clicks pass through the compact card. To unlock it, use the tray menu "
+        self.lock = Gtk.CheckButton.new_with_mnemonic("_Lock Mini and Compact")
+        hint = ("Let clicks pass through Mini and Compact. To unlock it, use the tray menu "
                 "or launch Pacer again to open Settings on the dashboard.")
         self.lock.set_tooltip_text(hint)
         self.lock.get_accessible().set_description(hint)
@@ -572,7 +572,7 @@ class SettingsButton(Gtk.MenuButton):
 
     def update(self, data):
         self.update_toggle(self.topmost, "Always on top", data["AlwaysOnTop"])
-        self.update_toggle(self.lock, "Lock Compact Mode", data["Locked"])
+        self.update_toggle(self.lock, "Lock Mini and Compact", data["Locked"])
         seconds = data["ForecastSeconds"]
         label = f"Forecast refresh ({seconds} seconds)"
         if self.forecast.get_label() != "_" + label:

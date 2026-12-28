@@ -23,6 +23,7 @@ namespace Pacer
         public Button SwitchPacing { get { return Get<Button>("SwitchPacing"); } }
         public Button ReturnDashboard { get { return Get<Button>("ReturnDashboard"); } }
         public ToggleButton Rollover { get { return Get<ToggleButton>("Rollover"); } }
+        public Button MiniMode { get { return Get<Button>("MiniMode"); } }
         public Button CompactMode { get { return Get<Button>("CompactMode"); } }
         public Button Refresh { get { return Get<Button>("Refresh"); } }
         public Button Settings { get { return Get<Button>("Settings"); } }
@@ -66,7 +67,7 @@ namespace Pacer
 
         public void ShowCompactLock(bool locked)
         {
-            LockCompact.Header = "_Lock Compact Mode (" + (locked ? "On" : "Off") + ")";
+            LockCompact.Header = "_Lock Mini and Compact (" + (locked ? "On" : "Off") + ")";
             LockCompact.IsChecked = locked;
         }
 
@@ -123,10 +124,10 @@ namespace Pacer
             Get<Canvas>("BalanceTrack").SizeChanged += delegate { ResizeBar(); };
         }
 
-        internal static Dashboard CreateCard()
+        internal static Dashboard CreateCard(bool mini)
         {
             var card = new Dashboard();
-            card.Layout.SetCompact(true);
+            card.Layout.SetCompact(true, mini);
             return card;
         }
 
@@ -159,12 +160,22 @@ namespace Pacer
             menu.Opened += delegate { first.Focus(); };
         }
 
-        internal void ShowCompactCommand(bool open)
+        internal void ShowCompactCommand(bool open, bool mini = false)
         {
-            var button = CompactMode;
-            button.Content = open ? "Close _Compact" : "_Compact";
-            string name = open ? "Close Compact Window" : "Compact mode";
-            string help = open ? name : "Compact mode. Shift-click or press Shift+Enter to keep the dashboard open.";
+            // Reserve the same combined width when either command becomes Close.
+            MiniMode.Width = !open ? 52 : mini ? 70 : 36;
+            CompactMode.Width = 134 - MiniMode.Width;
+            SetCardCommand(MiniMode, "Mini", open, mini);
+            SetCardCommand(CompactMode, "Compact", open, !mini);
+        }
+
+        static void SetCardCommand(Button button, string label, bool open, bool selected)
+        {
+            bool close = open && selected;
+            button.Content = (close ? "Close _" : "_") + label;
+            string name = close ? "Close " + label + " Window" : label + " mode";
+            string help = close ? name : open ? "Switch the separate window to " + label + "." :
+                name + ". Shift-click or press Shift+Enter to keep the dashboard open. Press Escape to return.";
             button.ToolTip = help;
             System.Windows.Automation.AutomationProperties.SetName(button, name);
             System.Windows.Automation.AutomationProperties.SetHelpText(button, help);

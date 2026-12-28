@@ -48,7 +48,7 @@ namespace Pacer
                 string widget = Path.Combine(directory, "widget.txt");
                 var oversized = new Rectangle(work.X + 24, work.Y + 24, 3000, 2000);
                 File.WriteAllText(full, WindowPlacement.Encode(new Rectangle(work.X, work.Y, 340, 305), false));
-                foreach (string step in new[] { "corner", "tray-settings", "independent", "independent-restart", "rollover", "cached", "reopen", "larger",
+                foreach (string step in new[] { "mini", "mini-restart", "corner", "tray-settings", "independent", "independent-restart", "rollover", "cached", "reopen", "larger",
                     "footer", "footer-restart", "close", "legacy", "hidden", "tray", "compact", "pinned",
                     "lock", "locked", "locked-tray", "full", "max", "missing", "invalid" })
                 {
@@ -62,7 +62,7 @@ namespace Pacer
                     if (step == "invalid") File.WriteAllText(widget, "damaged");
                     var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
                         "--placement-test " + id.ToString("N") + " " + step) { UseShellExecute = false };
-                    using (var target = step == "lock" || step == "independent" ? CompactLockTests.ShowTarget(start) : null)
+                    using (var target = step == "lock" || step == "independent" || step == "mini" ? CompactLockTests.ShowTarget(start) : null)
                     using (var child = Process.Start(start))
                     {
                         var elapsed = Stopwatch.StartNew();
@@ -98,6 +98,7 @@ namespace Pacer
                 Directory.CreateDirectory(dir);
                 File.Copy("tests/themes.json", Path.Combine(dir, "themes.json"));
             }
+            if (step.StartsWith("mini")) dir = Path.Combine(dir, "mini");
             if (step == "rollover") dir = Path.Combine(dir, step);
             if (step.StartsWith("independent")) dir = Path.Combine(dir, "independent");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -125,6 +126,7 @@ namespace Pacer
                             try { await TraySettingsTests.Run(pacer, dir, startup); }
                             finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(@"Software\PacerRestart-" + id, false); }
                         }
+                        else if (step.StartsWith("mini")) await MiniTests.Run(pacer, step == "mini-restart");
                         else if (cached) await CheckCachedStart(pacer, release, step);
                         else if (step.StartsWith("independent"))
                             await IndependentCompactTests.Run(pacer, release, step == "independent-restart");
