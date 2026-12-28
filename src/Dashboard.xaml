@@ -141,6 +141,28 @@
                     </StackPanel>
                   </MenuItem.Header>
                 </MenuItem>
+                <MenuItem Name="WeeklyRingSetting" StaysOpenOnClick="True"
+                          AutomationProperties.Name="Weekly Ring Range"
+                          ToolTip="Choose 1 to 100 points for a full Weekly Pace ring, ahead or behind. Daily Allowance scales automatically.">
+                  <MenuItem.Header>
+                    <StackPanel>
+                      <DockPanel>
+                        <TextBox Name="WeeklyRingPoints" DockPanel.Dock="Right" Margin="12,0,0,0"
+                                 Width="62" Style="{DynamicResource ScheduleField}"
+                                 FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=MenuItem}}"
+                                 AutomationProperties.Name="Weekly Ring Range in points"
+                                 AutomationProperties.HelpText="Type a whole number from 1 to 100."/>
+                        <TextBlock Text="Weekly Ring Range" VerticalAlignment="Center"/>
+                      </DockPanel>
+                      <Slider Name="WeeklyRingSlider" Height="26" Margin="0,3,0,0"
+                              Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"
+                              Minimum="1" Maximum="100" Value="10" SmallChange="1" LargeChange="5"
+                              IsSnapToTickEnabled="True" TickFrequency="1" IsMoveToPointEnabled="True"
+                              AutomationProperties.Name="Weekly Ring Range in points"
+                              AutomationProperties.HelpText="A full ring represents this many points ahead or behind."/>
+                    </StackPanel>
+                  </MenuItem.Header>
+                </MenuItem>
               </ContextMenu>
             </Button.ContextMenu>
             <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Text="&#xE713;"

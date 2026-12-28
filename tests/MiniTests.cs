@@ -24,6 +24,20 @@ namespace Pacer
             ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
+        static void CheckRange(Window main, Window card)
+        {
+            var tip = (Grid)main.FindName("MeterTip");
+            var other = (Grid)card.FindName("MeterTip");
+            var points = (TextBlock)card.FindName("Left");
+            string number = points.Text;
+            double before = Canvas.GetTop(tip);
+            var slider = (Slider)main.FindName("WeeklyRingSlider");
+            slider.Value = 100;
+            Check(Canvas.GetTop(tip) != before && Canvas.GetTop(tip) == Canvas.GetTop(other) &&
+                points.Text == number && ((TextBlock)main.FindName("Left")).Text == number, "live weekly range");
+            slider.Value = 10;
+        }
+
         internal static void CheckRing(Window window)
         {
             window.UpdateLayout();
@@ -94,6 +108,7 @@ namespace Pacer
             Checks.Capture(w, "mini-alongside");
             Click(card, "SwitchPacing");
             Check(((RadioButton)w.FindName("WeeklyMode")).IsChecked == true, "shared pacing");
+            CheckRange(w, card);
             ((Slider)w.FindName("CompactOpacity")).Value = 75;
             var tray = Checks.Menu(pacer);
             tray.Items["LockCompact"].PerformClick();
@@ -115,6 +130,9 @@ namespace Pacer
             CompactTests.CheckCardLayout(pacer.IndependentWindow);
             Check(((StackPanel)w.FindName("Actions")).ActualHeight == footerHeight, "single row with Close Compact");
             Checks.Capture(w, "compact-alongside");
+            Click(pacer.IndependentWindow, "SwitchPacing");
+            CheckRange(w, pacer.IndependentWindow);
+            Click(pacer.IndependentWindow, "SwitchPacing");
             Click(w, "MiniMode");
             await Task.Delay(140);
             card = pacer.IndependentWindow;

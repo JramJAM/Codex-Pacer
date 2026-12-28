@@ -140,6 +140,13 @@ namespace Pacer
             AddOpacity(view, flush);
         }
 
+        internal void AddWeeklyRange(Dashboard view, WeeklyRingRange range, System.Action redraw)
+        {
+            var item = Submenu("WeeklyRingSetting", "Weekly Ring Range");
+            MatchEnabled(item, (MenuOption)view.Window.FindName("WeeklyRingSetting"));
+            WeeklyRingEditor.Attach(view, item, range, redraw);
+        }
+
         void AddOpacity(Dashboard view, System.Action flush)
         {
             var source = (Slider)view.Window.FindName("CompactOpacity");

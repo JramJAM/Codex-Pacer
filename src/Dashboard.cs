@@ -258,9 +258,10 @@ namespace Pacer
         }
 
         public TrayHint Draw(Plan last, DateTimeOffset now, bool checking, string error, string warning,
-            int? allowanceTime = null, DateTimeOffset? oneTimeReset = null)
+            int? allowanceTime = null, DateTimeOffset? oneTimeReset = null, int weeklyRingRange = WeeklyRingRange.Default)
         {
-            shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact, allowanceTime, oneTimeReset);
+            shown = new PacingDisplay(last, now, checking, error, warning, mode, Layout.IsCompact,
+                allowanceTime, oneTimeReset, weeklyRingRange);
             ((ToolTip)DailyMode.ToolTip).Content = shown.DailyHint;
             System.Windows.Automation.AutomationProperties.SetHelpText(DailyMode, shown.DailyHint);
             AllowanceTime.ToolTip = "Set daily allowance time (" + (allowanceTime.HasValue ?

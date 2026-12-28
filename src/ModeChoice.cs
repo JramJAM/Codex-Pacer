@@ -47,6 +47,35 @@ namespace Pacer
             false, "Mini and Compact lock", "Invalid Mini and Compact lock setting. Using Off. Toggle it in Settings to repair it.") { }
     }
 
+    internal sealed class WeeklyRingRange : SavedPreference<int>
+    {
+        internal const int Default = 10;
+        internal int Points { get { return Value; } }
+
+        internal WeeklyRingRange(string directory)
+            : base(Path.Combine(directory, "weekly-ring-range.txt"), Default, "weekly ring range",
+                "Invalid weekly ring range. Using 10 points. Adjust Weekly Ring Range in Settings to repair it.",
+                Parse, value => value.ToString(CultureInfo.InvariantCulture)) { }
+
+        internal static bool TryParse(string text, out int points)
+        {
+            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out points)
+                && points >= 1 && points <= 100;
+        }
+
+        static int Parse(string text)
+        {
+            int points;
+            if (!TryParse(text, out points)) throw new FormatException();
+            return points;
+        }
+
+        internal void Select(int points)
+        {
+            if (points >= 1 && points <= 100 && (points != Value || Warning != null)) Set(points);
+        }
+    }
+
     internal sealed class ForecastInterval : SavedPreference<int>
     {
         internal static readonly System.Collections.ObjectModel.ReadOnlyCollection<int> Options =

@@ -7,7 +7,7 @@ import math
 import re
 import cairo
 from gi.repository import Gtk, Gdk, GLib
-from appearance import CompactOpacity, style_icon_button, tab_between
+from appearance import CompactOpacity, WeeklyRingRange, style_icon_button, tab_between
 
 
 def draw_gear(widget, ctx):
@@ -532,11 +532,38 @@ class SettingsButton(Gtk.MenuButton):
         self.opacity = CompactOpacity(app.widget)
         box.add(Gtk.Separator())
         box.add(self.opacity)
+        adjustment = Gtk.Adjustment(value=10, lower=1, upper=100, step_increment=1, page_increment=5)
+        self.weekly_range = WeeklyRingRange(adjustment)
+        self.range_dialog = None
+        adjustment.connect("value-changed", self.change_range)
+        box.add(self.weekly_range)
         box.show_all()
         menu.connect("show", lambda _: app.startup())
         menu.connect("focus", tab_between, owner, self.startup, self.opacity.scale)
+        menu.connect("focus", tab_between, owner, self.opacity.scale, self.weekly_range.scale)
+        menu.connect("focus", tab_between, owner, self.weekly_range.scale, self.weekly_range.entry)
         menu.connect("closed", self.opacity.flush)
         self.set_popover(menu)
+
+    def change_range(self, adjustment):
+        if not self.app.updating:
+            self.app.command("weekly-range", str(round(adjustment.get_value())))
+
+    def open_range(self):
+        if self.range_dialog:
+            self.range_dialog.present()
+            return
+        dialog = self.range_dialog = Gtk.Dialog(title=self.weekly_range.title, application=self.app,
+                                               transient_for=self.owner if self.owner.get_mapped() else None,
+                                               resizable=False)
+        dialog.add_button("_Done", Gtk.ResponseType.CLOSE)
+        dialog.connect("response", lambda widget, _: widget.destroy())
+        dialog.connect("destroy", lambda _: setattr(self, "range_dialog", None))
+        controls = WeeklyRingRange(self.weekly_range.adjustment)
+        controls.set_size_request(290, -1)
+        dialog.get_content_area().add(controls)
+        dialog.show_all()
+        controls.scale.grab_focus()
 
     def toggle_setting(self, item):
         if self.app.updating:
@@ -571,6 +598,9 @@ class SettingsButton(Gtk.MenuButton):
         self.startup.set_inconsistent(enabled is None)
 
     def update(self, data):
+        # Earlier engine replies must not pull a moving slider back.
+        if "weekly-range" not in self.app.pending:
+            self.weekly_range.adjustment.set_value(data["WeeklyRingRange"])
         self.update_toggle(self.topmost, "Always on top", data["AlwaysOnTop"])
         self.update_toggle(self.lock, "Lock Mini and Compact", data["Locked"])
         seconds = data["ForecastSeconds"]

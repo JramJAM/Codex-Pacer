@@ -26,6 +26,7 @@ always-on-top.txt
 compact-lock.txt
 opacity.txt
 forecast-interval.txt
+weekly-ring-range.txt
 windows.json
 
 /build/

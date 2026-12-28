@@ -25,7 +25,8 @@ namespace Pacer
         readonly bool compact;
 
         internal PacingDisplay(Plan last, DateTimeOffset now, bool checking, string error,
-            string warning, ModeChoice mode, bool compact, int? allowanceTime = null, DateTimeOffset? oneTimeReset = null)
+            string warning, ModeChoice mode, bool compact, int? allowanceTime = null, DateTimeOffset? oneTimeReset = null,
+            int weeklyRingRange = WeeklyRingRange.Default)
         {
             this.compact = compact;
             bool weekly = mode != null && mode.Weekly;
@@ -70,7 +71,7 @@ namespace Pacer
                 }
                 else Text("Next", p == null ? "\u2014" : When(p.NextDay));
             }
-            if (weekly) DrawPace(p, pace, now, checking);
+            if (weekly) DrawPace(p, pace, now, checking, weeklyRingRange);
             else DrawDaily(p, checking, stale);
         }
 
@@ -179,12 +180,11 @@ namespace Pacer
             SetForecast(lead, result);
         }
 
-        void DrawPace(Plan p, WeeklyPace pace, DateTimeOffset now, bool checking)
+        void DrawPace(Plan p, WeeklyPace pace, DateTimeOffset now, bool checking, int fullRingPoints)
         {
             Target = pace == null ? 0 : (double)pace.Target;
             Text("Unit", "pace points");
             ShowPoints(pace == null ? "—" : pace.Signed, pace != null);
-            const double fullRingPoints = 10;
             Fraction = pace == null ? 0 : Math.Max(-1, Math.Min(1, (double)pace.Points / fullRingPoints));
             Text("Next", p == null ? "—" : Duration(p.Reset - now));
             Text("CompactSummary", pace == null ? "" : p.Remaining == 0 ? "Reset " + When(p.Reset) :

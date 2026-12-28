@@ -18,6 +18,7 @@ namespace Pacer
         readonly AlwaysOnTopChoice stacking;
         readonly CompactLockChoice compactLock;
         readonly ForecastInterval forecast;
+        readonly WeeklyRingRange ringRange;
         readonly AppearanceChoice appearance;
         readonly ThemeCatalog catalog;
         readonly CancellationTokenSource stop = new CancellationTokenSource();
@@ -33,6 +34,7 @@ namespace Pacer
             stacking = new AlwaysOnTopChoice(config);
             compactLock = new CompactLockChoice(config);
             forecast = new ForecastInterval(config);
+            ringRange = new WeeklyRingRange(config);
             appearance = new AppearanceChoice(config);
             catalog = ThemeCatalog.Load(config);
         }
@@ -65,6 +67,11 @@ namespace Pacer
                 case "rollover": case "standard":
                     if (!compact && !mode.Weekly && budget.Last != null && budget.Last.CanRollover)
                         budget.SetRollover(command[1] == "rollover");
+                    break;
+                case "weekly-range":
+                    int points;
+                    if (command.Length == 3 && WeeklyRingRange.TryParse(command[2], out points))
+                        ringRange.Select(points);
                     break;
                 case "interval":
                     int seconds;
@@ -139,15 +146,15 @@ namespace Pacer
             budget.ExpireReset(displayTime);
             string notices = string.Join(" ", budget.Warning, budget.ResetWarning, mode.Weekly ? null : budget.TimeWarning,
                 mode.Weekly ? null : budget.RolloverWarning,
-                tray.Warning, stacking.Warning, compactLock.Warning, forecast.Warning, appearance.Warning,
+                tray.Warning, stacking.Warning, compactLock.Warning, forecast.Warning, ringRange.Warning, appearance.Warning,
                 catalog.Warning, appearance.ThemeId != null && theme == null ?
                 "Saved theme unavailable. Using System Default." : null).Trim();
             var view = new PacingDisplay(budget.Last, displayTime, reading != null, error,
-                notices, mode, compact, budget.AllowanceTime, budget.CustomEnd);
+                notices, mode, compact, budget.AllowanceTime, budget.CustomEnd, ringRange.Points);
             // Weekly guidance uses different line breaks in the narrow card.
             if (command[0] == "both" && mode.Weekly)
                 view.Texts["CompactGoal"] = new PacingDisplay(budget.Last, displayTime, reading != null,
-                    error, notices, mode, true, budget.AllowanceTime, budget.CustomEnd).Texts["Goal"];
+                    error, notices, mode, true, budget.AllowanceTime, budget.CustomEnd, ringRange.Points).Texts["Goal"];
             var initial = budget.ResetDefault(displayTime);
             var tick = reading != null ? displayTime.AddMilliseconds(200) : due;
             if (budget.CustomEnd < tick) tick = budget.CustomEnd.Value;
@@ -159,7 +166,7 @@ namespace Pacer
                 ResetError = resetError, ResetDefault = initial, OneTimeReset = budget.CustomEnd.HasValue ? initial : null,
                 ResetMinute = budget.Last == null ? (int?)null : (int)budget.Last.Reset.LocalDateTime.TimeOfDay.TotalMinutes,
                 // Check pending work promptly, then return to the normal display cadence.
-                ForecastSeconds = forecast.Seconds,
+                ForecastSeconds = forecast.Seconds, WeeklyRingRange = ringRange.Points,
                 TickDelay = forecast.Delay(displayTime, tick),
                 Checking = reading != null, Alert = alert,
                 ThemeError = themeError, Themes = themes,

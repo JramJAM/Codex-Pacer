@@ -49,15 +49,26 @@ namespace Pacer
             Check(save.IsEnabled, "initial save command");
         }
 
+        static async Task<Window> WaitForDialog(Window owner, Task opening)
+        {
+            for (int i = 0; i < 100; ++i)
+            {
+                await Task.Delay(30);
+                // MenuItem may finish handling Enter before WPF dispatches Click.
+                if (opening.IsCompleted) await opening;
+                var dialog = owner.OwnedWindows.Cast<Window>().SingleOrDefault(w => w.IsVisible && w.IsActive);
+                if (dialog != null) return dialog;
+            }
+            throw new Exception("Expected an active allowance dialog.");
+        }
+
         static async Task Open(Controller pacer, int? initial, DateTimeOffset? reset, Func<int?, bool> save,
             Action<Window> inspect)
         {
             var owner = pacer.Window;
             var showing = owner.Dispatcher.InvokeAsync(() =>
                 AllowanceDialog.Show(owner, pacer.Appearance, initial, reset, save));
-            await Task.Delay(120);
-            if (showing.Task.IsCompleted) await showing.Task;
-            var dialog = owner.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
+            var dialog = await WaitForDialog(owner, showing.Task);
             try { await WaitForSave(dialog); inspect(dialog); }
             finally { if (dialog.IsVisible) dialog.Close(); }
             await showing.Task;
@@ -132,9 +143,7 @@ namespace Pacer
             foreach (string step in new[] { "save", "cancel", "outside", "edit outside", "replace", "shortcut", "clear" })
             {
                 var showing = owner.Dispatcher.InvokeAsync(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
-                await Task.Delay(120);
-                if (showing.Task.IsCompleted) await showing.Task;
-                var dialog = owner.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
+                var dialog = await WaitForDialog(owner, showing.Task);
                 try
                 {
                     await WaitForSave(dialog);
@@ -361,9 +370,7 @@ namespace Pacer
             {
                 await SettingsTests.Open(window);
                 var open = window.Dispatcher.InvokeAsync(() => SettingsTests.Enter((MenuItem)window.FindName("AllowanceTime")));
-                await Task.Delay(150);
-                if (open.Task.IsCompleted) await open.Task;
-                var dialog = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
+                var dialog = await WaitForDialog(window, open.Task);
                 try
                 {
                     await WaitForSave(dialog);

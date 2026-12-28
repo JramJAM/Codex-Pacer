@@ -176,19 +176,90 @@ def draw_preview(widget, ctx, theme):
         ctx.stroke()
 
 
-class OpacityMenu(Gtk.Menu):
-    """Keep the GTK menu's grab while adjusting the shared opacity scale."""
-    def __init__(self, opacity):
+class RangeEntry(Gtk.Entry):
+    """Apply valid edits immediately but let the user replace the whole number."""
+    def __init__(self, adjustment):
+        super().__init__(width_chars=4, max_width_chars=4, xalign=.5, input_purpose=Gtk.InputPurpose.DIGITS)
+        self.adjustment = adjustment
+        self.sync()
+        handler = adjustment.connect("value-changed", self.sync)
+        self.connect("destroy", lambda _: adjustment.disconnect(handler))
+        self.connect("changed", self.edited)
+        for signal in ("activate", "focus-out-event", "unmap"):
+            self.connect(signal, self.sync)
+
+    def edited(self, entry):
+        text = self.get_text()
+        if len(text) <= 3 and text.isascii() and text.isdecimal() and 1 <= int(text) <= 100:
+            self.adjustment.set_value(int(text))
+
+    def sync(self, *_):
+        text = str(round(self.adjustment.get_value()))
+        if self.get_text() != text:
+            self.set_text(text)
+
+
+class WeeklyRingRange(Gtk.Box):
+    title = "Weekly Ring Range"
+    hint = "Choose 1 to 100 points for a full Weekly Pace ring, ahead or behind. Daily Allowance stays automatic."
+
+    def __init__(self, adjustment):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=6)
+        self.adjustment = adjustment
+        self.scale = self.make_slider()
+        self.entry = self.make_entry()
+        caption = Gtk.Label.new_with_mnemonic("_Weekly Ring Range")
+        caption.set_xalign(0)
+        caption.set_mnemonic_widget(self.scale)
+        self.add(caption)
+        row = Gtk.Box(spacing=6)
+        row.add(self.scale)
+        row.add(self.entry)
+        row.add(Gtk.Label(label="points"))
+        self.add(row)
+
+    def describe(self, widget):
+        widget.get_accessible().set_name(self.title + " (points)")
+        widget.get_accessible().set_description(self.hint)
+        widget.set_tooltip_text(self.hint)
+        return widget
+
+    def make_entry(self):
+        return self.describe(RangeEntry(self.adjustment))
+
+    def make_slider(self):
+        scale = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.adjustment,
+                          digits=0, draw_value=False, hexpand=True, width_request=110)
+        scale.set_round_digits(0)
+        scale.get_style_context().add_class("settings-scale")
+        return self.describe(scale)
+
+
+class ScaleMenu(Gtk.Menu):
+    """Keep the GTK menu's grab while adjusting a shared settings scale."""
+    def __init__(self, control, entry=None):
         super().__init__()
         self.row = Gtk.MenuItem()
-        self.scale = opacity.make_slider()
+        self.scale = control.make_slider()
         self.row.add(self.scale)
         self.append(self.row)
+        self.entry = entry
+        if entry:
+            self.scale.set_size_request(220, -1)
+            self.field = Gtk.MenuItem()
+            self.field.add(entry)
+            self.field.connect("activate", self.edit)
+            self.field.connect("deselect", entry.sync)
+            self.append(self.field)
         self.connect("button-press-event", self.pointer)
         self.connect("motion-notify-event", self.pointer)
         self.connect("button-release-event", self.pointer)
         self.connect("key-press-event", self.key)
-        self.connect("hide", opacity.flush)
+
+    def edit(self, *_):
+        self.select_item(self.field)
+        self.entry.grab_focus()
+        self.entry.select_region(0, -1)
 
     def pointer(self, menu, event):
         if Gtk.get_event_widget(event) not in (self.row, self.scale):
@@ -207,10 +278,23 @@ class OpacityMenu(Gtk.Menu):
         fraction = min(1, max(0, x / max(1, rect.width)))
         if self.scale.get_direction() == Gtk.TextDirection.RTL:
             fraction = 1 - fraction
-        self.scale.set_value(round(50 + 50 * fraction))
+        adjustment = self.scale.get_adjustment()
+        lower = adjustment.get_lower()
+        self.scale.set_value(round(lower + (adjustment.get_upper() - lower) * fraction))
         return True
 
     def key(self, menu, event):
+        if self.entry and self.get_selected_item() == self.field:
+            if event.keyval in (Gdk.KEY_Up, Gdk.KEY_Escape):
+                return False
+            if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_ISO_Left_Tab):
+                self.select_item(self.row)
+                return True
+            if event.keyval != Gdk.KEY_Tab:
+                return Gtk.Entry.do_key_press_event(self.entry, event)
+        elif self.entry and event.keyval in (Gdk.KEY_Tab, Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.edit()
+            return True
         if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             return True
         if event.keyval == Gdk.KEY_Tab:
@@ -229,7 +313,7 @@ class CompactOpacity(Gtk.Box):
         self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 50, 100, 1)
         self.scale.set_draw_value(False)
         self.scale.set_round_digits(0)
-        self.scale.get_style_context().add_class("compact-opacity")
+        self.scale.get_style_context().add_class("settings-scale")
         self.scale.set_increments(1, 5)
         self.scale.set_value(self.preference.percent)
         self.scale.get_accessible().set_name("Mini and Compact opacity (percent)")
@@ -250,7 +334,7 @@ class CompactOpacity(Gtk.Box):
                            digits=0, width_request=260, margin=12)
         slider.set_round_digits(0)
         slider.connect("format-value", lambda _, value: f"{value:.0f}%")
-        slider.get_style_context().add_class("compact-opacity")
+        slider.get_style_context().add_class("settings-scale")
         slider.get_accessible().set_name(self.scale.get_accessible().get_name())
         return slider
 

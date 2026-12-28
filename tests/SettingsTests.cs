@@ -36,7 +36,7 @@ namespace Pacer
             var names = menu.Items.Cast<MenuItem>().Select(item => item.Name);
             Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear &&
                 names.SequenceEqual(new[] { "AlwaysOnTop", "AllowanceTime", "ForecastRefresh",
-                    "LockCompact", "Startup", "OpacitySetting" }) &&
+                    "LockCompact", "Startup", "OpacitySetting", "WeeklyRingSetting" }) &&
                 ((MenuItem)menu.Items[0]).IsKeyboardFocused,
                 "sorted menu at gear with first command focused, open " + menu.IsOpen + ", visible " + menu.IsVisible +
                 ", focus " + Keyboard.FocusedElement);
@@ -219,6 +219,14 @@ namespace Pacer
                 pacer.Appearance.Select(theme);
                 settings.UpdateLayout();
                 CompactTests.CheckSlider(window);
+                var field = (TextBox)window.FindName("WeeklyRingPoints");
+                var range = (Slider)window.FindName("WeeklyRingSlider");
+                Check(field.IsVisible && field.Foreground == window.FindResource("InputText") &&
+                    field.Background == window.FindResource("Input") && range.IsVisible, "weekly range colors");
+                field.IsEnabled = false;
+                Check(field.Foreground == window.FindResource("Disabled"), "disabled weekly range");
+                field.IsEnabled = true;
+                Checks.Capture(settings, "weekly-range");
                 var slider = (Slider)window.FindName("CompactOpacity");
                 slider.IsEnabled = false;
                 Check(((Control)slider.Template.FindName("Handle", slider)).Background == window.FindResource("Disabled"),

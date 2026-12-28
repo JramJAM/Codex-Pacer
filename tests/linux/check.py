@@ -237,6 +237,9 @@ def check_compact_restart(mini):
             assert list(app.style.themes) == ["sample-3", "sample-4", "sample-5", "sample-6"]
             assert app.style.current == "system"
             assert app.full.settings.opacity.scale.get_value() == 75
+            assert app.data["WeeklyRingRange"] == 20
+            assert app.full.settings.weekly_range.entry.get_text() == "20"
+            assert app.tray.weekly_range.get_submenu().scale.get_value() == 20
             expected = .75 if app.widget.is_composited() else 1
             print("GTK restart", "Mini" if mini else "Compact", "opacity", expected, flush=True)
             assert abs(Gtk.Widget.get_opacity(app.widget) - expected) < .005
@@ -603,6 +606,74 @@ def run():
         finally:
             card.fraction = original
 
+    def check_weekly_range():
+        gear = app.full.settings
+        control = gear.weekly_range
+        slider, entry = control.scale, control.entry
+        tray = app.tray.weekly_range
+        submenu = tray.get_submenu()
+        path = legacy.parent / "weekly-ring-range.txt"
+        assert app.data["WeeklyRingRange"] == 10 and not path.exists()
+        assert slider.get_value() == 10 and entry.get_text() == "10"
+        assert slider.get_adjustment() == submenu.scale.get_adjustment()
+        assert slider.get_accessible().get_name() == entry.get_accessible().get_name() == "Weekly Ring Range (points)"
+        assert app.data["Weekly"] and -.25 < app.data["Fraction"] < -.15
+        points = app.full.card.left.get_text()
+        gear.clicked()
+        yield
+        menu = gear.get_popover()
+        gear.opacity.scale.grab_focus()
+        for target in (slider, entry):
+            menu.child_focus(Gtk.DirectionType.TAB_FORWARD)
+            assert app.full.get_focus() == target and target.get_mapped()
+        for invalid in ("", "0", "-1", "1.5", "101", "1000", "x"):
+            entry.set_text(invalid)
+            entry.emit("activate")
+            assert entry.get_text() == "10" and "weekly-range" not in app.pending
+        slider.emit("move-slider", Gtk.ScrollType.END)
+        assert entry.get_text() == "100"
+        slider.emit("move-slider", Gtk.ScrollType.START)
+        assert entry.get_text() == "1"
+        entry.set_text("20")
+        assert slider.get_value() == 20 and submenu.entry.get_text() == "20"
+        assert app.pending.count("weekly-range") == 3
+        history = []
+        handler = slider.connect("value-changed", lambda scale: history.append(scale.get_value()))
+        yield
+        slider.disconnect(handler)
+        assert not history and menu.get_mapped() and path.read_text() == "20"
+        assert -.125 < app.full.card.fraction < -.075 and app.full.card.left.get_text() == points
+        menu.hide()
+        app.full.daily.set_active(True)
+        yield
+        daily = app.full.card.fraction, app.full.card.left.get_text()
+        panel("Event", "(isvu)", app.tray.items.index(tray), "clicked", GLib.Variant("i", 0), 0)
+        yield
+        dialog = gear.range_dialog
+        editor = dialog.get_content_area().get_children()[0]
+        assert dialog.get_focus() == editor.scale and editor.entry.get_text() == "20"
+        editor.entry.set_text("30")
+        assert slider.get_value() == 30 and "(30)" in tray.get_label()
+        yield
+        assert app.data["WeeklyRingRange"] == 30 and not app.data["Weekly"]
+        assert (app.full.card.fraction, app.full.card.left.get_text()) == daily
+        dialog.response(Gtk.ResponseType.CLOSE)
+        assert gear.range_dialog is None
+        app.full.weekly.set_active(True)
+        yield
+        for mini in (False, True):
+            app.compact_action(True, mini)
+            yield
+            assert app.independent and app.widget.mini == mini
+            for value in (1, 20):
+                submenu.scale.set_value(value)
+                yield
+                assert app.widget.card.fraction == app.full.card.fraction == app.data["Fraction"]
+                assert app.widget.card.left.get_text() == app.full.card.left.get_text() == points
+                assert app.data["Fraction"] == -1 if value == 1 else -.125 < app.data["Fraction"] < -.075
+            app.select(False)
+            yield
+
     def check_opacity():
         button = app.full.settings
         menu = button.get_popover()
@@ -674,7 +745,8 @@ def run():
         labels = [props.get("label", "|") for _, props, _ in layout]
         assert labels == ["Open JAM Codex Pacer", "Refresh", "Show points on tray icon", "Snap Mini or Compact To", "|",
                           "Always on top", "Daily allowance time…", "Forecast refresh",
-                          "Lock Mini and Compact", "Start at sign-in", "Mini and Compact opacity (100%)…", "|", "Quit"]
+                          "Lock Mini and Compact", "Start at sign-in", "Mini and Compact opacity (100%)…",
+                          "Weekly Ring Range (10)…", "|", "Quit"]
         points = app.full.points
         original = points.get_active()
         panel("Event", "(isvu)", layout[2][0], "clicked", GLib.Variant("i", 0), 0)
@@ -833,6 +905,18 @@ def run():
             key(slider, Gdk.KEY_Tab)
             yield
             assert not slider.get_mapped() and root.get_mapped()
+            yield from open_submenu(tray.weekly_range)
+            weekly = tray.weekly_range.get_submenu()
+            click(weekly.row, weekly.row.get_allocated_width() - 8)
+            assert weekly.entry.get_text() == "100"
+            key(weekly, Gdk.KEY_Left)
+            assert gear.weekly_range.entry.get_text() == "99"
+            key(weekly, Gdk.KEY_Tab)
+            for digit in "20":
+                key(weekly, ord(digit))
+            key(weekly, Gdk.KEY_Return)
+            yield
+            assert weekly.get_mapped() and app.data["WeeklyRingRange"] == 20
             yield from open_submenu(tray.controls[gear.allowance])
             editor = tray.allowance
             assert gear.opacity.preference.path.read_text() == "75"
@@ -994,7 +1078,7 @@ def run():
         menu = button.get_popover()
         item = button.startup
         assert menu.get_child().get_children()[:5] == [button.topmost, button.allowance, button.forecast, button.lock, item]
-        assert menu.get_child().get_children()[-1] == button.opacity
+        assert menu.get_child().get_children()[-2:] == [button.opacity, button.weekly_range]
         assert isinstance(item, Gtk.CheckButton)
         assert button.get_accessible().get_name() == button.get_tooltip_text() == "Settings"
 
@@ -2217,8 +2301,18 @@ def run():
             assert scale.get_mapped() and app.full.get_focus() == scale
             snapshot("settings-" + theme_id, settings.get_popover())
             scale.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+            weekly = settings.weekly_range
+            weekly.entry.grab_focus()
+            weekly.entry.select_region(0, -1)
+            weekly.scale.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+            yield
+            assert app.full.get_focus() == weekly.entry and weekly.scale.get_mapped()
+            snapshot("weekly-range-" + theme_id, settings.get_popover())
+            weekly.scale.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+            weekly.set_sensitive(False)
             scale.set_sensitive(False)
             yield
+            weekly.set_sensitive(True)
             scale.set_sensitive(True)
             settings.get_popover().hide()
             for before in (True, False):
@@ -2262,6 +2356,7 @@ def run():
         toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
         assert toolbar.picker is None and app.style.current == "system"
         yield from toggle_topmost(True)
+        yield from check_weekly_range()
         yield from check_opacity()
         opacity = app.full.settings.opacity
         app.full.compact.clicked()

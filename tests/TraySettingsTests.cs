@@ -56,11 +56,11 @@ namespace Pacer
                 Check(message.HWnd == menu.Handle && menu.PreProcessMessage(ref message), "route " + key);
         }
 
-        static void TypeTime(Forms.ToolStripTextBox time, string text)
+        static void TypeField(Forms.ToolStripTextBox time, string text)
         {
             var field = time.TextBox;
             ClickAt(field, 15, field.Height / 2);
-            Check(field.Focused, "time field receives focus");
+            Check(field.Focused, "menu field receives focus");
             field.SelectAll();
             foreach (char digit in text)
             {
@@ -101,7 +101,7 @@ namespace Pacer
                 hour.Items.Count == 12 && minute.Items.Count == 60 && period.Items.Count == 2,
                 "hour, minute and AM/PM lists");
             Action<string, int, int, int> preview = (text, h, m, ampm) => {
-                TypeTime(time, text);
+                TypeField(time, text);
                 Check(hour.SelectedIndex == h - 1 && minute.SelectedIndex == m && period.SelectedIndex == ampm,
                     "preview " + text);
             };
@@ -125,11 +125,11 @@ namespace Pacer
             Click(controls["Cancel"]);
             Check(!time.Enabled && new Budget(directory).AllowanceTime == null, "cancel picker changes");
             Click(controls["Custom"]);
-            TypeTime(time, "2530");
+            TypeField(time, "2530");
             Click(controls["Save"]);
             Check(new Budget(directory).AllowanceTime == null && controls["Status"].Text.Contains("Invalid"),
                 "invalid time keeps editor open");
-            TypeTime(time, "735");
+            TypeField(time, "735");
             Click(controls["Automatic"]);
             Check(!time.Enabled && time.Text != "735", "automatic displays reset time");
             Click(controls["Custom"]);
@@ -148,24 +148,24 @@ namespace Pacer
             minute.SelectedIndex = 59;
             Click(controls["Save"]);
             Check(new Budget(directory).AllowanceTime == 479 && time.Text == "7:59 AM", "save picked time");
-            TypeTime(time, "15");
+            TypeField(time, "15");
             Click(controls["Cancel"]);
             Check(new Budget(directory).AllowanceTime == 479 && time.Text == "7:59 AM", "cancel restores saved time");
             Click(controls["Automatic"]);
             Click(controls["Save"]);
             Check(!time.Enabled && new Budget(directory).AllowanceTime == null, "restore automatic time");
             Click(controls["Custom"]);
-            TypeTime(time, "245pm");
+            TypeField(time, "245pm");
             ControlKey(time.TextBox, Forms.Keys.Enter);
             Check(new Budget(directory).AllowanceTime == 885, "Enter saves time inside tray");
             Check(tray.Visible && editor.DropDown.Visible && closes == 0, "editor stays open for corrections");
-            TypeTime(time, "930");
+            TypeField(time, "930");
             ControlKey(time.TextBox, Forms.Keys.Escape);
             Check(tray.Visible && !editor.DropDown.Visible, "Escape from time field returns to tray");
             Click(editor);
             Check(time.Text == "2:45 PM" && time.Enabled && hour.SelectedIndex == 1 &&
                 minute.SelectedIndex == 45 && period.SelectedIndex == 1, "discard draft on Escape");
-            TypeTime(time, "1530");
+            TypeField(time, "1530");
         }
 
         internal static async Task Run(Controller pacer, string directory, WindowsStartup startup)
@@ -182,7 +182,7 @@ namespace Pacer
             var snap = (Item)tray.Items["SnapCompact"];
             Check(tray.Items.OfType<Item>().Skip(3).Select(i => i.Name).SequenceEqual(new[] {
                 "SnapCompact", "AlwaysOnTop", "AllowanceTime", "ForecastRefresh", "LockCompact",
-                "Startup", "OpacitySetting", "Quit" }), "one sorted group, preserving tray actions");
+                "Startup", "OpacitySetting", "WeeklyRingSetting", "Quit" }), "one sorted group, preserving tray actions");
             Check(snap.Text.Replace("&", "") == "Snap Mini or Compact To" &&
                 snap.DropDownItems.Cast<Item>().Select(i => i.Text).SequenceEqual(
                     new[] { "Top Left", "Top Right", "Bottom Left", "Bottom Right" }), "corner labels");
@@ -313,6 +313,36 @@ namespace Pacer
             ControlKey(slider, Forms.Keys.Escape);
             Check(tray.Visible && !slider.Visible, "Escape from slider returns to tray");
 
+            var range = (Item)tray.Items["WeeklyRingSetting"];
+            var pointsField = (Forms.ToolStripTextBox)range.DropDownItems["WeeklyRingPoints"];
+            var track = (Forms.TrackBar)((Forms.ToolStripControlHost)range.DropDownItems["WeeklyRingSlider"]).Control;
+            var gearField = (TextBox)w.FindName("WeeklyRingPoints");
+            var gearSlider = (Slider)w.FindName("WeeklyRingSlider");
+            Click(range);
+            await Task.Delay(80);
+            Check(pointsField.Text == "10" && track.Value == 10 && track.Visible, "default weekly range");
+            TypeField(pointsField, "20");
+            Check(gearField.Text == "20" && gearSlider.Value == 20 && track.Value == 20 &&
+                new WeeklyRingRange(directory).Points == 20, "weekly range saved and mirrored");
+            TypeField(pointsField, "0");
+            ControlKey(pointsField.TextBox, Forms.Keys.Enter);
+            Check(pointsField.Text == "20" && track.Value == 20, "invalid range restored");
+            ControlKey(pointsField.TextBox, Forms.Keys.Down);
+            ControlKey(track, Forms.Keys.Right);
+            Check(pointsField.Text == "21" && gearSlider.Value == 21, "weekly range keyboard step");
+            ControlKey(track, Forms.Keys.Up);
+            track.Value = 100;
+            Check(gearField.Text == "100" && pointsField.Text == "100" && gearSlider.Value == 100,
+                "tray slider updates gear and both fields");
+            gearField.Text = "1";
+            Check(track.Value == 1 && pointsField.Text == "1" && range.Text.Contains("1 point)"),
+                "gear field updates tray");
+            gearSlider.Value = 10;
+            Check(track.Value == 10 && pointsField.Text == "10" && new WeeklyRingRange(directory).Points == 10,
+                "gear slider updates tray");
+            ControlKey(pointsField.TextBox, Forms.Keys.Escape);
+            Check(tray.Visible && !track.Visible, "Escape from weekly range returns to tray");
+
             await CheckEditor(pacer, directory);
             Check(!w.IsVisible && rootCloses == 0 && tray.Visible, "one continuous tray session");
             OutsideClick(card);
@@ -326,7 +356,7 @@ namespace Pacer
             Check(tray.Visible && !top.Checked && !gearTop.IsChecked, "keyboard corrects toggle");
             Click(tray.Items["AllowanceTime"]);
             var field = (Forms.ToolStripTextBox)((Item)tray.Items["AllowanceTime"]).DropDownItems["Time"];
-            TypeTime(field, "0300");
+            TypeField(field, "0300");
             Click(opacity);
             await Task.Delay(80);
             Check(slider.Visible && tray.Visible && new Budget(directory).AllowanceTime == 885,

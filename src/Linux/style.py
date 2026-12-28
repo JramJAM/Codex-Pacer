@@ -58,11 +58,11 @@ entry {
  background: %(appBackground)s; color: %(primaryText)s; text-shadow: none;
 }
 .reset-dialog button { transition: none; }
-.compact-opacity trough { background: %(inputBackground)s; border-color: %(controlBorder)s; }
-.compact-opacity highlight { background: %(primaryAction)s; border-color: %(controlBorder)s; }
-.compact-opacity slider { background: %(primaryAction)s; border-color: %(controlBorder)s; }
-.compact-opacity slider:hover { background: %(primaryHover)s; }
-.compact-opacity slider:active { background: %(primaryPressed)s; }
+.settings-scale trough { background: %(inputBackground)s; border-color: %(controlBorder)s; }
+.settings-scale highlight { background: %(primaryAction)s; border-color: %(controlBorder)s; }
+.settings-scale slider { background: %(primaryAction)s; border-color: %(controlBorder)s; }
+.settings-scale slider:hover { background: %(primaryHover)s; }
+.settings-scale slider:active { background: %(primaryPressed)s; }
 entry:hover, entry:focus { border-color: %(focusIndicator)s; }
 button, checkbutton, radiobutton, modelbutton, menuitem {
  background-image: none; background-color: %(secondaryAction)s; color: %(onSecondaryAction)s;

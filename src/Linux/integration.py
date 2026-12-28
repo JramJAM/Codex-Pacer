@@ -14,7 +14,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from allowance import AllowanceMenu
-from appearance import OpacityMenu
+from appearance import ScaleMenu
 
 TITLE = "JAM Codex Pacer"
 LAUNCHER = Path(os.environ.pop("PACER_LAUNCHER", Path(__file__).resolve().parents[2] / "jam-codex-pacer"))
@@ -175,7 +175,7 @@ class Tray:
         menu_item(self.menu, "Quit", app.quit)
         for menu in (self.menu, corners, self.controls[self.settings.forecast].get_submenu(),
                      self.allowance, *(part.get_submenu() for part in self.allowance.parts),
-                     self.opacity.get_submenu()):
+                     self.opacity.get_submenu(), self.weekly_range.get_submenu()):
             menu.connect("button-release-event", self._setting_release)
             menu.connect("activate-current", self._setting_key)
         # Stable IDs for both top-level items and submenu children.
@@ -262,12 +262,18 @@ class Tray:
             self.controls[source] = item
         self.lock = self.controls[gear.lock]
         self.opacity = Gtk.MenuItem()
-        self.opacity.set_submenu(OpacityMenu(gear.opacity))
+        self.opacity.set_submenu(ScaleMenu(gear.opacity))
+        self.opacity.get_submenu().connect("hide", gear.opacity.flush)
         self.menu.append(self.opacity)
+        self.weekly_range = Gtk.MenuItem()
+        self.weekly_range.set_submenu(ScaleMenu(gear.weekly_range, gear.weekly_range.make_entry()))
+        self.menu.append(self.weekly_range)
         # Shell-rendered D-Bus menus cannot host GTK editors. Keep the
         # existing dialog actions for those clients.
-        self.dialogs = {self.controls[gear.allowance]: gear.open, self.opacity: gear.opacity.open_dialog}
+        self.dialogs = {self.controls[gear.allowance]: gear.open, self.opacity: gear.opacity.open_dialog,
+                        self.weekly_range: gear.open_range}
         gear.opacity.scale.connect("value-changed", lambda _: self.update_settings())
+        gear.weekly_range.adjustment.connect("value-changed", lambda _: self.update_settings())
 
     def _toggle(self, item, source):
         if not self.syncing and item.get_sensitive():
@@ -298,6 +304,9 @@ class Tray:
             scale = self.settings.opacity.scale
             self.opacity.set_sensitive(ready and scale.get_sensitive())
             self.opacity.set_label(f"Mini and Compact opacity ({scale.get_value():.0f}%)…")
+            control = self.settings.weekly_range
+            self.weekly_range.set_sensitive(ready and control.get_sensitive())
+            self.weekly_range.set_label(f"{control.title} ({control.adjustment.get_value():.0f})…")
         finally:
             self.syncing = False
         self._publish_properties()

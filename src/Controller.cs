@@ -20,6 +20,7 @@ namespace Pacer
         readonly CancellationTokenSource quit = new CancellationTokenSource();
         readonly DispatcherTimer timer = new DispatcherTimer();
         readonly ForecastInterval forecast;
+        readonly WeeklyRingRange ringRange;
         readonly Forms.Timer trayClick = new Forms.Timer();
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
         readonly PointsIcon pointsIcon;
@@ -157,6 +158,8 @@ namespace Pacer
             menu.AddSnap(SnapCompact);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.AddSettings(view, budget, SaveAllowanceTime, opacity.Flush);
+            ringRange = new WeeklyRingRange(directory);
+            menu.AddWeeklyRange(view, ringRange, Draw);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("&Quit", null, delegate { Exit(); }).Name = "Quit";
             tray.ContextMenuStrip = menu;
@@ -501,12 +504,13 @@ namespace Pacer
             budget.ExpireReset(now);
             refreshItem.Enabled = task == null;
             string warning = string.Join(" ", budget.Warning, budget.ResetWarning, placement.Warning, trayChoice.Warning,
-                stacking.Warning, compactLock.Warning, forecast.Warning, view.Layout.IsCompact ? null : opacity.Notice).Trim();
+                stacking.Warning, compactLock.Warning, forecast.Warning, ringRange.Warning,
+                view.Layout.IsCompact ? null : opacity.Notice).Trim();
             if (!mode.Weekly) warning = string.Join(" ", warning, budget.TimeWarning, budget.RolloverWarning).Trim();
-            var hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime, budget.CustomEnd);
+            var hint = view.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime, budget.CustomEnd, ringRange.Points);
             view.ShowRollover(budget.Rollover);
             if (independent != null)
-                independent.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime, budget.CustomEnd);
+                independent.Draw(budget.Last, now, task != null, error, warning, budget.AllowanceTime, budget.CustomEnd, ringRange.Points);
             UpdateIcon();
             TrayToolTip.Set(tray, hint);
         }

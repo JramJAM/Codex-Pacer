@@ -40,7 +40,7 @@ namespace Pacer
                 if (e.Key != Key.Up && e.Key != Key.Down) return;
                 var startup = (MenuItem)window.FindName("Startup");
                 var previous = startup.IsEnabled ? startup : (MenuItem)window.FindName("LockCompact");
-                (e.Key == Key.Up ? previous : (MenuItem)window.FindName("AlwaysOnTop")).Focus();
+                (e.Key == Key.Up ? previous : (MenuItem)window.FindName("WeeklyRingSetting")).Focus();
                 e.Handled = true;
             };
             menu.Closed += delegate { Flush(); };

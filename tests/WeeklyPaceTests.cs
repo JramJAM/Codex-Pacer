@@ -26,6 +26,20 @@ namespace Pacer
             Directory.CreateDirectory(dir);
             try
             {
+                var range = new WeeklyRingRange(dir);
+                Check(range.Points == 10, "default weekly range");
+                range.Select(20);
+                range.Select(0);
+                range.Select(101);
+                Check(range.Points == 20 && new WeeklyRingRange(dir).Points == 20, "bounded saved range");
+                foreach (var invalid in new[] { "0", "-1", "1.5", "101", "bad" })
+                {
+                    File.WriteAllText(Path.Combine(dir, "weekly-ring-range.txt"), invalid);
+                    range = new WeeklyRingRange(dir);
+                    Check(range.Points == 10 && range.Warning != null, "invalid range fallback");
+                    range.Select(10);
+                    Check(new WeeklyRingRange(dir).Warning == null, "repair range");
+                }
                 var mode = new ModeChoice(dir);
                 mode.Set(true);
                 foreach (bool compact in new[] { false, true })
@@ -37,6 +51,18 @@ namespace Pacer
                         var display = new PacingDisplay(plan, now, false, null, null, mode, compact);
                         double expected = sign * (points >= 10 ? 1 : (double)(points / 10));
                         Check(Math.Abs(display.Fraction - expected) < 1e-12, "ring at " + sign * points);
+                        foreach (int limit in new[] { 1, 5, 20, 100 })
+                        {
+                            var scaled = new PacingDisplay(plan, now, false, null, null, mode, compact,
+                                weeklyRingRange: limit);
+                            Check(Math.Abs(scaled.Fraction - sign * Math.Min(1, (double)points / limit)) < 1e-12,
+                                "symmetric signed range " + limit);
+                            Check(scaled.TrayLabel == display.TrayLabel && scaled.Tip.Text == display.Tip.Text &&
+                                scaled.Target == display.Target && scaled.Remaining == display.Remaining,
+                                "range leaves tray and balances unchanged");
+                            foreach (var text in display.Texts)
+                                Check(scaled.Texts[text.Key] == text.Value, "unchanged weekly " + text.Key);
+                        }
                         string score = new WeeklyPace(plan, now).Signed;
                         Check(display.Texts["Left"] == score && display.TrayLabel == score &&
                             display.Remaining == (double)plan.Remaining && display.Target == 50, "unscaled score and bar");
@@ -47,7 +73,7 @@ namespace Pacer
                     foreach (decimal balance in new[] { 0m, .001m, -.001m, -5m, -20m, -35m, 30m })
                     {
                         var plan = midweek(60 + balance);
-                        var display = new PacingDisplay(plan, now, false, null, null, null, compact);
+                        var display = new PacingDisplay(plan, now, false, null, null, null, compact, weeklyRingRange: 1);
                         Check(display.Fraction == (double)Math.Max(-1m, Math.Min(1m, balance / 20m)) &&
                             plan.Left == Math.Max(0m, balance) && display.Target == 60 &&
                             display.Remaining == (double)plan.Remaining, "signed daily ring at " + balance);
