@@ -78,7 +78,7 @@ jobs:
       - name: Exercise native Wayland without an X11 fallback
         if: runner.os == 'Linux'
         working-directory: snapshot
-        run: bash .github/wayland.sh
+        run: xvfb-run -a -s '-screen 0 2560x1600x24' bash .github/wayland.sh
 
       - name: Package and check the extracted copy outside the source tree
         working-directory: snapshot
