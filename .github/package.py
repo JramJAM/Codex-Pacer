@@ -56,9 +56,12 @@ def package():
         if inventory(extracted) != files:
             raise ValueError("Archive failed round-trip verification")
         if windows:
+            # Let Windows PowerShell discover its own built-in modules when
+            # the packaging command inherited PowerShell 7's module path.
+            env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
             subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned",
                             "-File", "tests/Portable.ps1",
-                            "-Directory", extracted], check=True)
+                            "-Directory", extracted], check=True, env=env)
         else:
             if not os.access(extracted / "jam-codex-pacer", os.X_OK):
                 raise ValueError("Missing Linux launcher permission")
