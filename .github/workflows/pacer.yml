@@ -19,14 +19,46 @@ jobs:
   development:
     if: >-
       github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
-      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' &&
       !(github.event_name == 'push' && github.ref_type == 'tag')
     uses: ./.github/workflows/build.yml
+
+  security:
+    if: >-
+      github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
+      github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' &&
+      !(github.event_name == 'push' && github.ref_type == 'tag')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python, csharp]
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      CODEQL_OVERLAY_DATABASE_MODE: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          trap-caching: false
+          dependency-caching: false
+          debug: false
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          upload-database: false
+          category: /language:${{ matrix.language }}
 
   draft:
     if: >-
       github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
-      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' &&
       github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -48,7 +80,7 @@ jobs:
     needs: draft
     if: >-
       github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
-      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' &&
       github.event_name == 'push' && github.ref_type == 'tag' && needs.draft.outputs.id != ''
     permissions:
       contents: write
@@ -60,7 +92,7 @@ jobs:
     needs: [draft, packages]
     if: >-
       github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
-      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' &&
       github.event_name == 'push' && github.ref_type == 'tag' && needs.draft.outputs.id != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5

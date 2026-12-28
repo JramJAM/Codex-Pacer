@@ -13,7 +13,7 @@ jobs:
   build:
     if: >-
       github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
-      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' &&
       (inputs.draft == '' || (github.event_name == 'push' && github.ref_type == 'tag' && github.event.created))
     strategy:
       fail-fast: false
@@ -35,18 +35,6 @@ jobs:
           git -c core.autocrlf=false archive HEAD | tar -xf - -C snapshot
           grep -Fx "https://github.com/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.zip" snapshot/tools/source-url.txt
 
-      - name: Check the pinned action for updates
-        if: runner.os == 'Linux' && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=$(gh api repos/actions/checkout/releases/latest --jq .tag_name)
-          sha=$(gh api "repos/actions/checkout/commits/$tag" --jq .sha)
-          if grep -h 'uses: actions/checkout@' .github/workflows/*.yml | grep -vF "checkout@$sha "; then
-            echo "::error::Review actions/checkout $tag ($sha) and refresh the pinned references."
-            exit 1
-          fi
-
       - name: Test WPF, startup, legacy preferences and portable resources
         if: runner.os == 'Windows'
         working-directory: snapshot
@@ -64,9 +52,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mono-mcs libmono-system-web-extensions4.0-cil \
             python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 dbus-daemon python3-xlib \
-            xvfb xauth openbox x11-utils bandit shellcheck
-          shellcheck jam-codex-pacer tools/build-linux.sh
+            xvfb xauth openbox x11-utils bandit shellcheck weston python3-yaml
+          shellcheck jam-codex-pacer tools/build-linux.sh .github/wayland.sh
+          /usr/bin/python3 -B .github/check_actions.py
+          /usr/bin/python3 -B .github/test_release.py
           bandit -r -ll src/Linux
+
+      - name: Check pinned dependencies for upstream releases
+        if: runner.os == 'Linux' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 .github/check_actions.py --updates
 
       - name: Test Mono and GTK on a virtual X11 desktop
         if: runner.os == 'Linux'
@@ -78,6 +74,11 @@ jobs:
         run: |
           export PATH="/usr/bin:$PATH"
           xvfb-run -a -s '-screen 0 1920x1080x24' bash -c 'openbox & exec ./tools/build-linux.sh test'
+
+      - name: Exercise native Wayland without an X11 fallback
+        if: runner.os == 'Linux'
+        working-directory: snapshot
+        run: bash .github/wayland.sh
 
       - name: Package and check the extracted copy outside the source tree
         working-directory: snapshot

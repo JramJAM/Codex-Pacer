@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import urlencode
 import zipfile
 
 
@@ -31,6 +32,11 @@ def api(path, *args):
 
 def verify_ref():
     datetime.strptime(TAG, "%Y%m%d")
+    repo = json.loads(gh(f"repos/{REPO}"))
+    if (repo.get("id") != 1496782545 or repo.get("full_name") != REPO
+            or repo.get("visibility") != "public" or repo.get("private") is not False
+            or repo.get("default_branch") != "main"):
+        raise ValueError("Release requires the public Pacer repository")
     if (os.environ["GITHUB_EVENT_NAME"] != "push" or os.environ["GITHUB_REF_TYPE"] != "tag"
             or len(TAG) != 8 or not TAG.isdigit() or os.environ["GITHUB_REPOSITORY"] != REPO
             or api("commits/main")["sha"] != SHA or api(f"commits/refs/tags/{TAG}")["sha"] != SHA):
@@ -69,7 +75,10 @@ def upload():
     current_draft()
     path, = [Path(name) for name in FILES if Path(name).is_file()]
     label = path.name.replace("JAM.Codex.Pacer", "JAM Codex Pacer")
-    subprocess.run(["gh", "release", "upload", TAG, f"{path}#{label}", "--repo", REPO], check=True)
+    # Address the verified draft by ID even if another release now has the same tag.
+    query = urlencode({"name": path.name, "label": label})
+    gh(f"https://uploads.github.com/repos/{REPO}/releases/{DRAFT}/assets?{query}",
+       "-H", "Content-Type: application/octet-stream", "--input", str(path))
     asset, = [a for a in current_draft()["assets"] if a["name"] == path.name]
     if asset["digest"] != "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest():
         raise ValueError("Uploaded digest mismatch")
