@@ -152,6 +152,7 @@ class Tray:
         self.show = app.show
         self.dashboard = app.show_dashboard
         self.last_activation = None
+        self.click_timer = 0
         self.available = self.registered = False
         self.owner = self.bus = None
         self.objects = []
@@ -190,6 +191,7 @@ class Tray:
         if self.x11:
             self.icon = Gtk.StatusIcon()
             self.icon.set_title(TITLE)
+            # Pointer presses are consumed below. Keep keyboard activation.
             self.icon.connect("activate", lambda _: self.show())
             self.icon.connect("button-press-event", self._press)
             self.icon.connect("popup-menu", lambda *args: self._popup())
@@ -203,10 +205,32 @@ class Tray:
                                         Gio.BusNameWatcherFlags.NONE, self._found, self._lost)
 
     def _press(self, icon, event):
-        if event.button == 1 and event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
+        if event.button != 1:
+            return False
+        # GTK delivers two ordinary presses before the native double press.
+        self._cancel_click()
+        if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
             self.dashboard()
-            return True
-        return False
+        else:
+            self._defer_click()
+        return True
+
+    def _cancel_click(self):
+        if self.click_timer:
+            GLib.source_remove(self.click_timer)
+            self.click_timer = 0
+        self.last_activation = None
+
+    def _defer_click(self):
+        delay = Gtk.Settings.get_default().props.gtk_double_click_time
+        self.click_timer = GLib.timeout_add(delay, self._single_click)
+
+    def _single_click(self):
+        self.click_timer = 0
+        self.last_activation = None
+        if self.app.data and not self.app.closing:
+            self.app.change_mode(not self.app.data["Weekly"])
+        return GLib.SOURCE_REMOVE
 
     def _add_toggle(self, source, label):
         item = Gtk.CheckMenuItem.new_with_label(label)
@@ -384,7 +408,7 @@ class Tray:
 
     def _disconnect(self):
         self.submitted = False
-        self.last_activation = None
+        self._cancel_click()
         self.owner = None
         if self.subscription:
             self.bus.signal_unsubscribe(self.subscription)
@@ -411,10 +435,14 @@ class Tray:
             settings = Gtk.Settings.get_default().props
             if (sender == host and now - when <= settings.gtk_double_click_time * 1000
                     and max(abs(x - px), abs(y - py)) <= settings.gtk_double_click_distance):
-                self.last_activation = None
+                self._cancel_click()
                 return self.dashboard
+        if self.click_timer:
+            # The previous click cannot be part of this pair.
+            self._cancel_click()
+            self._single_click()
         self.last_activation = sender, x, y, now
-        return self.show
+        self._defer_click()
 
     def _publish_properties(self):
         # Export the GTK menu itself so panel-rendered menus use the same
@@ -474,8 +502,6 @@ class Tray:
             self.last_activation = None
             if method == "ContextMenu":
                 action = lambda: self._popup(params.unpack())
-            else:
-                action = self.show
         elif method in ("Event", "EventGroup"):
             self.last_activation = None
             events = [params.unpack()] if method == "Event" else params.unpack()[0]

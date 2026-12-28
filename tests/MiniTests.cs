@@ -101,6 +101,12 @@ namespace Pacer
             CompactTests.CheckOpacity(card, 75, true, w);
             CompactLockTests.CheckHits(card, true);
             SettingsTests.CheckTopmost(card, true);
+            var position = card.RestoreBounds;
+            TrayChoiceTests.RaiseClick(pacer, Forms.MouseButtons.Left, 1);
+            await TrayChoiceTests.WaitForClick();
+            Check(((RadioButton)w.FindName("DailyMode")).IsChecked == true &&
+                ((TextBlock)card.FindName("Unit")).Text.Contains("left") && card.RestoreBounds == position &&
+                card.IsVisible && w.IsVisible && !card.IsHitTestVisible, "single click updates locked Mini alongside dashboard");
             tray.Items["LockCompact"].PerformClick();
             CheckRing(card);
             CompactLockTests.CheckHits(card, false);

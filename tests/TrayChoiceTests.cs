@@ -31,6 +31,11 @@ namespace Pacer
             method.Invoke(Tray(pacer), new object[] { new Forms.MouseEventArgs(button, clicks, 0, 0, 0) });
         }
 
+        internal static Task WaitForClick()
+        {
+            return Task.Delay(Forms.SystemInformation.DoubleClickTime + 160);
+        }
+
         static Forms.ToolStripMenuItem Choice(Forms.NotifyIcon tray, bool expected)
         {
             var item = tray.ContextMenuStrip.Items["ShowPoints"] as Forms.ToolStripMenuItem;
@@ -123,7 +128,10 @@ namespace Pacer
                 Check(timer.IsEnabled && timer.Interval.TotalSeconds >= 59 && timer.Interval.TotalSeconds <= 60,
                     "minute display interval after success");
                 Check(other.Icon == restored && other.Text.Contains("Daily Allowance"), "hidden startup");
-                ((RadioButton)next.Window.FindName("WeeklyMode")).IsChecked = true;
+                RaiseClick(next, Forms.MouseButtons.Left, 1);
+                Check(!new ModeChoice(directory).Weekly, "wait for double-click before switching");
+                await WaitForClick();
+                Check(new ModeChoice(directory).Weekly && !opened && reads == 1, "hidden single click saves weekly without a refresh");
                 Check(other.Icon == restored && other.Text.Contains("Weekly Pace"), "mode change keeps clock");
                 next.Refresh();
                 await Ready(next);
@@ -138,7 +146,9 @@ namespace Pacer
                 Check(reads == 3 && other.Icon == restored && other.Text.Contains("65% left"), "clock recovery");
                 Choice(other, false).PerformClick();
                 TrayIconTests.CheckTray(next, ((TextBlock)next.Window.FindName("Left")).Text, "Weekly Pace");
-                ((RadioButton)next.Window.FindName("DailyMode")).IsChecked = true;
+                RaiseClick(next, Forms.MouseButtons.Left, 1);
+                await WaitForClick();
+                Check(!new ModeChoice(directory).Weekly, "single click returns to daily");
                 Check(!opened, "tray actions kept dashboard hidden");
             }
             Check(tray.Icon == clock, "original clock still active");

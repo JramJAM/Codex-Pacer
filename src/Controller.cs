@@ -20,6 +20,7 @@ namespace Pacer
         readonly CancellationTokenSource quit = new CancellationTokenSource();
         readonly DispatcherTimer timer = new DispatcherTimer();
         readonly ForecastInterval forecast;
+        readonly Forms.Timer trayClick = new Forms.Timer();
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
         readonly PointsIcon pointsIcon;
         readonly TrayIconChoice trayChoice;
@@ -159,8 +160,27 @@ namespace Pacer
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("&Quit", null, delegate { Exit(); }).Name = "Quit";
             tray.ContextMenuStrip = menu;
-            tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(dashboard: compactLock.Locked); };
-            tray.MouseDoubleClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Show(dashboard: true); };
+            // NotifyIcon delivers the first click before Windows recognizes a double-click.
+            trayClick.Tick += delegate {
+                trayClick.Stop();
+                if (!closing) ChangeMode(!mode.Weekly);
+            };
+            tray.MouseClick += (s, e) => {
+                if (closing || e.Button != Forms.MouseButtons.Left) return;
+                // A second ordinary click (outside the double-click area) is independent.
+                if (trayClick.Enabled)
+                {
+                    trayClick.Stop();
+                    ChangeMode(!mode.Weekly);
+                }
+                trayClick.Interval = Forms.SystemInformation.DoubleClickTime;
+                trayClick.Start();
+            };
+            tray.MouseDoubleClick += (s, e) => {
+                if (e.Button != Forms.MouseButtons.Left) return;
+                trayClick.Stop();
+                Show(dashboard: true);
+            };
             pointsIcon = new PointsIcon(tray);
             traySize = PointsIcon.TraySize();
             Appearance.Changed += delegate {
@@ -539,6 +559,7 @@ namespace Pacer
         {
             closing = true;
             opacity.Flush();
+            trayClick.Dispose();
             timer.Stop();
             SystemEvents.UserPreferenceChanged -= PreferenceChanged;
             SystemEvents.DisplaySettingsChanged -= PreferenceChanged;

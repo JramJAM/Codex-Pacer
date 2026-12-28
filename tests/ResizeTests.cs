@@ -87,7 +87,11 @@ namespace Pacer
                 if (action == compact)
                     ((Button)w.FindName("ReturnDashboard")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 else
+                {
                     TrayChoiceTests.RaiseClick(pacer, System.Windows.Forms.MouseButtons.Left, 1);
+                    Check(!w.IsVisible, "single tray click leaves dashboard hidden");
+                    TrayChoiceTests.RaiseClick(pacer, System.Windows.Forms.MouseButtons.Left, 2);
+                }
                 await Task.Delay(180);
                 Check(Math.Abs(w.ActualWidth - narrow) < 1 && w.MinWidth == narrow, "minimum on return");
                 RestartTests.CheckFooter(w);

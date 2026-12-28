@@ -2391,16 +2391,29 @@ def run():
         app.dismiss()
         assert not w.get_visible()
         panel_click("SecondaryActivate")
-        assert w.get_visible() and app.place.compact
-        with patch.object(GLib, "get_monotonic_time", return_value=1000000) as clock:
+        assert not w.get_visible() and not app.full.get_visible() and not app.tray.click_timer
+        panel_click()
+        assert app.data["Weekly"] and app.tray.click_timer
+        while app.tray.click_timer:
+            yield
+        assert not app.data["Weekly"] and app.place.compact
+        assert not w.get_visible() and not app.full.get_visible()
+        panel_click()
+        while app.tray.click_timer:
+            yield
+        assert app.data["Weekly"] and not w.get_visible() and not app.full.get_visible()
+        with patch.object(GLib, "get_monotonic_time", return_value=1000000) as clock, \
+                patch.object(app, "change_mode") as change:
             panel_click(x=10000)
             panel_click()
+            change.assert_called_once_with(False)
             assert app.place.compact and not app.full.get_visible()
             clock.return_value += Gtk.Settings.get_default().props.gtk_double_click_time * 1000 + 1
             panel_click()
-            assert app.place.compact
+            assert change.call_count == 2 and app.place.compact
             clock.return_value += 1000
             panel_click()
+            assert change.call_count == 2 and not app.tray.click_timer
         yield
         assert app.full.get_mapped() and not w.get_visible() and app.data["Weekly"]
         assert not app.place.compact and not Placement(state).compact
@@ -2409,16 +2422,32 @@ def run():
             app.full.compact.clicked()
             yield
             icon = app.tray.icon
+            app.tray.available = True
+            app.dismiss()
+            assert not w.get_visible()
             icon.emit("activate")
+            yield
+            assert w.get_mapped() and app.place.compact
+            press = Gdk.Event.new(Gdk.EventType.BUTTON_PRESS)
+            press.button.button = 1
+            assert icon.emit("button-press-event", press)
+            while app.tray.click_timer:
+                yield
+            assert not app.data["Weekly"] and w.get_mapped() and not app.full.get_visible()
             double = Gdk.Event.new(Gdk.EventType.DOUBLE_BUTTON_PRESS)
             double.button.button = 3
             assert not icon.emit("button-press-event", double)
             assert w.get_mapped() and app.place.compact
+            assert icon.emit("button-press-event", press)
+            assert icon.emit("button-press-event", press)
             double.button.button = 1
             assert icon.emit("button-press-event", double)
+            assert not app.tray.click_timer
             yield
-            assert app.full.get_mapped() and not w.get_visible() and app.data["Weekly"]
+            assert app.full.get_mapped() and not w.get_visible() and not app.data["Weekly"]
             assert not app.place.compact and not Placement(state).compact
+            app.full.weekly.set_active(True)
+            yield
 
         app.full.compact.clicked()
         yield
@@ -2445,6 +2474,8 @@ def run():
         check_lock(True)
         app.save()
         assert Placement(state).compact
+        panel_click()
+        assert app.tray.click_timer
         app.tray.menu.get_children()[-1].activate()
 
     steps = workflow()
@@ -2467,6 +2498,7 @@ def run():
     app.run([str(LAUNCHER)])
     if errors:
         raise errors[0]
+    assert not app.tray.click_timer
     subprocess.run([sys.executable, "-B", __file__, "compact-restart"], check=True, timeout=12)
     subprocess.run([sys.executable, "-B", __file__, "mini-restart"], check=True, timeout=12)
     saved = state / "windows.json"

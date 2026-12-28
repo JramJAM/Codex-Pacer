@@ -51,10 +51,9 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: snapshot
         shell: powershell
-        env:
-          PACER_TEST_PRIVATE_DESKTOP: '1'
         run: |
-          & .\tools\build.ps1 -Test
+          python .github/windows_checks.py
+          if ($LASTEXITCODE) { throw "Isolated desktop tests failed" }
           & .\tools\build.ps1
           & .\tests\Portable.ps1
 

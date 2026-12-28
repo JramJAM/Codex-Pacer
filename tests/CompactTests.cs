@@ -376,13 +376,10 @@ namespace Pacer
                 TrayChoiceTests.RaiseClick(pacer, MouseButtons.Right, 2);
                 Check(!w.IsVisible, "right double-click leaves compact hidden");
                 TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 1);
-                await Task.Delay(120);
-                CheckCorners(w, true);
-                CheckOpacity(w, 75);
-                Check(summary.IsVisible && w.ActualHeight < 300, "tray preserves compact mode");
-                SettingsTests.CheckTopmost(w, pinned);
+                Check(!w.IsVisible && mode.IsChecked == true, "first click has no immediate effect");
                 TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 2);
-                await Task.Delay(160);
+                await TrayChoiceTests.WaitForClick();
+                Check(new ModeChoice(directory).Weekly == pinned, "double-click never changes saved pace");
                 Check(toggle.IsVisible && !card.IsVisible && mode.IsChecked == true,
                     "tray click then double-click restores dashboard and mode");
                 Check(w.IsActive && toggle.IsKeyboardFocused, "tray double-click activates and focuses dashboard");
