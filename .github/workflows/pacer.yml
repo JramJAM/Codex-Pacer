@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+name: Pacer
+
+on:
+  push:
+    branches: [main]
+    tags: ['[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  # A manual run (even from a tag) builds and checks both packages without publishing.
+  development:
+    if: >-
+      github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
+      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      !(github.event_name == 'push' && github.ref_type == 'tag')
+    uses: ./.github/workflows/build.yml
+
+  draft:
+    if: >-
+      github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
+      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify tag, main and public source, then prepare an unpublished release
+        id: draft
+        run: python3 .github/release.py draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  packages:
+    needs: draft
+    if: >-
+      github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
+      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      github.event_name == 'push' && github.ref_type == 'tag' && needs.draft.outputs.id != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      draft: ${{ needs.draft.outputs.id }}
+
+  publish:
+    needs: [draft, packages]
+    if: >-
+      github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
+      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      github.event_name == 'push' && github.ref_type == 'tag' && needs.draft.outputs.id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify both draft downloads, publish together and check public downloads
+        run: python3 .github/release.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.draft.outputs.id }}

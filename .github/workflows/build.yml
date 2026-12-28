@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
+name: Native packages
+
+on:
+  workflow_call:
+    inputs:
+      draft:
+        type: string
+        default: ''
+
+# Inherit the caller's read-only permissions except for an explicit release tag.
+jobs:
+  build:
+    if: >-
+      github.repository_id == '1496782545' && github.repository == 'JramJAM/Codex-Pacer' &&
+      github.event.repository.visibility == 'public' && !github.event.repository.private &&
+      (inputs.draft == '' || (github.event_name == 'push' && github.ref_type == 'tag' && github.event.created))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHON: ${{ matrix.os == 'windows-2025' && 'python' || '/usr/bin/python3' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build from a byte-preserving snapshot with the exact source link
+        shell: bash
+        run: |
+          mkdir snapshot
+          git -c core.autocrlf=false archive HEAD | tar -xf - -C snapshot
+          grep -Fx "https://github.com/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.zip" snapshot/tools/source-url.txt
+
+      - name: Check the pinned action for updates
+        if: runner.os == 'Linux' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/actions/checkout/releases/latest --jq .tag_name)
+          sha=$(gh api "repos/actions/checkout/commits/$tag" --jq .sha)
+          if grep -h 'uses: actions/checkout@' .github/workflows/*.yml | grep -vF "checkout@$sha "; then
+            echo "::error::Review actions/checkout $tag ($sha) and refresh the pinned references."
+            exit 1
+          fi
+
+      - name: Test WPF, startup, legacy preferences and portable resources
+        if: runner.os == 'Windows'
+        working-directory: snapshot
+        shell: powershell
+        env:
+          PACER_TEST_PRIVATE_DESKTOP: '1'
+        run: |
+          & .\tools\build.ps1 -Test
+          & .\tools\build.ps1
+          & .\tests\Portable.ps1
+
+      - name: Install current Ubuntu dependencies and scan the Linux source
+        if: runner.os == 'Linux'
+        working-directory: snapshot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mono-mcs libmono-system-web-extensions4.0-cil \
+            python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 dbus-daemon python3-xlib \
+            xvfb xauth openbox x11-utils bandit shellcheck
+          shellcheck jam-codex-pacer tools/build-linux.sh
+          bandit -r -ll src/Linux
+
+      - name: Test Mono and GTK on a virtual X11 desktop
+        if: runner.os == 'Linux'
+        working-directory: snapshot
+        env:
+          GDK_BACKEND: x11
+          PACER_TEST_X11_INPUT: '1'
+          PACER_TEST_X11_ABOVE: '1'
+        run: |
+          export PATH="/usr/bin:$PATH"
+          xvfb-run -a -s '-screen 0 1920x1080x24' bash -c 'openbox & exec ./tools/build-linux.sh test'
+
+      - name: Package and check the extracted copy outside the source tree
+        working-directory: snapshot
+        shell: bash
+        run: '"$PYTHON" .github/package.py'
+
+      - name: Upload the verified archive only to this run's draft
+        if: inputs.draft != ''
+        working-directory: snapshot
+        shell: bash
+        env:
+          DRAFT_ID: ${{ inputs.draft }}
+          GH_TOKEN: ${{ github.token }}
+        run: '"$PYTHON" .github/release.py upload'
