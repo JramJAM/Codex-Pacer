@@ -13,7 +13,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\Portable.p
 
 The policy option applies only to that PowerShell process. Build from a trusted local checkout. The second command creates the standalone executable in `dist/windows/JAM Codex Pacer/` with its icon and dashboard embedded. Keep the accompanying `app/` folder for the license and illustrated manual. To refresh a legacy root executable as well, add `-RootCopy` to the build command. This replaces that executable. If the root executable starts at sign-in, keep it until you switch. Clear **Start with Windows** in the old copy, quit with **Ctrl+Q**, launch the new executable under `dist/windows/` and turn **Start with Windows** back on. A normal build leaves the old executable and startup entry untouched.
 
-The third command checks that the final executable includes the required views and no bundled JSON. It also checks the manual images without launching a live reader. Pass `-Directory` with the path of a relocated copy to repeat that check. The final command starts the actual application.
+The third command checks that the final executable includes the required views and the separate default collection matches the source byte for byte. It also checks the manual images without launching a live reader. Pass `-Directory` with the path of a relocated copy to repeat that check. The final command starts the actual application.
 
 The tests use temporary storage and fictional readings. They check sign-in registration in a disposable registry key, leaving Windows startup settings alone. They open a short-lived dashboard, switch between light and dark, reopen the dashboard with a saved preference, and simulate changes to contrast, scaling and connectivity. For manual inspection set `PACER_TEST_IMAGES` to a fresh empty folder before running the tests. Review the captured sample screens before using them and remove temporary files afterwards.
 
@@ -31,9 +31,13 @@ Tag that commit and place the same source link beside the binary downloads in th
 
 ## Theme resources
 
-Pacer starts with System Default and supports manual light and dark modes. Open the palette and choose **Add/remove themes** beside **Done**. **Add themes** accepts one JSON file containing a single theme or a whole collection. Pacer copies the definitions into `%LOCALAPPDATA%\JAM Codex Pacer\themes.json`. The source file stays unchanged. Close the manager and select a preview to apply it. Removing the active theme restores System Default. If a previous selection is unavailable, select System Default to clear the saved ID or import the matching theme again.
+Both portable builds ship the reviewed [JAM Themes collection](../assets/JAM%20Themes.json) in lowercase `app/assets/`. Keep its bytes unchanged. Use only the bundled file in distributions. Pacer never reads a Theme Builder installation or profile.
 
-Use [the fictional test collection](../tests/themes.json) as a schema 2 example. Each theme needs a unique ID of up to 128 letters (A–Z or a–z), digits, underscores or hyphens. System, light and dark are reserved in any case. Supply a name, light or dark appearance, five RGB swatches and role references. The catalog checks text contrast and preserves order. Duplicate IDs within an import or invalid entries reject that file. IDs already in the library are skipped. Keep each file and the saved library within 2 MiB. If the library is damaged, quit Pacer, move the file to a safe place and reopen Pacer to import a corrected copy.
+The Windows profile is under `%LOCALAPPDATA%\JAM Codex Pacer`. The first launch initializes `color-themes.json` with 13 light and dark pairs, even on an upgrade. Pacer leaves the previous `themes.json` and `appearance.txt` untouched. It carries only native light or dark mode into `appearance-v2.txt` and starts previous custom selections in System Default. To bring back old themes, explicitly import the old file. The new library tracks offered IDs in `jamDefaultThemes` so removing either or both variants persists across restarts. A damaged library is left intact. Quit Pacer and move it aside before trying a corrected copy.
+
+Use [the fictional legacy collection](../tests/themes.json) and a disposable profile for tests. **Add/remove themes** imports one standalone theme or collection at a time and skips existing IDs, ignoring case. Validate every entry before saving. Each needs a unique nonblank ID with no surrounding whitespace, a name, light or dark appearance, five RGB swatches and the 40 role references. Check both current and legacy version 2 documents. Files are UTF-8 JSON up to 16 MiB. Saving normalizes legacy fields, preserves unrelated metadata and writes the JramJAM profile URL in the top-level `Source` field.
+
+Export a single theme, linked versions together and separately, and the whole library. Check that a combined export starts with Light, split files preserve both link IDs, and a complete export keeps library order. Open each in Theme Builder. Private migration markers belong only in the profile. Choose unused filenames to avoid overwriting an existing file.
 
 ## Daily allowance time
 
@@ -87,6 +91,6 @@ For a live check sign in separately through Codex, launch Pacer, verify a succes
 
 ## Color themes
 
-The palette button beside the light/dark switch opens a modal list. Keep System Default first, then the catalog in order with descriptions and five swatches. Click or use arrows, Home or End to save a choice immediately. Done and Escape retain it.
+The palette button opens **Color themes**. Verify System Default above the alphabetically sorted cards. Each reciprocal light/dark pair shares one card. Use Tab and Space on its sun or moon to preview the other version without applying it. Check the footer and check mark separately. Only the visible active variant has a check mark. Click the card, press Enter or Space on it, or navigate with arrows, Home and End to apply a choice. Done and Escape keep it. Removing the selected variant restores System Default.
 
-Show the current appearance, including for custom themes. The sun means light and the moon means dark. The tooltip and accessible name describe the opposite mode that clicking will activate. Use System Default when the requested mode matches the desktop. Remember the opposite mode across restarts. In high contrast, the button clears overrides while keeping contrast active.
+The toolbar sun or moon indicates the current appearance. Click to switch between linked versions, or to select the opposite manual mode when there is no valid partner. Right-click or Shift-click to follow Windows again. High contrast overrides custom colors. Verify that mode changes reset previews and reopening the picker starts every pair in the current mode.

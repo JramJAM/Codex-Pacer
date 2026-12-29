@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
 """GTK owns the system appearance. Custom colors come from the shared catalog."""
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, Gdk, Gio, GLib
 
 BASE = """
 .title-value { font-size: 135%; font-weight: bold; }
@@ -31,18 +31,26 @@ button.reset-day:focus { outline: 1px dashed currentColor; outline-offset: -5px;
 .appearance-button { min-width: 24px; padding: 4px; font-size: 125%; }
 .theme-name { font-weight: bold; font-size: 108%; }
 .themes { background: transparent; }
-.themes button {
+.theme-item { border: 1px solid alpha(currentColor, .35); border-radius: 8px; padding: 8px; }
+.themes .theme-variant { padding: 2px 6px; font-size: 90%; }
+.themes .theme-card {
  transition: none; padding: 11px; border-radius: 12px; border: 1px solid alpha(currentColor, .35);
 }
 .themes button:hover { border-color: currentColor; }
-.themes button:checked { padding: 9px; border: 3px solid currentColor; }
+.themes .theme-card:checked { padding: 9px; border: 3px solid currentColor; }
 .themes button:focus { outline: 1px dashed currentColor; outline-offset: -6px; }
 .theme-badge { font-size: 85%; padding: 1px 6px; border-radius: 5px; border: 1px solid alpha(currentColor, .35); }
 .theme-check { border-radius: 50%; border: 1px solid currentColor; font-weight: bold; }
 """
 
 CUSTOM = """
-window, menu, popover, .background { background-color: %(appBackground)s; color: %(primaryText)s; }
+window, headerbar, .background { background: %(appBackground)s; color: %(primaryText)s; text-shadow: none; }
+menu, popover, window.dialog, window.messagedialog {
+ background: %(elevatedSurface)s; color: %(dialogText)s; border-color: %(decorativeBorder)s;
+}
+separator { background: %(decorativeBorder)s; }
+scrollbar, scrollbar trough { background: %(surface)s; }
+scrollbar slider { background: %(graphicAccent)s; }
 label { color: inherit; }
 textview.license-view, textview.license-view text {
  background-color: %(inputBackground)s; color: %(inputText)s; caret-color: %(inputText)s;
@@ -68,27 +76,29 @@ button, checkbutton, radiobutton, modelbutton, menuitem {
  background-image: none; background-color: %(secondaryAction)s; color: %(onSecondaryAction)s;
  border-color: %(controlBorder)s; box-shadow: none; text-shadow: none;
 }
-.card { background-color: %(surface)s; color: %(primaryText)s; border-color: %(decorativeBorder)s; }
+.card { background-color: %(surface)s; color: %(surfaceText)s; border-color: %(decorativeBorder)s; }
 button.rollover { color: %(primaryText)s; }
 button.rollover:hover { background-color: alpha(%(primaryText)s, .14); color: %(primaryText)s; }
 button.rollover:checked { background-color: %(selectedBackground)s; color: %(selectedForeground)s; }
-button:hover, menuitem:hover, modelbutton:hover, checkbutton:hover, radiobutton:hover {
+button.suggested-action { background: %(primaryAction)s; color: %(onPrimaryAction)s; }
+button:hover, menuitem:hover, modelbutton:hover, checkbutton:hover, radiobutton:hover, button.suggested-action:hover {
  background-color: %(primaryHover)s; color: %(onPrimaryHover)s;
 }
-button:active { background-color: %(primaryPressed)s; color: %(onPrimaryPressed)s; }
+button:active, button.suggested-action:active { background-color: %(primaryPressed)s; color: %(onPrimaryPressed)s; }
 button:checked, check:checked, radio:checked, selection {
  background-image: none; background-color: %(selectedBackground)s; color: %(selectedForeground)s;
 }
-.themes button, .themes button:checked {
- background: %(surface)s; color: %(primaryText)s; border-color: %(decorativeBorder)s;
+.themes .theme-card, .themes .theme-card:checked, .theme-item {
+ background: %(surface)s; color: %(surfaceText)s; border-color: %(decorativeBorder)s;
 }
 .themes button .caption, .themes .theme-badge { color: %(secondaryText)s; }
-.themes button:hover { border-color: %(focusIndicator)s; }
-.themes button:checked { border-color: %(selectedBorder)s; }
-.themes button:checked .theme-check { background: %(selectedBackground)s; color: %(selectedForeground)s; }
+.themes .theme-card:hover, .themes .theme-card:checked { border-color: %(selectedBorder)s; }
+.themes .theme-card:checked .theme-check { background: %(surfaceText)s; color: %(surface)s; }
 .themes button:disabled { color: %(disabledText)s; border-style: dashed; }
 *:focus { outline: 2px solid %(focusIndicator)s; outline-offset: -2px; }
-*:disabled { color: %(disabledText)s; }
+*:disabled, button:disabled, checkbutton:disabled, radiobutton:disabled, menuitem:disabled {
+ background: %(surface)s; color: %(disabledText)s;
+}
 """
 
 WINDOW = """
@@ -96,30 +106,139 @@ window.widget-window { background: transparent; box-shadow: none; }
 window.widget-window decoration { box-shadow: none; }
 """
 
+FADE = """
+window, window.background, window headerbar, window button, window .theme-card,
+window entry, window textview text, window .theme-item, window .theme-check,
+window scrollbar, window scrollbar slider, window separator, window scale slider {
+ transition-property: color, background-color, background-image, border-color, box-shadow;
+ transition-duration: 200ms;
+ transition-timing-function: ease-out;
+}
+"""
+
+
+def readable(colors):
+    """Keep the app usable with low-contrast imports without changing the sample or file."""
+    def luminance(value):
+        channels = [c / 255 for c in bytes.fromhex(value[1:])]
+        r, g, b = [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in channels]
+        return .2126 * r + .7152 * g + .0722 * b + .05
+
+    def ink(foreground, background, minimum=4.5):
+        fg, bg = luminance(colors[foreground]), luminance(colors[background])
+        if max(fg, bg) / min(fg, bg) >= minimum:
+            return colors[foreground]
+        return "#000000" if bg / .05 >= 4.5 else "#FFFFFF"
+
+    result = dict(colors)
+    result["surfaceText"] = ink("primaryText", "surface")
+    result["dialogText"] = ink("primaryText", "elevatedSurface")
+    for key, background in (("primaryText", "appBackground"), ("secondaryText", "surface"),
+                            ("disabledText", "surface"), ("inputText", "inputBackground"),
+                            ("selectedForeground", "selectedBackground"), ("onPrimaryAction", "primaryAction"),
+                            ("onPrimaryHover", "primaryHover"), ("onPrimaryPressed", "primaryPressed"),
+                            ("onSecondaryAction", "secondaryAction")):
+        result[key] = ink(key, background)
+    result["focusIndicator"] = ink("focusIndicator", "appBackground", 3)
+    result["selectedBorder"] = ink("selectedBorder", "surface", 3)
+    result["graphicAccent"] = ink("graphicAccent", "surface", 3)
+    return result
+
+
 class Style:
     def __init__(self, themes, redraw):
-        self.themes = {item["Id"]: item for item in themes}
+        self.themes = {item["Key"]: item for item in themes}
         self.current = "system"
-        self.contrast = False
-        self.desktop_mode = None
+        self.contrast = self.dark = False
+        self.desktop_mode = self.fallback = self.roles = None
         self.probe = Gtk.Label()
         self.redraw = redraw
         self.settings = Gtk.Settings.get_default()
+        self.screen = Gdk.Screen.get_default()
         self.provider = Gtk.CssProvider()
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
-                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.fade = Gtk.CssProvider()
+        self.fade.load_from_data(FADE.encode())
+        self.timer = 0
+        Gtk.StyleContext.add_provider_for_screen(self.screen, self.provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.settings.connect("notify::gtk-theme-name", lambda *_: self.apply(self.current))
+        self.settings.connect("notify::gtk-enable-animations", lambda *_: self.stop_fade())
+        source = Gio.SettingsSchemaSource.get_default()
+        schema = source.lookup("org.gnome.desktop.interface", True) if source else None
+        self.desktop = Gio.Settings.new(schema.get_id()) if schema and schema.has_key("color-scheme") else None
+        if self.desktop:
+            self.desktop.connect("changed::color-scheme", lambda *_: self.apply(self.current))
 
-    def apply(self, name):
+    def stop_fade(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+            Gtk.StyleContext.remove_provider_for_screen(self.screen, self.fade)
+
+    def is_dark(self):
+        found, bg = self.probe.get_style_context().lookup_color("theme_bg_color")
+        return found and .299 * bg.red + .587 * bg.green + .114 * bg.blue < .5
+
+    def apply(self, name, animate=False):
         self.current = name
-        contrast = "highcontrast" in self.settings.props.gtk_theme_name.lower().replace("-", "")
-        self.contrast = contrast
-        # Read the desktop before applying a saved manual mode, including after restart.
-        self.settings.reset_property("gtk-application-prefer-dark-theme")
-        found, background = self.probe.get_style_context().lookup_color("theme_bg_color")
-        self.desktop_mode = "dark" if found and background.green < .5 else "light"
-        if not contrast and name in ("dark", "light"):
-            self.settings.props.gtk_application_prefer_dark_theme = name == "dark"
-        self.roles = None if contrast else self.themes.get(name, {}).get("Roles")
+        self.contrast = "highcontrast" in self.settings.props.gtk_theme_name.lower().replace("-", "")
+        if self.contrast or not self.settings.props.gtk_enable_animations:
+            self.stop_fade()
+        elif animate:
+            if self.timer:
+                GLib.source_remove(self.timer)
+            else:
+                Gtk.StyleContext.add_provider_for_screen(self.screen, self.fade,
+                                                         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+            self.timer = GLib.timeout_add(220, self.stop_fade)
+        if self.fallback:
+            Gtk.StyleContext.remove_provider_for_screen(self.screen, self.fallback)
+            self.fallback = None
+        scheme = self.desktop.get_string("color-scheme") if self.desktop else None
+        if not self.contrast and scheme in ("prefer-dark", "prefer-light"):
+            self.settings.props.gtk_application_prefer_dark_theme = scheme == "prefer-dark"
+        else:
+            self.settings.reset_property("gtk-application-prefer-dark-theme")
+        self.dark = self.is_dark()
+        self.desktop_mode = "dark" if self.dark else "light"
+        theme = self.themes.get(name) if not self.contrast else None
+        if not self.contrast and (theme or name in ("light", "dark")):
+            self.dark = theme["Dark"] if theme else name == "dark"
+            self.settings.props.gtk_application_prefer_dark_theme = self.dark
+            if self.is_dark() != self.dark:
+                # Single-variant GTK themes may ignore the requested preference.
+                self.fallback = Gtk.CssProvider.get_named("Adwaita", "dark" if self.dark else None)
+                Gtk.StyleContext.add_provider_for_screen(self.screen, self.fallback,
+                                                         Gtk.STYLE_PROVIDER_PRIORITY_THEME + 1)
+        self.roles = readable(theme["Roles"]) if theme else None
         self.provider.load_from_data((BASE + (CUSTOM % self.roles if self.roles else "") + WINDOW).encode())
         self.redraw()
+
+    def shade(self, widget, ctx):
+        if self.roles:
+            color = Gdk.RGBA()
+            color.parse(self.roles["modalScrim"])
+            color.alpha = self.themes[self.current]["ScrimOpacity"]
+            Gdk.cairo_set_source_rgba(ctx, color)
+            ctx.paint()
+        return False
+
+    def dim_parent(self, dialog):
+        parent = dialog.get_transient_for()
+        if parent:
+            handler = parent.connect_after("draw", self.shade)
+            parent.queue_draw()
+            dialog.connect("destroy", lambda *_: self.undim(parent, handler))
+
+    @staticmethod
+    def undim(parent, handler):
+        if parent.handler_is_connected(handler):
+            parent.disconnect(handler)
+            parent.queue_draw()
+
+    def run_modal(self, parent, dialog):
+        handler = parent.connect_after("draw", self.shade)
+        parent.queue_draw()
+        try:
+            return dialog.run()
+        finally:
+            self.undim(parent, handler)

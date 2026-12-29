@@ -109,14 +109,21 @@ namespace Pacer
                     break;
                 case "theme":
                     var key = command[2];
-                    appearance.Set(key == "system" ? (bool?)null : key == "dark", catalog.Find(key));
+                    bool? manual = key == "dark" ? true : key == "light" ? false : (bool?)null;
+                    appearance.Set(manual, catalog.FromKey(key));
+                    break;
+                case "export-themes":
+                    var selected = command[2] == "" ? null : catalog.FromKey(command[2]);
+                    themeError = selected == null && command[2] != "" ? "Theme unavailable." :
+                        catalog.Export(command[3], selected, command[4] == "separate");
                     break;
                 case "import-themes": case "remove-theme":
                     bool removing = command[1] == "remove-theme";
+                    bool reset = removing && catalog.Find(command[2]) == catalog.FromKey(appearance.ThemeId);
                     themeError = removing ? catalog.Remove(command[2]) : catalog.Import(command[2]);
                     if (themeError == null)
                     {
-                        if (removing && appearance.ThemeId == command[2]) appearance.Set(null);
+                        if (reset) appearance.Set(null);
                         themes = ThemeList();
                     }
                     break;
@@ -141,7 +148,7 @@ namespace Pacer
                 TimeZoneInfo.ClearCachedData();
                 reading = Task.Run(() => CodexReader.Read(stop.Token));
             }
-            var theme = catalog.Find(appearance.ThemeId);
+            var theme = catalog.FromKey(appearance.ThemeId);
             var displayTime = DateTimeOffset.Now;
             budget.ExpireReset(displayTime);
             string notices = string.Join(" ", budget.Warning, budget.ResetWarning, mode.Weekly ? null : budget.TimeWarning,
@@ -169,8 +176,9 @@ namespace Pacer
                 ForecastSeconds = forecast.Seconds, WeeklyRingRange = ringRange.Points,
                 TickDelay = forecast.Delay(displayTime, tick),
                 Checking = reading != null, Alert = alert,
-                ThemeError = themeError, Themes = themes,
-                Theme = theme != null ? theme.Id : appearance.Dark == null ? "system" : appearance.Dark.Value ? "dark" : "light"
+                ThemeError = themeError, Themes = themes, ThemeWarning = catalog.Warning ?? appearance.Warning,
+                ImportStatus = command[1] == "import-themes" ? catalog.ImportStatus : null,
+                Theme = theme != null ? theme.Key : appearance.Dark == null ? "system" : appearance.Dark.Value ? "dark" : "light"
             };
         }
 
@@ -183,7 +191,10 @@ namespace Pacer
                 foreach (var pair in theme.Roles)
                     roles.Add(pair.Key, "#" + (pair.Value.ToArgb() & 0xffffff).ToString("X6"));
                 var swatches = Array.ConvertAll(theme.Swatches, c => "#" + (c.ToArgb() & 0xffffff).ToString("X6"));
-                themes.Add(new { theme.Id, theme.Name, theme.Dark, theme.Description, Swatches = swatches, Roles = roles });
+                var partner = catalog.Partner(theme);
+                themes.Add(new { theme.Id, theme.Key, theme.Name, theme.Dark, theme.Mode, theme.Description,
+                    theme.ScrimOpacity, FileName = ThemeCatalog.DefaultFileName(theme),
+                    Partner = partner == null ? null : partner.Key, Swatches = swatches, Roles = roles });
             }
             return themes;
         }
@@ -192,7 +203,7 @@ namespace Pacer
         {
             var engine = new Engine(args[0], args[1]);
             // Resolved role colors can be longer than the swatch IDs stored on disk.
-            var json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
+            var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
             try
             {
                 Console.WriteLine(json.Serialize(engine.ThemeList()));

@@ -5,7 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
+using System.IO;
+using System.Text;
 #if LINUX
 using Color = System.Drawing.Color;
 #else
@@ -17,7 +18,25 @@ namespace Pacer
 {
     internal sealed class Theme
     {
-        public string Id, Name, Description;
+        public string Id, Name, Description, PairedThemeId;
+        public double ScrimOpacity;
+        public string Mode { get { return Dark ? "Dark" : "Light"; } }
+        public string Key { get; private set; }
+
+        // Keep legacy keys on the GTK pipe. Escape opaque IDs and built-in mode
+        // names only on that boundary. Files always retain the exact original ID.
+        internal static string PreferenceKey(string id)
+        {
+            return Regex.IsMatch(id, @"\A[A-Za-z0-9_-]{1,128}\z") &&
+                !Regex.IsMatch(id, @"\A(system|light|dark)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                ? id : ":" + Convert.ToBase64String(Encoding.UTF8.GetBytes(id));
+        }
+
+        internal Theme(string id)
+        {
+            Id = id;
+            Key = PreferenceKey(id);
+        }
         internal Json Source;
         public bool Dark;
         public Color[] Swatches;
@@ -53,34 +72,54 @@ namespace Pacer
             "selectedForeground linkText linkHover modalScrim graphicAccent successBackground " +
             "successForeground warningBackground warningForeground errorBackground errorForeground " +
             "informationBackground informationForeground").Split(' ');
-        static readonly string[] TextPairs = (
-            "primaryText surface primaryText appBackground secondaryText surface secondaryText appBackground " +
-            "navigationText navigationBackground onPrimaryAction primaryAction onPrimaryHover primaryHover " +
-            "onPrimaryPressed primaryPressed onSecondaryAction secondaryAction inputText inputBackground " +
-            "selectedForeground selectedBackground warningForeground warningBackground " +
-            "successForeground successBackground errorForeground errorBackground " +
-            "informationForeground informationBackground").Split(' ');
 
+        readonly Json metadata;
+        readonly Dictionary<string, Theme> byId = new Dictionary<string, Theme>(StringComparer.OrdinalIgnoreCase);
         public IList<Theme> Themes { get; private set; }
         public string Warning { get; private set; }
+        internal string ImportStatus { get; private set; }
 
-        ThemeCatalog(List<Theme> themes, int expected)
+        ThemeCatalog(List<Theme> themes, Json metadata)
+        {
+            this.metadata = metadata;
+            Install(themes);
+        }
+
+        void Install(List<Theme> themes)
         {
             Themes = themes.AsReadOnly();
-            if (themes.Count != expected)
-                Warning = "Check the theme IDs, colors, role mappings and text contrast.";
+            byId.Clear();
+            foreach (var theme in themes) byId.Add(theme.Id, theme);
         }
 
         static ThemeCatalog Unavailable
         {
-            get { return new ThemeCatalog(new List<Theme>(), 0) { Warning = "Choose a valid schema 2 theme or collection." }; }
+            get { return new ThemeCatalog(new List<Theme>(), new Json()) { Warning = "Choose a valid theme or collection." }; }
         }
 
         public Theme Find(string id)
         {
-            foreach (var theme in Themes)
-                if (theme.Id == id) return theme;
-            return null;
+            Theme result;
+            return id != null && byId.TryGetValue(id, out result) ? result : null;
+        }
+
+        internal Theme FromKey(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            if (key[0] != ':')
+            {
+                if (key == "system" || key == "light" || key == "dark") return null;
+                return Find(key);
+            }
+            try { return Find(Encoding.UTF8.GetString(Convert.FromBase64String(key.Substring(1)))); }
+            catch (FormatException) { return null; }
+        }
+
+        internal Theme Partner(Theme theme)
+        {
+            if (theme == null) return null;
+            var other = Find(theme.PairedThemeId);
+            return other != null && other.Dark != theme.Dark && Find(other.PairedThemeId) == theme ? other : null;
         }
 
         static object Field(Json obj, string name)
@@ -89,36 +128,87 @@ namespace Pacer
             return obj != null && obj.TryGetValue(name, out value) ? value : null;
         }
 
-        internal static ThemeCatalog Parse(string json)
+        static bool ValidId(string value)
         {
-            var themes = new List<Theme>();
+            return !string.IsNullOrWhiteSpace(value) && value.Trim() == value;
+        }
+
+        static bool ValidSchema(Json obj)
+        {
+            var number = Field(obj, "schemaVersion") as ThemeJson.Number;
+            return !obj.ContainsKey("schemaVersion") || (number != null && number.Raw == "2");
+        }
+
+        internal static ThemeCatalog Parse(string json, bool allowSingle = true)
+        {
             if (string.IsNullOrWhiteSpace(json)) return Unavailable;
             Json root;
-            try { root = new JavaScriptSerializer { RecursionLimit = 32 }.DeserializeObject(json) as Json; }
-            catch (ArgumentException) { return Unavailable; }
-            catch (InvalidOperationException) { return Unavailable; }
-            catch (FormatException) { return Unavailable; }
-            catch (OverflowException) { return Unavailable; }
+            try { root = ThemeJson.Parse(json) as Json; }
+            catch (InvalidDataException) { return Unavailable; }
+            if (root == null) return Unavailable;
+            if (allowSingle && !root.ContainsKey("themes") && root.ContainsKey("swatches"))
+                root = new Json { { "themes", new object[] { root } } };
             var items = Field(root, "themes") as object[];
-            if (root != null && !root.ContainsKey("themes") && root.ContainsKey("swatches"))
-                items = new object[] { root };
-            if (items == null || !Equals(Field(root, "schemaVersion"), 2))
-                return Unavailable;
+            if (items == null || !ValidSchema(root) || (root.ContainsKey("collectionVersion") &&
+                string.IsNullOrWhiteSpace(root["collectionVersion"] as string))) return Unavailable;
 
-            // Keep array order. An ambiguous ID cannot safely restore a saved preference.
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "system", "dark", "light" };
-            var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var themes = new List<Theme>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in items)
             {
                 var source = item as Json;
                 string id = Field(source, "id") as string;
-                if (id == null || !Regex.IsMatch(id, @"\A[A-Za-z0-9_-]{1,128}\z")) continue;
-                if (!seen.Add(id)) { duplicates.Add(id); continue; }
+                if (!ValidId(id) || !seen.Add(id)) return Unavailable;
                 Theme theme = ReadTheme(source, id);
-                if (theme != null) themes.Add(theme);
+                if (theme == null) return Unavailable;
+                themes.Add(theme);
             }
-            themes.RemoveAll(theme => duplicates.Contains(theme.Id));
-            return new ThemeCatalog(themes, items.Length);
+            root.Remove("themes");
+            root.Remove("Source");
+            root.Remove("schemaVersion");
+            root.Remove("collectionVersion");
+            return new ThemeCatalog(themes, root);
+        }
+
+        // Normalize only the legacy fields defined by Theme Builder. Unknown
+        // properties, including extensions inside swatches and roles, round trip.
+        static bool Normalize(Json source, out double opacity)
+        {
+            opacity = .48;
+            if (!ValidSchema(source)) return false;
+            if (source.ContainsKey("sourceOrder"))
+            {
+                int order;
+                var number = source["sourceOrder"] as ThemeJson.Number;
+                if (number == null || !int.TryParse(number.Raw, out order) || order <= 0) return false;
+            }
+            if (source.ContainsKey("treatments"))
+            {
+                var legacy = source["treatments"] as Json;
+                if (legacy == null) return false;
+                foreach (string state in new[] { "hover", "pressed", "selected", "focus", "disabled" })
+                {
+                    if (legacy.ContainsKey(state) && string.IsNullOrWhiteSpace(legacy[state] as string)) return false;
+                    legacy.Remove(state);
+                }
+                if (legacy.ContainsKey("scrimOpacity"))
+                {
+                    if (!ThemeJson.TryOpacity(legacy["scrimOpacity"], out opacity)) return false;
+                    if (!source.ContainsKey("scrimOpacity")) source["scrimOpacity"] = legacy["scrimOpacity"];
+                    legacy.Remove("scrimOpacity");
+                }
+                if (legacy.Count == 0) source.Remove("treatments");
+            }
+            if (source.ContainsKey("scrimOpacity"))
+            {
+                if (!ThemeJson.TryOpacity(source["scrimOpacity"], out opacity)) return false;
+                if (ThemeJson.IsDefaultOpacity(source["scrimOpacity"])) source.Remove("scrimOpacity");
+            }
+            source.Remove("schemaVersion");
+            source.Remove("collectionVersion");
+            source.Remove("sourceOrder");
+            if (Equals(Field(source, "description"), "")) source.Remove("description");
+            return true;
         }
 
         static Theme ReadTheme(Json source, string id)
@@ -128,13 +218,15 @@ namespace Pacer
             var swatches = Field(source, "swatches") as Json;
             var roles = Field(source, "roles") as Json;
             string description = Field(source, "description") as string ?? "";
-            if (name == null || name.Length > 128 || description.Length > 1024 ||
-                name.IndexOf('\0') >= 0 || description.IndexOf('\0') >= 0 ||
-                !Equals(Field(source, "schemaVersion"), 2) || string.IsNullOrWhiteSpace(name) ||
-                (mode != "light" && mode != "dark") || swatches == null || swatches.Count != 5 || roles == null)
-                return null;
+            string partner = Field(source, "pairedThemeId") as string;
+            double opacity;
+            if (string.IsNullOrWhiteSpace(name) ||
+                (source.ContainsKey("pairedThemeId") && !ValidId(partner)) ||
+                (source.ContainsKey("description") && !(source["description"] is string)) ||
+                (mode != "light" && mode != "dark") || swatches == null || roles == null ||
+                !Normalize(source, out opacity)) return null;
 
-            var colors = new Color[swatches.Count];
+            var colors = new Color[5];
             var palette = new Dictionary<string, Color>();
             for (int i = 0; i < colors.Length; ++i)
             {
@@ -150,19 +242,14 @@ namespace Pacer
                 palette.Add(key, colors[i]);
             }
             var resolved = new Dictionary<string, Color>();
-            foreach (var pair in roles)
-            {
-                string key = pair.Value as string;
-                if (key == null || !palette.ContainsKey(key)) return null;
-                resolved.Add(pair.Key, palette[key]);
-            }
             foreach (string role in RequiredRoles)
-                if (!resolved.ContainsKey(role)) return null;
-            for (int i = 0; i < TextPairs.Length; i += 2)
-                if (Contrast(resolved[TextPairs[i]], resolved[TextPairs[i + 1]]) < 4.5)
-                    return null;
-
-            return new Theme { Source = source, Id = id, Name = name, Description = description,
+            {
+                string key = Field(roles, role) as string;
+                if (key == null || !palette.ContainsKey(key)) return null;
+                resolved.Add(role, palette[key]);
+            }
+            return new Theme(id) { Source = source, Name = name, Description = description,
+                PairedThemeId = partner, ScrimOpacity = opacity,
                 Dark = mode == "dark", Swatches = colors, Roles = resolved };
         }
     }

@@ -16,7 +16,7 @@ namespace Pacer
         public static void Run()
         {
             string directory = Path.Combine(Path.GetTempPath(), "Pacer appearance " + Guid.NewGuid().ToString("N"));
-            string file = Path.Combine(directory, "appearance.txt");
+            string file = Path.Combine(directory, "appearance-v2.txt");
             try
             {
                 var choice = new AppearanceChoice(directory);
@@ -28,6 +28,14 @@ namespace Pacer
                     choice = new AppearanceChoice(directory);
                     Check(choice.Dark == dark && choice.Warning == null, "restart");
                 }
+
+                var upgrade = Path.Combine(directory, "legacy");
+                Directory.CreateDirectory(upgrade);
+                var old = Path.Combine(upgrade, "appearance.txt");
+                File.WriteAllText(old, "dark");
+                Check(new AppearanceChoice(upgrade).Dark == true && File.ReadAllText(old) == "dark", "legacy manual mode");
+                new AppearanceChoice(upgrade).Set(null);
+                Check(new AppearanceChoice(upgrade).Dark == null && File.ReadAllText(old) == "dark", "one-time migration");
 
                 File.WriteAllText(file, "invalid");
                 choice = new AppearanceChoice(directory);

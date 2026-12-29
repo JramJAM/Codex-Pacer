@@ -134,7 +134,7 @@ namespace Pacer
             dialog.SourceInitialized += delegate { apply(); };
             appearance.Changed += apply;
             owner.IsVisibleChanged += hide;
-            try { dialog.ShowDialog(); }
+            try { appearance.ShowDialog(dialog); }
             finally
             {
                 owner.IsVisibleChanged -= hide;

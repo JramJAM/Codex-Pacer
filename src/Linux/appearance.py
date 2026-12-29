@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
 """The GTK theme chooser shares the desktop catalog and saved appearance."""
+import locale
 import math
 import cairo
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import Atk, Gdk, GLib, Gtk, Pango
 from placement import OpacityPreference, directory
 
 
@@ -78,101 +79,110 @@ def rounded(ctx, x, y, w, h, r):
     ctx.close_path()
 
 
-class ThemeSample(Gtk.DrawingArea):
-    def do_get_request_mode(self):
-        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
-
-    def do_get_preferred_height_for_width(self, width):
-        height = math.ceil(width * 116 / 288) + 24
-        return height, height
-
-
 def draw_preview(widget, ctx, theme):
-    """A fictional dashboard. Never depend on the running account or selected theme."""
+    """A fixed fictional album. Samples retain the authored swatches and roles."""
     roles = theme["Roles"]
+    swatches = theme["Swatches"]
 
-    def color(key):
-        value = Gdk.RGBA()
-        value.parse(roles.get(key, key))
-        Gdk.cairo_set_source_rgba(ctx, value)
+    def rgb(value):
+        return tuple(channel / 255 for channel in bytes.fromhex(value[1:]))
 
-    def panel(x, y, width, height, r, key):
-        rounded(ctx, x, y, width, height, r)
-        color(key)
+    def panel(x, y, width, height, key, radius=4):
+        rounded(ctx, x, y, width, height, radius)
+        ctx.set_source_rgb(*rgb(roles[key]))
         ctx.fill()
 
-    def caption(value, x, baseline, size, key="primaryText", bold=False):
-        color(key)
-        ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL,
-                             cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+    def caption(value, x, baseline, size, key="primaryText"):
+        ctx.set_source_rgb(*rgb(roles[key]))
+        ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         ctx.set_font_size(size)
         ctx.move_to(x, baseline)
         ctx.show_text(value)
 
-    w = widget.get_allocated_width()
-    ctx.save()
-    ctx.scale(w / 288, w / 288)
-    rounded(ctx, .5, .5, 287, 115, 6)
-    ctx.clip()
-    color("appBackground")
-    ctx.paint()
-    caption("Today's allowance", 10, 17, 12, bold=True)
-    panel(210, 5, 70, 16, 8, "primaryAction")
-    caption("5 days left", 218, 16, 9, "onPrimaryAction", True)
-    panel(146, 26, 134, 19, 4, "secondaryAction")
-    rounded(ctx, 146.5, 26.5, 133, 18, 4)
-    color("controlBorder")
-    ctx.set_line_width(1)
-    ctx.stroke()
-    panel(8, 26, 136, 19, 4, "selectedBackground")
-    caption("Daily Allowance", 35, 39, 9, "selectedForeground", True)
-    caption("Weekly Pace", 179, 39, 9, "onSecondaryAction")
-    panel(8, 49, 272, 60, 5, "surface")
-    ctx.set_line_width(4)
-    ctx.arc(44, 79, 25, 0, math.tau)
-    color("decorativeBorder")
-    ctx.stroke()
-    start = -math.pi / 2
-    ctx.arc(44, 79, 25, start, start + .77 * math.tau)
-    x, y = ctx.get_current_point()
-    color("primaryText")
-    ctx.set_line_width(6)
-    ctx.stroke_preserve()
-    color("graphicAccent")
-    ctx.set_line_width(4)
-    ctx.stroke()
-    ctx.arc(x, y, 5, 0, math.tau)
-    color("primaryAction")
-    ctx.fill()
-    color("onPrimaryAction")
-    ctx.set_line_width(1.5)
-    ctx.move_to(x-3, y)
-    ctx.rel_line_to(6, 0)
-    ctx.move_to(x, y-3)
-    ctx.rel_line_to(0, 6)
-    ctx.stroke()
-    caption("10.2", 28, 79, 12, bold=True)
-    caption("points left", 26, 89, 7)
-    caption("Stop at 52.8%", 86, 69, 13, bold=True)
-    caption("Weekly limit remaining", 86, 86, 9, "secondaryText")
-    caption("63%", 241, 86, 9, "secondaryText", True)
-    panel(85, 92, 183, 8, 4, "primaryText")
-    panel(86, 93, 181, 6, 3, "surface")
-    panel(86, 93, 181 * .63, 6, 3, "primaryAction")
-    ctx.restore()
+    def landscape(width):
+        ctx.save()
+        ctx.translate(75, 49)
+        ctx.rectangle(0, 0, width, 54)
+        ctx.clip()
+        sky = cairo.LinearGradient(0, 0, 0, 37)
+        for offset, color in ((0, roles["alternateSurface"]), (.63, swatches[3]), (1, roles["graphicAccent"])):
+            sky.add_color_stop_rgb(offset, *rgb(color))
+        ctx.set_source(sky)
+        ctx.paint()
+        ctx.arc(.68 * width, 17, min(width * .069, 9), 0, math.tau)
+        ctx.set_source_rgb(*rgb(roles["graphicAccent"]))
+        ctx.fill()
+        ctx.scale(width / 100, 1)
 
-    height = 116 * w / 288
-    color("controlBorder")
-    ctx.set_line_width(1)
-    rounded(ctx, .5, .5, w-1, height-1, 6)
-    ctx.stroke()
-    colors = theme["Swatches"]
-    step = (w + 3) / len(colors)
-    for i, value in enumerate(colors):
-        rounded(ctx, i * step + .5, height+9.5, step-4, 13, 3)
-        color(value)
+        def ridge(color, *points):
+            for x, y in points:
+                ctx.line_to(x, y)
+            ctx.set_source_rgb(*rgb(color))
+            ctx.fill()
+
+        ridge(swatches[3], (0, 28), (9, 22), (20, 29), (53, 16), (68, 26),
+              (81, 16), (85, 19), (94, 12), (100, 16), (100, 54), (0, 54))
+        ridge(swatches[4], (0, 32), (8, 24), (12, 25), (19, 18), (23, 21), (35, 10), (43, 16),
+              (64, 31), (94, 18), (100, 10), (100, 54), (0, 54))
+        ridge(roles["primaryText"], (14, 24), (19, 18), (23, 21), (35, 10), (43, 16),
+              (49, 22), (41, 17), (39, 19), (36, 15), (32, 21), (31, 19), (24, 24), (20, 20))
+        ctx.rectangle(0, 37, 100, 17)
+        ctx.set_source_rgb(*rgb(swatches[3]))
+        ctx.fill()
+        for i in range(7):
+            ctx.rectangle(63 + i % 3, 37 + i, 7 - i * .6, .6)
+        ctx.set_source_rgb(*rgb(roles["graphicAccent"]))
+        ctx.fill()
+        for side in (1, -1):
+            ctx.save()
+            if side < 0:
+                ctx.translate(100, 0)
+                ctx.scale(-1, 1)
+            ridge(swatches[1], (0, 27), (15, 32), (32, 36), (49, 37), (0, 40))
+            ridge(swatches[1], (0, 39), (16, 41), (31, 46), (54, 54), (0, 54))
+            for i in range(25):
+                x = i * 1.3
+                y = 43 + .17 * i
+                ridge(swatches[1], (x - 2, y), (x, y - (8 + i * 7 % 9) * (1 - i / 35)), (x + 2, y))
+            ctx.restore()
+        ctx.restore()
+
+    width, height = widget.get_allocated_width(), widget.get_allocated_height()
+    scale = min(width / 288, (height - 24) / 116)
+    if scale <= 0:
+        return
+    ctx.save()
+    ctx.scale(scale, scale)
+    w = width / scale
+    rounded(ctx, .5, .5, w - 1, 115, 6)
+    ctx.clip()
+    ctx.set_source_rgb(*rgb(roles["appBackground"]))
+    ctx.paint()
+    caption("Live preview", 9, 17, 12)
+    panel(w - 65, 5, 58, 16, "selectedBackground", 8)
+    caption("Normal", w - 55, 16, 9, "selectedForeground")
+    panel(6, 26, w - 12, 84, "surface", 5)
+    panel(6, 26, 64, 84, "navigationBackground")
+    caption("Gallery", 14, 43, 11, "navigationText")
+    caption("Library", 14, 61, 9, "navigationText")
+    panel(10, 66, 55, 17, "selectedBackground")
+    caption("Albums", 14, 78, 9, "selectedForeground")
+    caption("Favorites", 14, 98, 9, "navigationText")
+    caption("Edit album", 75, 43, 11)
+    landscape(w - 185)
+    caption("Album name", w - 103, 59, 9, "secondaryText")
+    panel(w - 103, 64, 90, 17, "inputBackground")
+    caption("Weekend away", w - 98, 76, 9, "inputText")
+    panel(w - 59, 86, 46, 17, "primaryAction")
+    caption("Save", w - 49, 98, 10, "onPrimaryAction")
+    ctx.restore()
+    step = (width + 3) / 5
+    for i, value in enumerate(swatches):
+        rounded(ctx, i * step + .5, height - 14.5, step - 4, 14, 3)
+        ctx.set_source_rgb(*rgb(value))
         ctx.fill_preserve()
-        color("controlBorder")
+        ctx.set_source_rgba(.52, .55, .6, .65)
+        ctx.set_line_width(1)
         ctx.stroke()
 
 
@@ -387,99 +397,170 @@ class CompactOpacity(Gtk.Box):
             self.owner.get_application().redraw()
 
 
+def one_line(value):
+    return " ".join(value.splitlines())
+
+
 class ThemeManager(Gtk.Dialog):
     def __init__(self, toolbar):
         super().__init__(title="Add/remove themes", transient_for=toolbar.picker,
                          modal=True, destroy_with_parent=True)
         self.app = toolbar.app
+        self.app.style.dim_parent(self)
+        self.set_default_size(545, 520)
         self.close_button = self.add_button("_Close", Gtk.ResponseType.CLOSE)
         self.connect("response", lambda *_: self.destroy() if self.close_button.get_sensitive() else None)
+        self.connect("delete-event", lambda *_: not self.close_button.get_sensitive())
         box = self.get_content_area()
         box.set_border_width(16)
         box.set_spacing(10)
-        box.add(text("Add a theme or collection from a JSON file. Pacer skips existing IDs and leaves the original file unchanged."))
+        box.add(text("Your themes", "title-value"))
+        box.add(text("Add a JSON theme or collection. Pacer skips existing IDs and leaves the original file unchanged."))
+        commands = Gtk.Box(spacing=8)
         self.add_file = Gtk.Button.new_with_mnemonic("_Add themes…")
+        self.add_file.get_style_context().add_class("suggested-action")
         self.add_file.connect("clicked", self.choose)
-        box.add(self.add_file)
-        row = Gtk.Box(spacing=8)
-        self.listing = Gtk.ComboBoxText()
-        self.listing.get_accessible().set_name("Imported themes")
-        self.listing.get_cells()[0].set_property("ellipsize", Pango.EllipsizeMode.END)
-        row.pack_start(self.listing, True, True, 0)
-        self.remove_button = Gtk.Button.new_with_mnemonic("_Remove")
-        self.remove_button.connect("clicked", self.confirm)
-        row.add(self.remove_button)
-        box.add(row)
+        commands.add(self.add_file)
+        self.export_all = Gtk.Button.new_with_mnemonic("Export _whole collection…")
+        self.export_all.connect("clicked", self.export)
+        commands.add(self.export_all)
+        box.add(commands)
+        scroll = Gtk.ScrolledWindow(min_content_height=70)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.get_accessible().set_name("Imported themes")
+        self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=8)
+        scroll.add(self.rows)
+        box.pack_start(scroll, True, True, 0)
         self.notice = text("")
+        self.notice.get_accessible().set_role(Atk.Role.STATUSBAR)
         box.add(self.notice)
-        self.refresh("")
+        self.refresh(self.app.data["ThemeWarning"], rebuild=True)
 
-    def refresh(self, message):
+    def refresh(self, message, rebuild=False):
         themes = self.app.style.themes
-        selected = self.listing.get_active_id() or self.app.style.current
-        self.listing.remove_all()
-        for key, theme in themes.items():
-            self.listing.append(key, theme["Name"] + " (" + key + ")")
-        if themes and not self.listing.set_active_id(selected):
-            self.listing.set_active(0)
-        self.listing.set_sensitive(bool(themes))
-        self.remove_button.set_sensitive(bool(themes))
+        if rebuild:
+            for row in self.rows.get_children():
+                row.destroy()
+            self.removals = {}
+            if not themes:
+                self.rows.add(text("No themes added yet."))
+            for key, theme in themes.items():
+                row = Gtk.Box(spacing=8)
+                row.get_style_context().add_class("theme-item")
+                title = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+                identity = "{Name}, {Mode} ({Id})".format(**theme)
+                title.set_tooltip_text(identity)
+                for value, css in ((theme["Name"], "theme-name"), ("{Mode} · {Id}".format(**theme), "caption")):
+                    item = text(one_line(value), css)
+                    item.set_line_wrap(False)
+                    item.set_ellipsize(Pango.EllipsizeMode.END)
+                    title.add(item)
+                row.pack_start(title, True, True, 0)
+                export = Gtk.MenuButton(label="Export", valign=Gtk.Align.CENTER)
+                export.get_accessible().set_name("Export " + identity)
+                menu = Gtk.Menu()
+                actions = ("Export light and dark together…", "Export light and dark separately…") \
+                    if theme["Partner"] else ("Export theme…",)
+                for index, action in enumerate(actions):
+                    option = Gtk.MenuItem(label=action)
+                    option.connect("activate", self.export, theme, bool(index))
+                    menu.add(option)
+                menu.show_all()
+                export.set_popup(menu)
+                row.add(export)
+                remove = self.removals[key] = Gtk.Button(label="Remove…", valign=Gtk.Align.CENTER)
+                remove.get_accessible().set_name("Remove " + identity)
+                remove.connect("clicked", self.confirm, theme)
+                row.add(remove)
+                self.rows.add(row)
+            self.rows.show_all()
+        self.rows.set_sensitive(True)
+        self.export_all.set_sensitive(bool(themes))
         self.add_file.set_sensitive(True)
         self.close_button.set_sensitive(True)
-        self.notice.set_text(message or ("" if themes else "No themes added yet."))
+        self.add_file.grab_focus()
+        self.notice.set_text(message or "")
 
-    def submit(self, action, value):
-        self.add_file.set_sensitive(False)
-        self.close_button.set_sensitive(False)
-        self.remove_button.set_sensitive(False)
-        self.listing.set_sensitive(False)
-        self.notice.set_text("Updating themes…")
-        self.app.command(action, value)
+    def submit(self, action, *values):
+        for widget in (self.add_file, self.close_button, self.export_all, self.rows):
+            widget.set_sensitive(False)
+        self.notice.set_text("Exporting themes…" if action == "export-themes" else "Updating themes…")
+        self.app.command(action, *values)
+
+    def select_file(self, title, action, accept, name=None):
+        chooser = Gtk.FileChooserNative.new(title, self, action, accept, "_Cancel")
+        if action != Gtk.FileChooserAction.SELECT_FOLDER:
+            files = Gtk.FileFilter()
+            files.set_name("JSON files")
+            files.add_pattern("*.[jJ][sS][oO][nN]")
+            chooser.add_filter(files)
+        if name:
+            chooser.set_current_name(name)
+        try:
+            if self.app.style.run_modal(self, chooser) == Gtk.ResponseType.ACCEPT:
+                return chooser.get_filename()
+        finally:
+            chooser.destroy()
 
     def choose(self, button):
-        chooser = Gtk.FileChooserNative.new("Add themes", self, Gtk.FileChooserAction.OPEN, "_Add", "_Cancel")
-        files = Gtk.FileFilter()
-        files.set_name("JSON files")
-        files.add_pattern("*.[jJ][sS][oO][nN]")
-        chooser.add_filter(files)
-        if chooser.run() == Gtk.ResponseType.ACCEPT:
-            path = chooser.get_filename()
-            if path:
-                self.submit("import-themes", path)
-        chooser.destroy()
+        path = self.select_file("Add themes", Gtk.FileChooserAction.OPEN, "_Add")
+        if path:
+            self.submit("import-themes", path)
 
-    def confirm(self, button):
-        key = self.listing.get_active_id()
+    def export(self, button, theme=None, separate=False):
+        if separate:
+            path = self.select_file("Export light and dark separately", Gtk.FileChooserAction.SELECT_FOLDER, "_Export")
+        else:
+            path = self.select_file("Export themes", Gtk.FileChooserAction.SAVE, "_Export",
+                                    theme["FileName"] if theme else "Color themes.json")
+            if path and not path.lower().endswith(".json"):
+                path += ".json"
+        if path:
+            self.submit("export-themes", theme["Key"] if theme else "", path, "separate" if separate else "together")
+
+    def confirm(self, button, theme):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, destroy_with_parent=True,
                                    message_type=Gtk.MessageType.QUESTION,
-                                   text="Remove " + self.listing.get_active_text() + "?")
-        dialog.format_secondary_text("The original file stays unchanged." +
-                                     (" Pacer will use System Default." if key == self.app.style.current else ""))
+                                   text="Remove {Name} ({Mode})?".format(**theme))
+        dialog.format_secondary_text(theme["Id"] + "\nThe original file stays unchanged." +
+                                     (" Pacer will use System Default." if theme["Key"] == self.app.style.current else ""))
         dialog.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Remove", Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
-        if dialog.run() == Gtk.ResponseType.OK:
-            self.submit("remove-theme", key)
+        if self.app.style.run_modal(self, dialog) == Gtk.ResponseType.OK:
+            self.submit("remove-theme", theme["Id"])
         dialog.destroy()
 
 
 class Appearance(Gtk.Box):
-    def __init__(self, owner, app, themes):
+    def __init__(self, owner, app):
         super().__init__(spacing=6)
         self.owner, self.app = owner, app
         self.picker = None
         self.manager = None
-        self.themes = [dict(Id="system", Name="System Default", Description="Follow desktop colors and appearance.",
-                            Swatches=None)] + themes
+        self.choices = []
+        self.current_dark = False
         self.palette = IconButton("Color themes", self.open)
         icon = Gtk.DrawingArea(width_request=19, height_request=19)
         icon.connect("draw", draw_palette)
         self.palette.add(icon)
         self.add(self.palette)
-        self.toggle = IconButton("Switch appearance", lambda: app.command("theme", self.next_mode))
+        self.toggle = IconButton("Switch appearance", self.switch)
+        self.toggle.connect("button-press-event", self.reset)
         self.mode_icon = Gtk.DrawingArea(width_request=19, height_request=19)
         self.mode_icon.connect("draw", self.draw_mode)
         self.toggle.add(self.mode_icon)
         self.add(self.toggle)
+
+    def reset(self, button, event):
+        if event.button != 3:
+            return False
+        self.app.command("theme", "system")
+        return True
+
+    def switch(self):
+        active, state = Gtk.get_current_event_state()
+        reset = active and state & Gdk.ModifierType.SHIFT_MASK
+        self.app.command("theme", "system" if reset else self.next_mode)
 
     def draw_mode(self, widget, ctx):
         ink = widget.get_style_context().get_color(widget.get_state_flags())
@@ -508,35 +589,47 @@ class Appearance(Gtk.Box):
         ctx.stroke()
 
     def update(self, name):
-        theme = self.app.style.themes.get(name)
-        if theme and not self.app.style.contrast:
-            dark = theme["Dark"]
-        elif name == "system" or self.app.style.contrast:
-            dark = self.app.style.desktop_mode == "dark"
-        else:
-            dark = name == "dark"
-        self.current_dark = dark
-        target = "light" if dark else "dark"
-        self.next_mode = "system" if target == self.app.style.desktop_mode else target
-        action = "Switch to " + target + " mode"
-        if self.app.style.contrast:
-            self.next_mode = "system"
-            action = "Use system default"
+        style = self.app.style
+        theme = style.themes.get(name)
+        partner = style.themes.get(theme["Partner"]) if theme else None
+        changed = self.current_dark != style.dark
+        self.current_dark = style.dark
+        target = "light" if style.dark else "dark"
+        self.next_mode = partner["Key"] if partner else target
+        mode = "Dark" if style.dark else "Light"
+        source = ("system high contrast" if style.contrast else theme["Name"] if theme else
+                  "System Default" if name == "system" else "app preference")
+        state = f"{mode} mode ({source})"
+        action = "{Name} ({Mode})".format(**partner) if partner else target + " mode"
+        priority = " High contrast takes priority." if style.contrast else ""
         self.mode_icon.queue_draw()
-        self.toggle.set_tooltip_text(action)
-        self.toggle.get_accessible().set_name(action)
-        if self.picker:
-            for card in self.choices:
-                selected = card.key == name
-                card.preview.set_visible(card.key != "system" and not self.app.style.contrast)
-                card.check.set_text("✓" if selected else "")
-                with card.handler_block(card.handler):
-                    card.set_active(selected)
-            label = next((theme["Name"] for theme in self.themes if theme["Id"] == name), name.title())
-            self.status.set_text(label + " selected.")
+        self.toggle.set_tooltip_text(f"{state}. Click to switch to {action}. "
+                                     "Right-click or Shift-click to restore System Default." + priority)
+        self.toggle.get_accessible().set_name("App appearance, " + state)
+        if not self.picker:
+            return
+        for card in self.choices:
+            if changed and card.variant and card.theme["Dark"] != style.dark:
+                self.render(card, style.themes[card.theme["Partner"]])
+            self.mark(card)
+        if changed:
+            self.sort()
+        label = ("{Name} ({Mode})".format(**theme) if partner else theme["Name"] if theme else
+                 "System Default" if name == "system" else name.title() + " mode")
+        status = self.app.data["ThemeWarning"] or (label + " selected." + priority)
+        self.status.set_text(one_line(status))
+        self.status.set_tooltip_text(status)
+
+    def mark(self, card):
+        selected = card.key == self.app.style.current
+        card.preview.set_visible(card.key != "system" and not self.app.style.contrast)
+        card.check.set_text("✓" if selected else "")
+        with card.handler_block(card.handler):
+            card.set_active(selected)
 
     def closed(self, dialog):
         self.picker = None
+        self.choices = []
         if self.owner.get_visible():
             self.palette.grab_focus()
 
@@ -546,42 +639,48 @@ class Appearance(Gtk.Box):
             return
         dialog = Gtk.Dialog(title="Color themes", transient_for=self.owner, modal=True, destroy_with_parent=True)
         self.picker = dialog
+        self.app.style.dim_parent(dialog)
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
         monitor = self.owner.get_display().get_monitor_at_window(self.owner.get_window()).get_workarea()
-        self.normal_size = min(1040, int(monitor.width * .95)), min(820, int(monitor.height * .9))
-        self.compact_picker = len(self.themes) == 1
-        dialog.set_default_size(*((640, 310) if self.compact_picker else self.normal_size))
+        self.normal_size = min(1040, int(monitor.width * .95)), min(680, int(monitor.height * .9))
+        self.compact_picker = not self.app.style.themes
+        dialog.set_default_size(*((660, 238) if self.compact_picker else self.normal_size))
         done = Gtk.Button.new_with_mnemonic("_Done")
+        done.get_style_context().add_class("suggested-action")
         done.connect("clicked", lambda _: dialog.response(Gtk.ResponseType.CLOSE))
         dialog.connect("response", lambda *_: dialog.destroy())
         dialog.connect("destroy", self.closed)
         dialog.connect("key-press-event", self.key)
+        dialog.connect("focus", self.tab, done)
         box = dialog.get_content_area()
         box.set_border_width(16)
         box.set_spacing(6)
-        heading = Gtk.Box(spacing=16)
-        heading.add(text("Color themes", "title-value"))
+        self.heading = Gtk.Box(spacing=14)
+        self.heading.add(text("Color themes", "title-value"))
         self.hint = text("", "caption")
-        heading.add(self.hint)
-        box.add(heading)
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        box.pack_start(scroll, True, True, 6)
+        self.heading.add(self.hint)
+        box.add(self.heading)
+        self.scroll = Gtk.ScrolledWindow(min_content_height=90)
+        self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        box.pack_start(self.scroll, True, True, 6)
         self.grid = Gtk.Grid(column_homogeneous=True, column_spacing=14, row_spacing=14,
-                             margin_start=4, margin_end=10)
+                             margin_start=4, margin_end=10, valign=Gtk.Align.START)
         self.grid.get_accessible().set_name("Color themes")
         self.grid.get_style_context().add_class("themes")
-        scroll.add(self.grid)
+        self.scroll.add(self.grid)
         self.populate()
-        self.grid.connect("size-allocate", self.arrange)
+        dialog.connect("size-allocate", self.arrange)
         self.status = text("", "caption")
-        footer = Gtk.Box(spacing=8)
-        footer.pack_start(self.status, True, True, 0)
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        self.footer = Gtk.Box(spacing=8)
+        self.footer.pack_start(self.status, True, True, 0)
         self.manage = Gtk.Button.new_with_mnemonic("_Add/remove themes")
         self.manage.connect("clicked", self.open_manager)
-        footer.add(self.manage)
-        footer.add(done)
-        box.add(footer)
+        commands = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+        commands.add(self.manage)
+        commands.add(done)
+        self.footer.add(commands)
+        box.add(self.footer)
         box.show_all()
         self.update(self.app.style.current)
         current = next((item for item in self.choices if item.get_active()), self.choices[0])
@@ -589,83 +688,188 @@ class Appearance(Gtk.Box):
         dialog.show()
 
     def populate(self):
-        self.hint.set_text("Use Add/remove themes to import a JSON theme or collection." if len(self.themes) == 1
-                           else "Choose a theme to apply it immediately.")
-        if self.compact_picker and len(self.themes) > 1:
+        themes = self.app.style.themes
+        paired = any(t["Partner"] for t in themes.values())
+        self.hint.set_text("Use Add/remove themes to import a JSON theme or collection." if not themes else
+                           "Use the sun or moon to preview. Select a card to apply it." if paired else
+                           "Choose a theme to apply it immediately.")
+        if self.compact_picker and themes:
             self.compact_picker = False
             self.picker.resize(*self.normal_size)
-        for card in self.grid.get_children():
-            card.destroy()
+        # A library edit must preserve manual previews on surviving pairs.
+        overrides = {c.key for c in self.choices if c.variant and c.theme["Dark"] != self.current_dark}
+        for cell in self.grid.get_children():
+            cell.destroy()
         self.columns = 1
-        self.choices = [self.card(theme) for theme in self.themes]
+        self.choices = [self.card(dict(Key="system", Name="System Default", Mode="Automatic", Partner=None,
+                                       Description="Follow desktop colors and appearance."), -1)]
+        seen = set()
+        for index, theme in enumerate(themes.values()):
+            if theme["Key"] in seen:
+                continue
+            other = themes.get(theme["Partner"])
+            if other:
+                seen.add(other["Key"])
+                if theme["Dark"] != self.current_dark:
+                    theme, other = other, theme
+                if other["Key"] in overrides:
+                    theme = other
+            self.choices.append(self.card(theme, index))
         for i, card in enumerate(self.choices):
-            self.grid.attach(card, 0, i, 1, 1)
+            self.grid.attach(card.cell, 0, i, 1, 1)
+        self.sort()
         self.grid.show_all()
 
     def open_manager(self, button):
+        if self.manager:
+            self.manager.present()
+            return
         self.manager = ThemeManager(self)
-        self.manager.connect("destroy", lambda *_: setattr(self, "manager", None))
+        self.manager.connect("destroy", self.manager_closed)
         self.manager.show_all()
 
-    def catalog_changed(self, themes, error):
+    def manager_closed(self, *_):
+        self.manager = None
+        if self.picker:
+            self.manage.grab_focus()
+
+    def catalog_changed(self, themes, message):
         if themes is not None:
-            added = len(themes) - len(self.app.style.themes)
-            self.app.style.themes = {item["Id"]: item for item in themes}
-            self.themes[1:] = themes
+            self.app.style.themes = {item["Key"]: item for item in themes}
             if self.picker:
-                # Move focus off the card before replacing the grid.
                 self.picker.set_focus(self.manage)
                 self.populate()
-            message = "Theme removed." if added < 0 else "Added 1 theme." if added == 1 else f"Added {added} themes."
-        else:
-            message = error
         if self.manager:
-            self.manager.refresh(message)
+            self.manager.refresh(message or ("Theme removed." if themes is not None else "Export complete."),
+                                 rebuild=themes is not None)
 
-    def arrange(self, grid, rect):
-        # Change cell coordinates in place so focus survives resizing and font changes.
-        em = grid.create_pango_layout("M").get_pixel_size()[0]
-        columns = max(1, min(3, (rect.width + 14) // max(300, 20 * em)))
-        if columns == self.columns:
+    def arrange(self, dialog, rect):
+        # Resize after allocation. GTK 3 ignores grid resize requests during it.
+        GLib.idle_add(self.reflow, dialog, rect.width)
+
+    def reflow(self, dialog, width):
+        if dialog != self.picker:
             return
-        self.columns = columns
-        grid.child_set_property(self.choices[0], "width", columns)
-        for i, card in enumerate(self.choices[1:]):
-            grid.child_set_property(card, "left-attach", i % columns)
-            grid.child_set_property(card, "top-attach", 1 + i // columns)
+        em = self.grid.create_pango_layout("M").get_pixel_size()[0]
+        narrow = width < max(540, 46 * em)
+        for box in (self.heading, self.footer):
+            box.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
+        self.heading.set_spacing(4 if narrow else 14)
+        columns = max(1, min(3, (width - 40) // max(300, 20 * em)))
+        if columns != self.columns:
+            self.columns = columns
+            self.position_cards()
+        focus = self.picker.get_focus()
+        for card in self.choices:
+            if focus and focus in (card, card.variant):
+                rect = card.cell.get_allocation()
+                self.scroll.get_vadjustment().clamp_page(rect.y, rect.y + rect.height)
+                break
 
-    def card(self, theme):
+    def sort(self):
+        self.choices[1:] = sorted(self.choices[1:], key=lambda c: (locale.strxfrm(c.name.get_text().casefold()), c.index))
+        self.position_cards()
+
+    def position_cards(self):
+        # Move the cells in place so the active control keeps focus.
+        self.grid.child_set_property(self.choices[0].cell, "width", self.columns)
+        for i, card in enumerate(self.choices[1:]):
+            self.grid.child_set_property(card.cell, "left-attach", i % self.columns)
+            self.grid.child_set_property(card.cell, "top-attach", 1 + i // self.columns)
+
+    def card(self, theme, index):
         card = Gtk.ToggleButton()
-        card.key = theme["Id"]
-        system = card.key == "system"
-        mode = "Automatic" if system else "Dark" if theme["Dark"] else "Light"
-        card.get_accessible().set_name(theme["Name"] + ", " + mode)
-        card.get_accessible().set_description(theme["Description"])
-        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        card.get_style_context().add_class("theme-card")
+        card.cell, card.index, card.variant = card, index, None
+        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         card.add(details)
-        card.preview = ThemeSample(margin_bottom=4)
+        card.preview = Gtk.DrawingArea(height_request=140, hexpand=True)
         card.preview.set_has_window(False)
-        if not system:
-            card.preview.connect("draw", draw_preview, theme)
+        if index >= 0:
+            card.preview.connect("draw", lambda widget, ctx: draw_preview(widget, ctx, card.theme))
         details.add(card.preview)
         title = Gtk.Box(spacing=8)
         details.add(title)
-        if system:
-            title.add(Gtk.Image.new_from_icon_name("computer-symbolic", Gtk.IconSize.BUTTON))
-        title.add(text(theme["Name"], "theme-name"))
-        description = text(theme["Description"], "caption")
-        if system:
-            title.pack_start(description, True, True, 0)
-        else:
-            badge = text(mode, "theme-badge")
-            badge.set_valign(Gtk.Align.CENTER)
-            title.add(badge)
-            details.add(description)
+        card.name = text("", "theme-name")
+        card.name.set_line_wrap(False)
+        card.name.set_ellipsize(Pango.EllipsizeMode.END)
+        card.description = text("", "caption")
         card.check = Gtk.Label(width_request=22, height_request=22, valign=Gtk.Align.CENTER)
         card.check.get_style_context().add_class("theme-check")
-        title.pack_end(card.check, False, False, 0)
+        if index == -1:
+            title.add(Gtk.Image.new_from_icon_name("computer-symbolic", Gtk.IconSize.BUTTON))
+            title.add(card.name)
+            title.pack_start(card.description, True, True, 0)
+        else:
+            title.pack_start(card.name, True, True, 0)
+            if not theme["Partner"]:
+                badge = text(theme["Mode"], "theme-badge")
+                badge.set_valign(Gtk.Align.CENTER)
+                title.add(badge)
+            details.add(card.description)
+        title.add(card.check)
+        if theme["Partner"]:
+            # Sibling buttons share a measured slot without nesting focus or click targets.
+            card.cell = Gtk.Overlay()
+            card.cell.add(card)
+            card.variant = Gtk.Button(always_show_image=True)
+            card.variant.get_style_context().add_class("theme-variant")
+            card.variant.connect("clicked", self.preview, card)
+            slot = Gtk.Box()
+            title.add(slot)
+            size = Gtk.SizeGroup.new(Gtk.SizeGroupMode.BOTH)
+            size.add_widget(slot)
+            size.add_widget(card.variant)
+            card.cell.add_overlay(card.variant)
+            card.cell.connect("get-child-position", self.position_variant, slot)
+        self.render(card, theme)
         card.handler = card.connect("clicked", self.changed)
         return card
+
+    @staticmethod
+    def position_variant(overlay, button, rect, slot):
+        # Both no-window widgets share coordinates, even before realization.
+        box, cell = slot.get_allocation(), overlay.get_allocation()
+        rect.x, rect.y = box.x - cell.x, box.y - cell.y
+        rect.width, rect.height = box.width, box.height
+        return True
+
+    def render(self, card, theme):
+        card.key, card.theme = theme["Key"], theme
+        card.name.set_text(one_line(theme["Name"]))
+        card.description.set_text(one_line(theme["Description"]))
+        caption = "{Name} ({Mode})".format(**theme)
+        card.get_accessible().set_name(caption)
+        card.get_accessible().set_description(theme["Description"])
+        card.set_tooltip_text((caption + "\n" + theme["Description"]).rstrip())
+        card.preview.queue_draw()
+        if card.variant:
+            icon = "weather-clear-night-symbolic" if theme["Dark"] else "weather-clear-symbolic"
+            card.variant.set_label(theme["Mode"])
+            card.variant.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+            other = self.app.style.themes[theme["Partner"]]
+            hint = "Preview {Name} ({Mode}). Select the card to apply it.".format(**other)
+            card.variant.get_accessible().set_name(hint)
+            card.variant.set_tooltip_text(hint)
+
+    def preview(self, button, card):
+        self.render(card, self.app.style.themes[card.theme["Partner"]])
+        self.mark(card)
+        self.sort()
+
+    def tab(self, dialog, direction, done):
+        # GTK's geometry traversal can enter an overlay before its card.
+        if direction not in (Gtk.DirectionType.TAB_FORWARD, Gtk.DirectionType.TAB_BACKWARD):
+            return False
+        items = [item for card in self.choices for item in (card, card.variant) if item]
+        items.extend([self.manage, done])
+        current = dialog.get_focus()
+        if current not in items:
+            return False
+        step = 1 if direction == Gtk.DirectionType.TAB_FORWARD else -1
+        target = items[(items.index(current) + step) % len(items)]
+        target.grab_focus()
+        return dialog.get_focus() == target
 
     def changed(self, card):
         # System Default may be a fallback for a missing saved theme.

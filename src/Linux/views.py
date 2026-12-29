@@ -414,7 +414,7 @@ class Widget(Gtk.ApplicationWindow):
 
 
 class Dashboard(Gtk.ApplicationWindow):
-    def __init__(self, app, themes):
+    def __init__(self, app):
         super().__init__(application=app, title=TITLE)
         self.set_resizable(False)
         scroll = Gtk.ScrolledWindow()
@@ -471,7 +471,7 @@ class Dashboard(Gtk.ApplicationWindow):
         main.add(Gtk.Separator())
         settings = Gtk.Box(spacing=6)
         self.settings = SettingsButton(self, app)
-        self.theme = Appearance(self, app, themes)
+        self.theme = Appearance(self, app)
         settings.add(self.settings)
         settings.add(self.theme)
         main.add(row(label("Settings"), settings))

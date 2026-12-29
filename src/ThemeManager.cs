@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -20,7 +21,8 @@ namespace Pacer
         readonly Action<bool> refresh;
         readonly StackPanel list, confirm;
         readonly TextBlock status;
-        readonly Button add;
+        readonly Button add, export, close;
+        bool reading;
         Theme pending;
 
         internal ThemeManager(Window owner, Appearance appearance, Action<bool> refresh)
@@ -35,6 +37,11 @@ namespace Pacer
             confirm = (StackPanel)Window.FindName("Confirm");
             status = (TextBlock)Window.FindName("Status");
             add = (Button)Window.FindName("Import");
+            close = (Button)Window.FindName("Close");
+            close.Click += delegate { Window.Close(); };
+            export = (Button)Window.FindName("ExportAll");
+            export.Click += delegate { ChooseExport(null, false); };
+            Window.Closing += (sender, args) => { if (reading) args.Cancel = true; };
             add.Click += async delegate {
                 var chooser = new OpenFileDialog { Title = "Add themes", Filter = "JSON files (*.json)|*.json" };
                 if (chooser.ShowDialog(Window) == true) await Import(chooser.FileName);
@@ -44,10 +51,15 @@ namespace Pacer
                 bool active = appearance.Active == pending;
                 string error = appearance.Catalog.Remove(pending.Id);
                 if (error == null) refresh(active);
-                Reset(error ?? "Theme removed.");
+                Reset(error ?? (active ? "Theme removed. Restored System Default." : "Theme removed."));
             };
             Window.PreviewKeyDown += delegate(object sender, KeyEventArgs args) {
-                if (args.Key == Key.Escape && pending != null) { args.Handled = true; Reset(); }
+                if (args.Key == Key.Escape)
+                {
+                    args.Handled = true;
+                    if (pending != null) Reset();
+                    else Window.Close();
+                }
                 if (args.Key == Key.Q && Keyboard.Modifiers == ModifierKeys.Control) Application.Current.Shutdown();
             };
             Window.SourceInitialized += delegate { Style(); };
@@ -58,7 +70,7 @@ namespace Pacer
         internal void Show()
         {
             appearance.Changed += Style;
-            try { Window.ShowDialog(); }
+            try { appearance.ShowDialog(Window); }
             finally { appearance.Changed -= Style; }
         }
 
@@ -76,43 +88,120 @@ namespace Pacer
 
         internal async Task Import(string path)
         {
-            list.IsEnabled = add.IsEnabled = false;
-            status.Text = "Reading themes...";
-            var incoming = await Task.Run(() => ThemeCatalog.ReadImport(path));
-            if (!Window.IsVisible) return;
-            int before = appearance.Catalog.Themes.Count;
-            string error = appearance.Catalog.Import(incoming);
-            if (error == null) refresh(false);
-            int added = appearance.Catalog.Themes.Count - before;
-            Reset(error ?? (added == 1 ? "Added 1 theme." : "Added " + added + " themes.") +
-                (added < incoming.Themes.Count ? " Skipped existing IDs." : ""));
+            if (reading || pending != null) return;
+            reading = true;
+            list.IsEnabled = add.IsEnabled = export.IsEnabled = close.IsEnabled = false;
+            status.Text = "Reading themes…";
+            try
+            {
+                var incoming = await Task.Run(() => ThemeCatalog.ReadImport(path));
+                if (!Window.IsVisible) return;
+                string error = appearance.Catalog.Import(incoming);
+                if (error == null) refresh(false);
+                Reset(error ?? appearance.Catalog.ImportStatus);
+            }
+            finally { reading = false; }
+        }
+
+        sealed class FolderOwner : System.Windows.Forms.IWin32Window
+        {
+            public IntPtr Handle { get; set; }
+        }
+
+        void ChooseExport(Theme theme, bool separate)
+        {
+            string path;
+            if (separate)
+            {
+                using (var folder = new System.Windows.Forms.FolderBrowserDialog {
+                    Description = "Export light and dark separately" })
+                {
+                    var owner = new FolderOwner { Handle = new WindowInteropHelper(Window).Handle };
+                    if (folder.ShowDialog(owner) != System.Windows.Forms.DialogResult.OK) return;
+                    path = folder.SelectedPath;
+                }
+            }
+            else
+            {
+                var dialog = new SaveFileDialog {
+                    Title = theme == null ? "Export whole collection" :
+                        appearance.Catalog.Partner(theme) == null ? "Export theme" : "Export light and dark together",
+                    Filter = "JSON files (*.json)|*.json", DefaultExt = ".json",
+                    FileName = theme == null ? "Pacer themes.json" : ThemeCatalog.DefaultFileName(theme),
+                    // Export creates new files only. Do not promise an overwrite in the dialog.
+                    OverwritePrompt = false
+                };
+                if (dialog.ShowDialog(Window) != true) return;
+                path = dialog.FileName;
+            }
+            Export(path, theme, separate);
+        }
+
+        internal void Export(string path, Theme theme, bool separate)
+        {
+            status.Text = appearance.Catalog.Export(path, theme, separate) ??
+                (theme == null ? "Exported whole collection." : separate ? "Exported two files." : "Exported theme.");
+            status.ToolTip = status.Text;
+        }
+
+        void ConfigureExport(FrameworkElement row, Theme theme)
+        {
+            var button = (Button)row.FindName("Export");
+            var menu = new ContextMenu();
+            menu.Resources.MergedDictionaries.Add(Window.Resources);
+            row.ContextMenu = menu;
+            bool paired = appearance.Catalog.Partner(theme) != null;
+            var together = new MenuItem { Header = paired ? "Export light and dark together…" : "Export theme…" };
+            together.Click += delegate { ChooseExport(theme, false); };
+            menu.Items.Add(together);
+            if (!paired)
+            {
+                button.Click += delegate { ChooseExport(theme, false); };
+                return;
+            }
+            var separate = new MenuItem { Header = "Export light and dark separately…" };
+            separate.Click += delegate { ChooseExport(theme, true); };
+            menu.Items.Add(separate);
+            button.Click += delegate {
+                menu.PlacementTarget = button;
+                menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                menu.IsOpen = true;
+                together.Focus();
+            };
         }
 
         void Reset(string message = null)
         {
             pending = null;
             confirm.Visibility = Visibility.Collapsed;
-            list.IsEnabled = add.IsEnabled = true;
+            list.IsEnabled = add.IsEnabled = close.IsEnabled = true;
+            export.IsEnabled = appearance.Catalog.Themes.Count > 0;
             list.Children.Clear();
             foreach (var theme in appearance.Catalog.Themes)
             {
                 var row = (FrameworkElement)((DataTemplate)Window.FindResource("ThemeRow")).LoadContent();
-                row.DataContext = new { theme.Name, theme.Id, Action = "Remove " + theme.Name + " (" + theme.Id + ")" };
+                string label = theme.Name + ", " + theme.Mode + " (" + theme.Id + ")";
+                row.DataContext = new { theme.Name, Id = theme.Mode + " · " + theme.Id,
+                    Action = "Remove " + label, ExportAction = "Export " + label };
+                ConfigureExport(row, theme);
                 var button = (Button)row.FindName("Request");
                 button.Click += delegate { Confirm(theme); };
                 list.Children.Add(row);
             }
             status.Text = message ?? (list.Children.Count == 0 ? "No themes added yet." : "");
-            add.Focus();
+            status.ToolTip = status.Text;
+            if (Window.IsLoaded) add.Focus();
         }
 
         void Confirm(Theme theme)
         {
             pending = theme;
-            list.IsEnabled = add.IsEnabled = false;
+            list.IsEnabled = add.IsEnabled = export.IsEnabled = false;
             status.Text = "";
-            ((TextBlock)Window.FindName("Prompt")).Text = "Remove " + theme.Name + " (" + theme.Id + ")?" +
-                (theme == appearance.Active ? " Pacer will use System Default." : "");
+            var prompt = (TextBlock)Window.FindName("Prompt");
+            prompt.Text = "Remove “" + theme.Name + "” (" + theme.Mode + ") from your color themes?" +
+                (theme == appearance.Active ? " This will restore System Default." : "");
+            prompt.ToolTip = prompt.Text;
             confirm.Visibility = Visibility.Visible;
             ((Button)Window.FindName("Cancel")).Focus();
         }

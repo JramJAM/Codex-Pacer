@@ -29,7 +29,10 @@ def package():
     source = f"https://github.com/JramJAM/Codex-Pacer/archive/{os.environ['GITHUB_SHA']}.zip"
     if source not in guide or files["app/LICENSE"] != Path("LICENSE").read_bytes():
         raise ValueError("Source link or license does not match the release")
-    expected = {"app/LICENSE", "app/README.md"}
+    asset = "assets/JAM Themes.json"
+    if files["app/" + asset] != Path(asset).read_bytes():
+        raise ValueError("The bundled color themes differ from the reviewed defaults")
+    expected = {"app/LICENSE", "app/README.md", "app/" + asset}
     for image in re.findall(r"docs/screenshots/[A-Za-z0-9_-]+\.png", guide):
         expected.add("app/" + image)
         if files["app/" + image] != Path(image).read_bytes():

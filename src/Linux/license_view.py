@@ -88,6 +88,7 @@ class LicenseView:
             text = "Could not read app/LICENSE. Extract the complete download again."
         dialog = Gtk.Dialog(title=TITLE + " — License", transient_for=self.owner,
                             modal=True, resizable=True, destroy_with_parent=True)
+        self.owner.get_application().style.dim_parent(dialog)
         self.dialog = dialog
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
         area = self.owner.get_display().get_monitor_at_window(self.owner.get_window()).get_workarea()

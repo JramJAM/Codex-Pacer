@@ -18,12 +18,13 @@ trap 'rm -rf -- "$tmp"' EXIT
 set -- -warnaserror -define:LINUX -r:System.Web.Extensions -r:System.Drawing \
     src/AssemblyInfo.cs src/AllowanceTime.cs src/AppearanceChoice.cs src/Budget.cs src/CodexReader.cs \
     src/ModeChoice.cs src/OneTimeReset.cs src/PacingDisplay.cs src/Reading.cs src/RefreshPolicy.cs src/ResetInput.cs \
-    src/ThemeCatalog.cs src/ThemeLibrary.cs src/TrayHint.cs src/WeeklyPace.cs
+    src/ThemeCatalog.cs src/ThemeJson.cs src/ThemeLibrary.cs src/TrayHint.cs src/WeeklyPace.cs
 mcs "$@" -out:"$tmp/Pacer.Engine.dll" src/Linux/Engine.cs
-mkdir -p "$runtime" "$out/app/docs/screenshots"
+mkdir -p "$out/app/assets" "$runtime" "$out/app/docs/screenshots"
 for module in allowance appearance integration license_view pacer placement style views; do
     cp "src/Linux/$module.py" "$runtime/"
 done
+cp "assets/JAM Themes.json" "$out/app/assets/"
 cp LICENSE "$out/app/LICENSE"
 sed 's/\*\*App\>/**app/g' README.md > "$out/app/README.md"
 # Git archive expands the commit ID only for a committed snapshot.
@@ -40,7 +41,8 @@ chmod 755 "$out/jam-codex-pacer"
 mv "$tmp/Pacer.Engine.dll" "$runtime/Pacer.Engine.dll"
 printf '%s\n' "$out/jam-codex-pacer"
 if [ "$action" = test ]; then
-    mcs "$@" -out:"$tmp/Checks.exe" tests/linux/Checks.cs tests/ThemeCatalogTests.cs tests/BudgetTests.cs \
+    cmp "assets/JAM Themes.json" "$out/app/assets/JAM Themes.json"
+    mcs "$@" -define:TEST -out:"$tmp/Checks.exe" tests/linux/Checks.cs tests/ThemeCatalogTests.cs tests/BudgetTests.cs \
         tests/WeeklyPaceTests.cs tests/ForecastTests.cs tests/ReaderTests.cs
     mono "$tmp/Checks.exe" "$runtime/Pacer.Engine.dll"
     python3 -B tests/linux/check.py

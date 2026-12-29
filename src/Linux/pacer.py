@@ -93,7 +93,7 @@ class Pacer(Gtk.Application):
         self.style = Style(themes, self.redraw)
         self.widget = Widget(self)
         self.widget.set_mini(self.place.mini)
-        self.full = Dashboard(self, themes)
+        self.full = Dashboard(self)
         for window in (self.full, self.widget):
             window.set_icon_name("appointment-soon")
             window.connect("key-press-event", self.key)
@@ -371,8 +371,8 @@ class Pacer(Gtk.Application):
             self.allowance_saves.pop(0)(data)
         elif action == "reset":
             self.full.reset.saved(data["ResetError"])
-        elif action in ("import-themes", "remove-theme"):
-            self.full.theme.catalog_changed(data["Themes"], data["ThemeError"])
+        elif action in ("import-themes", "remove-theme", "export-themes"):
+            self.full.theme.catalog_changed(data["Themes"], data["ThemeError"] or data["ImportStatus"])
         stacking_changed = self.data is None or self.data["AlwaysOnTop"] != data["AlwaysOnTop"]
         if stacking_changed:
             self.full.set_keep_above(data["AlwaysOnTop"])
@@ -381,7 +381,7 @@ class Pacer(Gtk.Application):
         self.widget.set_locked(data["Locked"])
         self.data = data
         if not self.ready or self.style.current != data["Theme"]:
-            self.style.apply(data["Theme"])
+            self.style.apply(data["Theme"], animate=self.ready)
         else:
             self.redraw()
         if not self.ready:

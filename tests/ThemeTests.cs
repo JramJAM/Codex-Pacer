@@ -9,6 +9,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Input;
+using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using Json = System.Collections.Generic.Dictionary<string, object>;
 
 namespace Pacer
 {
@@ -27,9 +31,10 @@ namespace Pacer
         static void CheckAppearanceButton(Window window, bool dark)
         {
             var button = (Button)window.FindName("SwitchAppearance");
-            string action = dark ? "Switch to light mode" : "Switch to dark mode";
-            Check(button.IsEnabled && (string)button.ToolTip == action &&
-                System.Windows.Automation.AutomationProperties.GetName(button) == action &&
+            string help = AutomationProperties.GetHelpText(button);
+            Check(button.IsEnabled && help.Contains("Right-click or Shift-click") &&
+                ((string)button.ToolTip).Contains(help) &&
+                AutomationProperties.GetName(button).StartsWith("App appearance: " + (dark ? "Dark" : "Light")) &&
                 ((UIElement)window.FindName("MoonIcon")).IsVisible == dark &&
                 ((UIElement)window.FindName("SunIcon")).IsVisible != dark, "current mode and next action");
         }
@@ -60,25 +65,142 @@ namespace Pacer
                     Appearance.Contrast(fill, background) >= 1.2, name + " darker badge");
         }
 
-        internal static async Task FirstImport(Appearance appearance, Action<Window,string> capture)
+        static void Press(Window window, UIElement item, Key key)
+        {
+            var press = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, key)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            item.RaiseEvent(press);
+            Check(press.Handled, "keyboard " + key);
+        }
+
+        static ButtonBase Hit(Window window, FrameworkElement item)
+        {
+            var point = item.TranslatePoint(new Point(item.ActualWidth / 2, item.ActualHeight / 2), window);
+            var hit = window.InputHitTest(point) as DependencyObject;
+            while (hit != null && !(hit is ButtonBase)) hit = VisualTreeHelper.GetParent(hit);
+            return hit as ButtonBase;
+        }
+
+        static AppearanceOverlay[] Overlays(Window window)
+        {
+            var root = (UIElement)window.Content;
+            var layer = AdornerLayer.GetAdornerLayer(root);
+            return (layer.GetAdorners(root) ?? new Adorner[0]).OfType<AppearanceOverlay>().ToArray();
+        }
+
+        internal static async Task FirstImport(Appearance appearance, string directory, Action<Window,string> capture)
         {
             var dispatcher = Application.Current.Dispatcher;
             var showing = dispatcher.InvokeAsync(appearance.OpenThemes);
             await Task.Delay(180);
             var picker = appearance.Picker;
-            Check(picker.Choices.Children.Count == 1 && appearance.Active == null, "fresh library");
+            picker.Window.UpdateLayout();
+            var defaults = appearance.Catalog.Themes.ToArray();
+            var names = picker.Cards.Skip(1).Select(c => c.Current.Name).ToArray();
+            Check(defaults.Length == 26 && picker.Cards.Count == 14 && appearance.Active == null &&
+                picker.Cards[0].Option.IsChecked == true && !picker.Cards[0].Toggle.IsVisible &&
+                names.SequenceEqual(names.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)) &&
+                picker.Cards.Skip(1).All(c => c.Toggle.IsVisible && c.Toggle.Focusable &&
+                    c.Current.Dark == appearance.Dark && c.Alternate.Dark != appearance.Dark), "fresh paired library");
+            var first = picker.Cards[1];
+            Check(Hit(picker.Window, first.Option) == first.Option && Hit(picker.Window, first.Toggle) == first.Toggle,
+                "separate preview and apply targets");
+            var original = first.Current;
+            var other = first.Alternate;
+            Action preview = () => first.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            preview();
+            appearance.Apply();
+            Check(first.Current == other && appearance.Active == null && new AppearanceChoice(directory).ThemeId == null &&
+                picker.Cards[0].Option.IsChecked == true && AutomationProperties.GetName(first.Toggle).Contains(original.Mode),
+                "preview persists without applying");
+            if (!SystemParameters.HighContrast)
+            {
+                Press(picker.Window, first.Option, Key.Enter);
+                Check(first.Option.IsChecked == true && appearance.Active == other &&
+                    picker.Cards.Skip(1).All(c => c.Current.Dark == other.Dark), "applied mode propagated");
+                Check(Overlays(picker.Window.Owner).Any(o => o.Opacity == other.ScrimOpacity && !o.IsHitTestVisible) &&
+                    Overlays(picker.Window).Length == (SystemParameters.ClientAreaAnimation ? 1 : 0),
+                    "modal scrim and motion preference");
+                for (int i = 0; i < 40 && Overlays(picker.Window).Length != 0; i++) await Task.Delay(50);
+                Check(Overlays(picker.Window).Length == 0 && Overlays(picker.Window.Owner).Length == 1,
+                    "fade completed without obscuring the UI");
+                preview();
+                Check(first.Option.IsChecked == false && new AppearanceChoice(directory).ThemeId == other.Key &&
+                    ((TextBlock)picker.Window.FindName("Selection")).Text == other.Name + " (" + other.Mode + ") selected.",
+                    "hidden active variant keeps selection without check");
+                var toolbar = (Button)picker.Window.Owner.FindName("SwitchAppearance");
+                Check(AutomationProperties.GetHelpText(toolbar).Contains(original.Name + " (" + original.Mode + ")"),
+                    "partner in toolbar help");
+                appearance.ChangeAppearance(false);
+                Check(appearance.Active == original && new AppearanceChoice(directory).ThemeId == original.Key, "partner toggle");
+                var reset = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right)
+                    { RoutedEvent = UIElement.PreviewMouseRightButtonDownEvent };
+                toolbar.RaiseEvent(reset);
+                Check(reset.Handled && appearance.Active == null && !appearance.Manual.HasValue &&
+                    new AppearanceChoice(directory).ThemeId == null, "right-click reset");
+            }
+            for (int i = 0; i < 40 && Overlays(picker.Window).Length != 0; i++) await Task.Delay(50);
+            Check(Overlays(picker.Window).Length == 0, "rapid reset finished rendering");
             capture(picker.Window, "first-picker");
             var manage = (Button)picker.Window.FindName("Manage");
             var managing = dispatcher.InvokeAsync(() => manage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             await Task.Delay(160);
             var manager = picker.Manager;
             capture(manager.Window, "first-manager");
+            var list = (StackPanel)manager.Window.FindName("List");
+            var row = (FrameworkElement)list.Children[0];
+            Check(list.Children.Count == 26 && row.ContextMenu.Items.Count == 2, "per-variant management and pair exports");
+            var pair = Path.Combine(directory, "pair.json");
+            manager.Export(pair, original, false);
+            manager.Export(directory, original, true);
+            Check(ThemeCatalog.ReadImport(pair).Themes.Count == 2 &&
+                ThemeCatalog.ReadImport(Path.Combine(directory, original.Name + " Light.json")).Themes.Count == 1 &&
+                ThemeCatalog.ReadImport(Path.Combine(directory, original.Name + " Dark.json")).Themes.Count == 1, "pair files");
             await manager.Import("tests/themes.json");
-            Check(appearance.Active == null && picker.Choices.Children.Count > 1, "first import keeps system");
+            await manager.Import("tests/themes.json");
+            Check(appearance.Active == null && picker.Cards.Count == 20 && list.Children.Count == 32 &&
+                ((TextBlock)manager.Window.FindName("Status")).Text.Contains("Skipped 6"), "import keeps system, skips IDs");
+            var all = Path.Combine(directory, "all.json");
+            manager.Export(all, null, false);
+            Check(ThemeCatalog.ReadImport(all).Themes.Count == 32, "whole collection export");
+            // A user pair can have different names and deliberately low-contrast colors.
+            var variants = ((object[])((Json)ThemeJson.Parse(File.ReadAllText(pair)))["themes"]).Cast<Json>().ToArray();
+            for (int i = 0; i < variants.Length; ++i)
+            {
+                variants[i]["id"] = "variant-" + i;
+                variants[i]["pairedThemeId"] = "variant-" + (1 - i);
+                variants[i]["name"] = i == 0 ? "alpha" : "Zulu";
+                var swatches = (Json)variants[i]["swatches"];
+                foreach (var key in swatches.Keys.ToArray()) swatches[key] = "#777777";
+            }
+            string custom = Path.Combine(directory, "user-pair.json");
+            File.WriteAllText(custom, ThemeJson.Serialize(new Json { { "themes", variants } }));
+            await manager.Import(custom);
             manager.Window.Close();
             await managing;
+            var linked = picker.Cards.Single(c => c.Current != null && c.Current.Id.StartsWith("variant-"));
+            int last = picker.Cards.Count - 1;
+            Check(picker.Cards[appearance.Dark ? last : 1] == linked, "imported pair follows current mode");
+            linked.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(picker.Cards[appearance.Dark ? 1 : last] == linked && appearance.Active == null,
+                "preview reorders by displayed name without applying");
+            if (!SystemParameters.HighContrast)
+            {
+                Press(picker.Window, linked.Option, Key.Enter);
+                var paper = Token(picker.Window, "Surface");
+                Check(paper == Color.FromRgb(119, 119, 119) && appearance.Active.Roles["primaryText"] == paper &&
+                    Appearance.Contrast(Token(picker.Window, "Ink"), paper) >= 4.5 &&
+                    Appearance.Contrast(Token(picker.Window, "Focus"), paper) >= 3,
+                    "authored data untouched with legible text and focus");
+                Press(picker.Window, linked.Option, Key.Home);
+            }
             picker.Window.Close();
             await showing;
+            // Exercise the remaining dashboard and manager checks on a library of unpaired imports.
+            foreach (var variant in variants)
+                Check(appearance.Catalog.Remove((string)variant["id"]) == null, "remove custom variants");
+            foreach (var theme in defaults) Check(appearance.Catalog.Remove(theme.Id) == null, "remove bundled variant");
+            Check(ThemeCatalog.Load(directory).Themes.Count == 6, "intentional removals survive restart");
             // Let the owner regain keyboard focus before exercising its settings popup.
             await dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
@@ -93,20 +215,19 @@ namespace Pacer
             var showing = window.Dispatcher.InvokeAsync(() => palette.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             await Task.Delay(180);
             var picker = appearance.Picker;
-            var cards = picker.Choices.Children.Cast<RadioButton>().ToArray();
+            var cards = picker.Cards.Select(c => c.Option).ToArray();
             Check(cards.Length == catalog.Themes.Count + 1 && cards[0].IsChecked == true, "System Default");
-            Check(((ItemsControl)cards[0].Template.FindName("Colors", cards[0])).Visibility == Visibility.Collapsed,
-                "no custom swatches for system");
+            Check(picker.Cards[0].Current == null && picker.Cards.All(c => !c.Toggle.IsVisible), "unpaired cards");
             Check(System.Windows.Automation.AutomationProperties.GetName(palette) == "Color themes", "palette button");
             int columns = picker.Choices.ColumnDefinitions.Count;
-            Check(columns >= 1 && columns <= 3 && Grid.GetColumnSpan(cards[0]) == columns &&
-                Grid.GetRow(cards[1 + columns]) == 2, "system row and custom grid");
+            Check(columns >= 1 && columns <= 3 && Grid.GetColumnSpan(picker.Cards[0].Root) == columns &&
+                Grid.GetRow(picker.Cards[1 + columns].Root) == 2, "system row and custom grid");
             Action<Key, int> move = (key, index) =>
             {
                 var press = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(picker.Window), 0, key)
                     { RoutedEvent = Keyboard.PreviewKeyDownEvent };
                 cards.Single(c => c.IsChecked == true).RaiseEvent(press);
-                Check(press.Handled && cards[index].IsChecked == true && appearance.Active == cards[index].Tag,
+                Check(press.Handled && cards[index].IsChecked == true && appearance.Active == picker.Cards[index].Current,
                     "keyboard " + key);
             };
             move(Key.End, cards.Length - 1);
@@ -123,7 +244,8 @@ namespace Pacer
             {
                 foreach (var card in cards.Skip(1))
                 {
-                    var theme = (Theme)card.Tag;
+                    var entry = picker.Cards.Single(c => c.Option == card);
+                    var theme = entry.Current;
                     Click(card);
                     Check(appearance.Active == theme && card.IsChecked == true &&
                         cards.Count(x => x.IsChecked == true) == 1, "selection");
@@ -139,24 +261,24 @@ namespace Pacer
                     PaceDashboardTests.CheckModeColors(window);
                     ((RadioButton)window.FindName("DailyMode")).IsChecked = true;
                     card.ApplyTemplate();
-                    var preview = (ItemsControl)card.Template.FindName("Colors", card);
-                    Check(preview.Items.Cast<SolidColorBrush>().Select(b => b.Color).SequenceEqual(theme.Swatches) &&
-                        ((TextBlock)card.Template.FindName("Description", card)).Text == theme.Description, "preview");
-                    var miniature = (Viewbox)card.Content;
-                    var mark = (FrameworkElement)card.Template.FindName("Check", card);
+                    picker.Window.UpdateLayout();
+                    var sample = (StackPanel)((ContentPresenter)entry.Root.FindName("Preview")).Content;
+                    var preview = (UniformGrid)sample.Children[1];
+                    Check(preview.Children.Cast<Border>().Select(b => ((SolidColorBrush)b.Background).Color)
+                        .SequenceEqual(theme.Swatches) &&
+                        ((TextBlock)entry.Root.FindName("Description")).Text == theme.Description, "preview");
+                    var miniature = (Viewbox)sample.Children[0];
+                    var mark = (FrameworkElement)entry.Root.FindName("Check");
                     Check(miniature.IsVisible && !miniature.IsHitTestVisible && mark.IsVisible &&
                         ((TextBlock)picker.Window.FindName("Selection")).Text == theme.Name + " selected." &&
-                        System.Windows.Automation.AutomationProperties.GetName(card) == theme.Name, "selected card");
-                    foreach (var value in ThemeColors.Custom(theme))
-                    {
-                        Check(((SolidColorBrush)miniature.Resources[value.Key]).Color == value.Value, "local sample colors");
-                        Check(theme.Swatches.Contains(Token(window, value.Key)), "palette-only colors");
-                    }
-                    Check(card.Template.Triggers.OfType<Trigger>().Any(t => t.Property == UIElement.IsMouseOverProperty &&
-                        t.Setters.OfType<Setter>().Any(v => v.Property == TextBlock.TextDecorationsProperty)), "hover cue");
+                        AutomationProperties.GetName(card) == theme.Name + ", " + theme.Mode, "selected card");
+                    foreach (var value in theme.Roles)
+                        Check(((SolidColorBrush)miniature.Resources[value.Key]).Color == value.Value, "authored sample colors");
+                    Check(card.Template.Triggers.OfType<Trigger>().Any(t => t.Property == UIElement.IsMouseOverProperty),
+                        "hover cue");
                     cards[0].IsEnabled = false;
-                    var label = (TextBlock)cards[0].Template.FindName("Label", cards[0]);
-                    Check(((SolidColorBrush)label.Foreground).Color == Token(window, "Disabled"), "disabled label");
+                    var frame = (Border)cards[0].Template.FindName("Frame", cards[0]);
+                    Check(((SolidColorBrush)frame.BorderBrush).Color == Token(window, "Disabled"), "disabled card");
                     cards[0].IsEnabled = true;
                     Check(Appearance.Contrast(Token(window, "MeterColor"), Token(window, "Track")) >= 3,
                         "meter contrast");
@@ -237,13 +359,12 @@ namespace Pacer
             if (!SystemParameters.HighContrast)
             {
                 appearance.Select(null);
-                bool desktopDark = ((UIElement)window.FindName("MoonIcon")).IsVisible;
                 foreach (var theme in catalog.Themes.GroupBy(t => t.Dark).Select(group => group.First()))
                 {
                     var escape = window.Dispatcher.InvokeAsync(() =>
                     {
                         var modal = appearance.Picker;
-                        Click(modal.Choices.Children.Cast<RadioButton>().Single(c => c.Tag != null && ((Theme)c.Tag).Id == theme.Id));
+                        Click(modal.Cards.Single(c => c.Current == theme).Option);
                         var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(modal.Window), 0, Key.Escape)
                             { RoutedEvent = Keyboard.PreviewKeyDownEvent };
                         modal.Window.RaiseEvent(key);
@@ -255,8 +376,8 @@ namespace Pacer
                     ((Button)window.FindName("SwitchAppearance")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     CheckAppearanceButton(window, !theme.Dark);
                     var saved = new AppearanceChoice(directory);
-                    Check(saved.ThemeId == null && saved.Dark == (desktopDark != theme.Dark ? (bool?)null : !theme.Dark),
-                        "toggle exits custom theme and follows desktop when possible");
+                    Check(saved.ThemeId == null && saved.Dark == !theme.Dark,
+                        "unpaired toggle saves opposite manual mode");
                 }
                 appearance.Select(null);
             }
@@ -285,6 +406,10 @@ namespace Pacer
             Action<int> request = index => click((Button)((FrameworkElement)list.Children[index]).FindName("Request"));
             int count = list.Children.Count;
             Check(count == appearance.Catalog.Themes.Count && dialog.IsVisible, "personal themes only");
+            var single = Path.Combine(directory, "single.json");
+            manager.Export(single, appearance.Active, false);
+            Check(ThemeCatalog.ReadImport(single).Themes.Single().Id == appearance.Active.Id &&
+                ((FrameworkElement)list.Children[0]).ContextMenu.Items.Count == 1, "unpaired export");
             capture(dialog, "manage");
             request(0);
             click((Button)dialog.FindName("Cancel"));
@@ -296,7 +421,7 @@ namespace Pacer
             capture(dialog, "manage-confirm");
             click((Button)dialog.FindName("Remove"));
             Check(appearance.Active == null && new AppearanceChoice(directory).ThemeId == null &&
-                ((RadioButton)picker.Choices.Children[0]).IsChecked == true, "remove active restores system");
+                picker.Cards[0].Option.IsChecked == true, "remove active restores system");
             for (int remaining = count - 2; remaining > 0; --remaining)
             {
                 request(0);

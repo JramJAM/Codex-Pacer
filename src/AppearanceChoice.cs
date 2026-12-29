@@ -16,11 +16,20 @@ namespace Pacer
 
         public AppearanceChoice(string directory)
         {
-            file = Path.Combine(directory, "appearance.txt");
+            file = Path.Combine(directory, "appearance-v2.txt");
             try
             {
+                string legacy = Path.Combine(directory, "appearance.txt");
+                if (!File.Exists(file) && File.Exists(legacy))
+                {
+                    // Retire all previous palette IDs, even those reused by a new
+                    // import. Only native light/dark preferences survive migration.
+                    string old = new FileInfo(legacy).Length <= 160 ? File.ReadAllText(legacy).Trim() : "";
+                    Set(old == "light" ? false : old == "dark" ? true : (bool?)null);
+                    return;
+                }
                 string value = Read();
-                if (value.StartsWith("theme:", StringComparison.Ordinal)) ThemeId = value.Substring(6);
+                if (value.StartsWith("theme:", StringComparison.Ordinal)) ThemeId = Theme.PreferenceKey(value.Substring(6));
                 else if (value != "system") Dark = value == "dark";
             }
             catch (FormatException)
@@ -38,10 +47,11 @@ namespace Pacer
         {
             try
             {
-                if (new FileInfo(file).Length > 160) throw new FormatException();
+                if (new FileInfo(file).Length > ThemeCatalog.MaxBytes + 6) throw new FormatException();
                 string value = File.ReadAllText(file).Trim();
                 if (value == "dark" || value == "light" || value == "system" ||
-                    System.Text.RegularExpressions.Regex.IsMatch(value, @"^theme:[A-Za-z0-9_-]{1,128}$"))
+                    (value.StartsWith("theme:", StringComparison.Ordinal) && value.Length > 6 &&
+                     !char.IsWhiteSpace(value[6])))
                     return value;
                 throw new FormatException();
             }
@@ -51,11 +61,11 @@ namespace Pacer
 
         public void Set(bool? dark, Theme theme = null)
         {
-            ThemeId = theme == null ? null : theme.Id;
+            ThemeId = theme == null ? null : theme.Key;
             Dark = theme == null ? dark : null;
             try
             {
-                Save();
+                Save(theme);
                 Warning = null;
             }
             catch (Exception error)
@@ -65,13 +75,13 @@ namespace Pacer
             }
         }
 
-        void Save()
+        void Save(Theme theme)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temporary, ThemeId != null ? "theme:" + ThemeId :
+                File.WriteAllText(temporary, ThemeId != null ? "theme:" + theme.Id :
                     Dark == null ? "system" : Dark.Value ? "dark" : "light");
                 if (File.Exists(file))
                 {

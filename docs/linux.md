@@ -4,7 +4,7 @@ JAM Codex Pacer has one repository. The Windows build still uses [WPF and the Wi
 
 ## Build and run
 
-Use a clean checkout or the [byte-preserving archive procedure](build.md) when preparing sources on Windows. Run `./tools/build-linux.sh test` to check the personal theme library and verify that the engine contains no bundled JSON. Running the Python UI checks alone does not perform that binary check.
+Use a clean checkout or the [byte-preserving archive procedure](build.md) when preparing sources on Windows. Run `./tools/build-linux.sh test` to check the personal theme library and verify the separate collection in `app/assets/` matches the source. Running the Python UI checks alone does not perform that binary check.
 
 Use a graphical Linux session with a session D-Bus, or WSL 2 with WSLg. The development target tested here is Ubuntu 26.04 on x86-64 with Mono 6.14, Python 3.14, GTK 3.24, PyGObject and Pycairo. Use the distribution's Python so it can import the GTK bindings. On Ubuntu, the build and test dependencies can be installed with
 
@@ -74,6 +74,6 @@ To check the card’s native input area on X11, install `python3-xlib` and run `
 
 ## Color themes
 
-The GTK appearance toolbar and modal picker live in `src/Linux/appearance.py`. The palette button opens System Default and any personal themes. Use **Add/remove themes** beside **Done** to import a [schema 2 theme or collection](build.md#theme-resources) or confirm removal of an imported theme. Linux stores its copy in `themes.json` in the XDG preferences directory. Removing the active theme restores System Default. Clicking or using arrows, Home or End applies and saves immediately. Done and Escape keep the current choice. The sun/moon switch requests a GTK light or dark variant.
+Verify the [shared library and upgrade checks](build.md#theme-resources) in the XDG preferences directory. The managed engine loads the packaged collection relative to its own location. Start with 13 paired cards plus System Default. On upgrade, verify the old `themes.json` and `appearance.txt` stay intact and the independent `color-themes.json` and `appearance-v2.txt` retain subsequent edits.
 
-Show the current appearance, including for custom themes. The sun means light and the moon means dark. The tooltip and accessible name describe the opposite mode that clicking will activate. Use System Default when the requested mode matches the desktop. Remember the opposite mode across restarts. In high contrast, the button clears overrides while keeping contrast active.
+Repeat the [picker and toolbar checks](build.md#color-themes) with GTK on X11 and Wayland. System Default follows the desktop. High Contrast takes priority. Check keyboard preview, selection and focus after resizing, the per-variant management and export menus and the separate Compact Mode window.

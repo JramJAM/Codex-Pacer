@@ -7,6 +7,9 @@
 budget.txt
 allowance-time.txt
 appearance.txt
+appearance-v2.txt
+color-themes.json
+/app/assets/JAM Themes.json
 themes.json
 !tests/themes.json
 window.txt

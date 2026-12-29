@@ -138,6 +138,7 @@ class WeeklyReset(Gtk.EventBox):
         data = self.app.data
         dialog = Gtk.Dialog(title=item.get_label(), application=self.app, transient_for=self.get_toplevel(),
                             modal=True, resizable=False, destroy_with_parent=True)
+        self.app.style.dim_parent(dialog)
         self.picker = dialog
         dialog.get_style_context().add_class("reset-dialog")
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
@@ -622,6 +623,7 @@ class SettingsButton(Gtk.MenuButton):
         dialog = Gtk.Dialog(title="Daily allowance time", application=self.app,
                             transient_for=self.owner if self.owner.get_mapped() else None,
                             modal=True, destroy_with_parent=True)
+        self.app.style.dim_parent(dialog)
         self.picker = dialog
         dialog.get_style_context().add_class("reset-dialog")
         dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)

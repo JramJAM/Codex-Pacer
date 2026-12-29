@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Windows.UI.ViewManagement;
@@ -19,11 +20,13 @@ namespace Pacer
         readonly Button toggle;
         readonly AppearanceChoice choice;
         internal readonly ThemeCatalog Catalog;
-        bool dark;
+        bool dark, highContrast;
+        internal bool Dark { get { return dark; } }
+        internal bool? Manual { get { return choice.Dark; } }
         ThemeColors colors;
         internal event Action Changed;
         internal ThemePicker Picker { get; private set; }
-        internal Theme Active { get { return Catalog.Find(choice.ThemeId); } }
+        internal Theme Active { get { return Catalog.FromKey(choice.ThemeId); } }
 
         public Appearance(Window window, DashboardLayout layout, AppearanceChoice choice, ThemeCatalog catalog = null)
         {
@@ -32,7 +35,11 @@ namespace Pacer
             this.layout = layout;
             this.choice = choice;
             toggle = (Button)window.FindName("SwitchAppearance");
-            toggle.Click += delegate { Apply(true); };
+            toggle.Click += delegate { ChangeAppearance(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)); };
+            toggle.PreviewMouseRightButtonDown += (sender, e) => {
+                e.Handled = true;
+                ChangeAppearance(true);
+            };
             ((Button)window.FindName("OpenThemes")).Click += delegate { OpenThemes(); };
             window.IsVisibleChanged += delegate {
                 if (!window.IsVisible && Picker != null) Picker.Window.Close();
@@ -45,13 +52,44 @@ namespace Pacer
             Picker = new ThemePicker(window, this);
             Picker.Window.Closed += delegate { Picker = null; };
             Picker.Window.SourceInitialized += delegate { Apply(); };
-            Picker.Window.ShowDialog();
+            ShowDialog(Picker.Window);
             if (window.IsVisible) ((Button)window.FindName("OpenThemes")).Focus();
+        }
+
+        internal void ShowDialog(Window dialog)
+        {
+            // Keep modal dimming synchronized when a picker or system change restyles its owner.
+            var overlay = AppearanceOverlay.Attach(dialog.Owner);
+            Action dim = delegate {
+                var theme = highContrast ? null : Active;
+                if (overlay != null) overlay.Dim(theme);
+            };
+            dim();
+            Changed += dim;
+            try { dialog.ShowDialog(); }
+            finally
+            {
+                Changed -= dim;
+                if (overlay != null) overlay.Remove();
+            }
+        }
+
+        internal void ChangeAppearance(bool reset)
+        {
+            var other = reset ? null : Catalog.Partner(Active);
+            if (reset || other != null) Select(other);
+            else Choose(!dark, null);
         }
 
         internal void Select(Theme theme)
         {
-            choice.Set(null, theme);
+            Choose(null, theme);
+        }
+
+        void Choose(bool? mode, Theme theme)
+        {
+            if (choice.Dark != mode || Active != theme) AppearanceOverlay.Fade();
+            choice.Set(mode, theme);
             Apply();
         }
 
@@ -67,37 +105,40 @@ namespace Pacer
         internal static double Luminance(Color color) { return ThemeCatalog.Luminance(color); }
         internal static double Contrast(Color a, Color b) { return ThemeCatalog.Contrast(a, b); }
 
-        public void Apply(bool switchMode = false)
+        public void Apply()
         {
             var settings = new UISettings();
             bool contrast = SystemParameters.HighContrast;
             Color paper = contrast ? SystemColors.WindowColor : SystemColor(settings, UIColorType.Background);
             Color ink = contrast ? SystemColors.WindowTextColor : SystemColor(settings, UIColorType.Foreground);
             Color accent = contrast ? SystemColors.HighlightColor : SystemColor(settings, UIColorType.Accent);
-            Style(paper, ink, accent, contrast, settings.TextScaleFactor, switchMode);
+            Style(paper, ink, accent, contrast, settings.TextScaleFactor);
         }
 
-        internal void Style(Color paper, Color ink, Color accent, bool contrast, double scale, bool switchMode = false)
+        internal void Style(Color paper, Color ink, Color accent, bool contrast, double scale)
         {
             bool windowsDark = Luminance(paper) < Luminance(ink);
-            if (switchMode)
-            {
-                bool requested = !dark;
-                choice.Set(contrast || requested == windowsDark ? (bool?)null : requested);
-            }
-
+            highContrast = contrast;
+            if (contrast || !SystemParameters.ClientAreaAnimation) AppearanceOverlay.Stop();
             var system = ThemeColors.Windows(paper, ink, accent, contrast, windowsDark);
             var custom = contrast ? null : Active;
             dark = contrast ? windowsDark : custom != null ? custom.Dark : choice.Dark ?? windowsDark;
             colors = custom != null ? ThemeColors.Custom(custom) :
                 dark == windowsDark ? system : ThemeColors.Windows(ink, paper, accent, false, dark);
 
-            string action = contrast ? "Use system default" :
-                dark ? "Switch to light mode" : "Switch to dark mode";
+            var partner = Catalog.Partner(Active);
+            string source = contrast ? "Windows contrast theme" :
+                custom != null ? custom.Name : choice.Dark.HasValue ? "Manual" : "System Default";
+            string label = "App appearance: " + (dark ? "Dark" : "Light") + " (" + source + ")";
+            string target = partner != null ? partner.Name + " (" + partner.Mode + ")" :
+                dark ? "light mode" : "dark mode";
+            string help = "Click to switch to " + target + ". Right-click or Shift-click to restore System Default.";
+            if (contrast) help += " Windows contrast takes precedence.";
             ((UIElement)window.FindName("MoonIcon")).Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
             ((UIElement)window.FindName("SunIcon")).Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
-            toggle.ToolTip = action;
-            AutomationProperties.SetName(toggle, action);
+            toggle.ToolTip = label + "\n" + help;
+            AutomationProperties.SetName(toggle, label);
+            AutomationProperties.SetHelpText(toggle, help);
 
             string warning = choice.Warning;
             if (choice.ThemeId != null && Active == null)
@@ -113,7 +154,7 @@ namespace Pacer
             if (Picker != null)
             {
                 TitleBar(Picker.Window, custom, dark && !contrast);
-                Picker.Update(Active, choice.Dark, contrast, scale, warning ?? Catalog.Warning);
+                Picker.Update(contrast, scale, warning ?? Catalog.Warning);
             }
         }
 
@@ -125,7 +166,7 @@ namespace Pacer
 
         internal double StyleDialog(Window dialog)
         {
-            TitleBar(dialog, SystemParameters.HighContrast ? null : Active, dark && !SystemParameters.HighContrast);
+            TitleBar(dialog, highContrast ? null : Active, dark && !highContrast);
             return layout.TextScale;
         }
 
@@ -138,7 +179,7 @@ namespace Pacer
             if (handle == IntPtr.Zero) return;
             int mode = dark ? 1 : 0;
             int background = theme == null ? -1 : ColorRef(theme.Roles["navigationBackground"]);
-            int foreground = theme == null ? -1 : ColorRef(theme.Roles["navigationText"]);
+            int foreground = theme == null ? -1 : ColorRef(ThemeColors.Readable(theme, theme.Roles["navigationText"], theme.Roles["navigationBackground"]));
             int edge = theme == null ? -1 : ColorRef(theme.Roles["decorativeBorder"]);
             DwmSetWindowAttribute(handle, 20, ref mode, 4);
             DwmSetWindowAttribute(handle, 34, ref edge, 4);

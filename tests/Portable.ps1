@@ -12,6 +12,10 @@ if ((Get-ChildItem -LiteralPath $Directory -Force -Name) -cnotcontains 'app') { 
 $guide = Get-Content -Raw -LiteralPath $manual
 if (!$guide.Contains('app/README.md')) { throw 'Incorrect manual path.' }
 $repo = Split-Path $PSScriptRoot
+$defaults = Join-Path $Directory 'app\assets\JAM Themes.json'
+if ((Get-FileHash -LiteralPath $defaults).Hash -ne (Get-FileHash -LiteralPath (Join-Path $repo 'assets\JAM Themes.json')).Hash) {
+    throw 'Incorrect default theme collection.'
+}
 $license = Join-Path $Directory 'app\LICENSE'
 $expected = (Get-FileHash -LiteralPath (Join-Path $repo 'LICENSE')).Hash
 if ((Get-FileHash -LiteralPath $license).Hash -ne $expected -or !$guide.Contains('[MIT License with Commons Clause v1.0](LICENSE)') -or

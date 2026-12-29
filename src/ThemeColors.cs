@@ -8,9 +8,19 @@ using System.Windows.Media;
 
 namespace Pacer
 {
-    // Only the Windows path derives shades. Custom colors are always original swatches.
+    // Resolve legible UI colors without modifying the saved theme or its picker sample.
     internal sealed class ThemeColors : Dictionary<string, Color>
     {
+        internal static Color Readable(Theme theme, Color preferred, Color fill, double minimum = 4.5)
+        {
+            if (Appearance.Contrast(preferred, fill) >= minimum) return preferred;
+            foreach (var swatch in theme.Swatches)
+                if (Appearance.Contrast(swatch, fill) > Appearance.Contrast(preferred, fill)) preferred = swatch;
+            if (Appearance.Contrast(preferred, fill) >= minimum) return preferred;
+            return Appearance.Contrast(Colors.Black, fill) > Appearance.Contrast(Colors.White, fill) ?
+                Colors.Black : Colors.White;
+        }
+
         internal static ThemeColors Custom(Theme theme)
         {
             var r = theme.Roles;
@@ -30,6 +40,20 @@ namespace Pacer
                 {"OnWarning", r["warningForeground"]}, {"Elevated", r["elevatedSurface"]},
                 {"Graphic", r["graphicAccent"]}, {"Track", r["alternateSurface"]}
             };
+            colors["Ink"] = Readable(theme, colors["Ink"], colors["Surface"]);
+            colors["Secondary"] = Readable(theme, colors["Secondary"], colors["Surface"]);
+            foreach (var fill in new[] { "Card", "Elevated" })
+                if (Appearance.Contrast(colors["Ink"], colors[fill]) < 4.5 ||
+                    Appearance.Contrast(colors["Secondary"], colors[fill]) < 4.5)
+                    colors[fill] = colors["Surface"];
+            foreach (var fill in new[] { "Button", "Hover", "Pressed", "Accent", "Selected", "Warning" })
+                colors["On" + fill] = Readable(theme, colors["On" + fill], colors[fill]);
+            colors["InputText"] = Readable(theme, colors["InputText"], colors["Input"]);
+            colors["Focus"] = Readable(theme, colors["Focus"], colors["Surface"], 3);
+            colors["Disabled"] = Readable(theme, colors["Disabled"], colors["Card"], 3);
+            colors["SelectedBorder"] = Readable(theme, colors["SelectedBorder"], colors["Card"], 3);
+            colors["ControlBorder"] = Readable(theme, colors["ControlBorder"], colors["Card"], 1.1);
+
             // Dark schemes can already use their darkest swatch for the window.
             // In that case put the header on a lighter, readable theme surface.
             Color header = colors["Surface"], title = colors["Ink"];
@@ -50,7 +74,6 @@ namespace Pacer
                     text = r["navigationText"];
                 }
                 // Future collections may reuse the same navigation and surface colors.
-                // The catalog already validates the text/background pair for readability.
                 if (!Darker(badge, header))
                 {
                     bool darkSurface = Darker(colors["Surface"], colors["Ink"]);
@@ -58,7 +81,8 @@ namespace Pacer
                     badge = title = darkSurface ? colors["Surface"] : colors["Ink"];
                 }
             }
-            colors.SetHeader(header, title, badge, text, colors["ControlBorder"]);
+            colors.SetHeader(header, Readable(theme, title, header), badge, Readable(theme, text, badge),
+                colors["ControlBorder"]);
             // Keep the graphic accent intact. Choose a contrasting outline for the meter.
             Color meter = colors["Graphic"];
             if (Appearance.Contrast(meter, colors["Card"]) < 3 ||
@@ -67,11 +91,7 @@ namespace Pacer
             if (Appearance.Contrast(meter, colors["Card"]) < 3) meter = colors["Ink"];
             if (Appearance.Contrast(meter, colors["Track"]) < 3) colors["Track"] = colors["Card"];
             colors["MeterColor"] = meter;
-            Color sign = colors["Ink"];
-            foreach (Color swatch in theme.Swatches)
-                if (Appearance.Contrast(swatch, colors["Graphic"]) > Appearance.Contrast(sign, colors["Graphic"]))
-                    sign = swatch;
-            colors["OnGraphic"] = sign;
+            colors["OnGraphic"] = Readable(theme, colors["Ink"], colors["Graphic"], 3);
             return colors;
         }
 

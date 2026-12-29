@@ -102,7 +102,7 @@ namespace Pacer
         {
             if (dialog != null) return;
             dialog = LicenseDialog.Create(dashboard.Window, dashboard.Appearance);
-            try { dialog.ShowDialog(); }
+            try { dashboard.Appearance.ShowDialog(dialog); }
             finally { dialog = null; }
         }
     }

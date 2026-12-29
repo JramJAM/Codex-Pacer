@@ -25,7 +25,7 @@ try {
     if ($Test) {
         $file = Join-Path ([IO.Path]::GetTempPath()) ("PacerChecks-" + [guid]::NewGuid() + ".exe")
         try {
-            & "$fx\csc.exe" @refs @options /target:exe /main:Pacer.Checks "/out:$file" 'src\*.cs' 'tests\*.cs'
+            & "$fx\csc.exe" @refs @options /define:TEST /target:exe /main:Pacer.Checks "/out:$file" 'src\*.cs' 'tests\*.cs'
             if ($LASTEXITCODE) { throw "Test build failed." }
             & $file
             if ($LASTEXITCODE) { throw "Checks failed." }
@@ -51,6 +51,9 @@ try {
         if ($source -cmatch '/[0-9a-f]{40}\.zip$') {
             $guide += "`n[Download the source code for this build]($source)`n"
         }
+        $assets = Join-Path $manual 'assets'
+        [IO.Directory]::CreateDirectory($assets) | Out-Null
+        Copy-Item -LiteralPath 'assets\JAM Themes.json' -Destination $assets -Force
         Copy-Item -LiteralPath 'LICENSE' -Destination $manual -Force
         [IO.File]::WriteAllText((Join-Path $manual 'README.md'), $guide)
         $paths = [regex]::Matches((Get-Content -Raw -LiteralPath 'README.md'), 'docs/screenshots/[A-Za-z0-9_-]+\.png')
@@ -58,7 +61,11 @@ try {
         foreach ($path in $paths) {
             Copy-Item -LiteralPath $path.Value -Destination $images -Force
         }
-        if ($RootCopy) { Copy-Item -LiteralPath $exe -Destination '.\JAM Codex Pacer.exe' -Force }
+        if ($RootCopy) {
+            [IO.Directory]::CreateDirectory((Join-Path (Get-Location) 'app\assets')) | Out-Null
+            Copy-Item -LiteralPath 'assets\JAM Themes.json' -Destination '.\app\assets' -Force
+            Copy-Item -LiteralPath $exe -Destination '.\JAM Codex Pacer.exe' -Force
+        }
         Write-Output $exe
     }
 } finally {
