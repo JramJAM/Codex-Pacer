@@ -108,8 +108,20 @@ namespace Pacer
             var original = first.Current;
             var other = first.Alternate;
             Action preview = () => first.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var live = Token(picker.Window.Owner, "Graphic");
             preview();
             appearance.Apply();
+            picker.Window.UpdateLayout();
+            if (!SystemParameters.HighContrast)
+            {
+                var sample = (StackPanel)((ContentPresenter)first.Root.FindName("Preview")).Content;
+                var dashboard = (Viewbox)sample.Children[0];
+                var ring = (System.Windows.Shapes.Path)dashboard.FindName("Ring");
+                Check(((TextBlock)dashboard.FindName("StopPoint")).Text == "Stop at 52.8%" &&
+                    ((SolidColorBrush)ring.Stroke).Color == other.Roles["graphicAccent"] &&
+                    Token(picker.Window.Owner, "Graphic") == live, "preview recolors only the sample dashboard");
+                capture(picker.Window, "picker-preview");
+            }
             Check(Overlays(picker.Window).Length == 0, "card preview does not fade the window");
             Check(first.Current == other && appearance.Active == null && new AppearanceChoice(directory).ThemeId == null &&
                 picker.Cards[0].Option.IsChecked == true && AutomationProperties.GetName(first.Toggle).Contains(original.Mode),
@@ -273,8 +285,8 @@ namespace Pacer
                     Check(miniature.IsVisible && !miniature.IsHitTestVisible && mark.IsVisible &&
                         ((TextBlock)picker.Window.FindName("Selection")).Text == theme.Name + " selected." &&
                         AutomationProperties.GetName(card) == theme.Name + ", " + theme.Mode, "selected card");
-                    foreach (var value in theme.Roles)
-                        Check(((SolidColorBrush)miniature.Resources[value.Key]).Color == value.Value, "authored sample colors");
+                    foreach (var value in ThemeColors.Custom(theme))
+                        Check(((SolidColorBrush)miniature.Resources[value.Key]).Color == value.Value, "candidate dashboard colors");
                     Check(card.Template.Triggers.OfType<Trigger>().Any(t => t.Property == UIElement.IsMouseOverProperty),
                         "hover cue");
                     cards[0].IsEnabled = false;

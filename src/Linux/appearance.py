@@ -4,7 +4,6 @@
 """The GTK theme chooser shares the desktop catalog and saved appearance."""
 import locale
 import math
-import random
 import cairo
 from gi.repository import Atk, Gdk, GLib, Gtk, Pango
 from placement import OpacityPreference, directory
@@ -81,141 +80,91 @@ def rounded(ctx, x, y, w, h, r):
 
 
 def draw_preview(widget, ctx, theme):
-    """A fixed fictional album. Samples retain the authored swatches and roles."""
+    """A fictional dashboard. Never depend on the running account or selected theme."""
     roles = theme["Roles"]
-    swatches = theme["Swatches"]
 
-    def rgb(value):
-        return tuple(channel / 255 for channel in bytes.fromhex(value[1:]))
+    def color(key):
+        value = Gdk.RGBA()
+        value.parse(roles.get(key, key))
+        Gdk.cairo_set_source_rgba(ctx, value)
 
-    def panel(x, y, width, height, key, radius=4):
-        rounded(ctx, x, y, width, height, radius)
-        ctx.set_source_rgb(*rgb(roles[key]))
+    def panel(x, y, width, height, r, key):
+        rounded(ctx, x, y, width, height, r)
+        color(key)
         ctx.fill()
 
-    def caption(value, x, baseline, size, key="primaryText"):
-        ctx.set_source_rgb(*rgb(roles[key]))
-        ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    def caption(value, x, baseline, size, key="primaryText", bold=False):
+        color(key)
+        ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL,
+                             cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
         ctx.set_font_size(size)
         ctx.move_to(x, baseline)
         ctx.show_text(value)
-
-    def landscape(width):
-        # Draw the album cover in Theme Builder's 600 by 300 coordinate space.
-        # A local seed keeps the stars, reflections and trees fixed on redraw.
-        rand = random.Random(1945).random
-        colors = {name: rgb(value) for name, value in roles.items()}
-        colors.update({f"s{i}": rgb(value) for i, value in enumerate(swatches, 1)})
-
-        def fill(key, opacity=1):
-            ctx.set_source_rgba(*colors[key], opacity)
-            ctx.fill()
-
-        def gradient(top, bottom, *stops):
-            paint = cairo.LinearGradient(0, top, 0, bottom)
-            for offset, key in stops:
-                paint.add_color_stop_rgb(offset, *colors[key])
-            ctx.set_source(paint)
-            ctx.rectangle(0, top, 600, bottom - top)
-            ctx.fill()
-
-        def ridge(key, opacity, *points):
-            ctx.move_to(*points[:2])
-            for i in range(2, len(points), 2):
-                ctx.line_to(points[i], points[i+1])
-            fill(key, opacity)
-
-        def pines(x, count, step, y, scale):
-            for i in range(count):
-                ctx.save()
-                ctx.translate(x + step * i, y + i * .48)
-                size = scale * (.25 + rand() * .8) * (1 - .63 * i / count)
-                ctx.scale(size, size)
-                ridge("s2", 1, 0,-75, 6,-55, 3,-56, 9,-41, 5,-42, 12,-26, 7,-27, 15,-11,
-                      9,-12, 17,0, -17,0, -10,-11, -16,-10, -7,-29, -11,-29, -5,-45, -8,-45, -3,-57, -5,-57)
-                ctx.restore()
-
-        ctx.save()
-        ctx.translate(75, 49)
-        ctx.rectangle(0, 0, width, 54)
-        ctx.clip()
-        ctx.scale(width / 600, 54 / 300)
-        gradient(0, 211, (0, "alternateSurface"), (.63, "s4"), (1, "graphicAccent"))
-        for _ in range(43):
-            ctx.arc(rand() * 600, rand() * 108, rand() * .95 + .4, 0, math.tau)
-            fill("s1", .4 + rand() * .45)
-        ctx.save()
-        ctx.translate(410, 94)
-        ctx.scale(600 / width, 300 / 54)
-        ctx.arc(0, 0, min(width * .069, 54 * .17), 0, math.tau)
-        fill("graphicAccent")
-        ctx.restore()
-        ridge("s1", .37, 308,107, 345,104, 366,100, 387,102, 463,107)
-        ridge("s1", .37, 38,83, 95,76, 123,79, 172,83)
-        ridge("s4", 1, 0,156, 61,116, 128,158, 188,118, 231,144, 319,89, 356,126, 374,116, 408,141,
-              487,90, 509,101, 557,66, 600,83, 600,207, 0,207)
-        ridge("s5", .54, 0,164, 80,136, 148,171, 211,118, 234,139, 312,100, 292,134, 315,127,
-              345,161, 407,145, 468,111, 487,90, 501,121, 543,101, 600,53, 600,207, 0,207)
-        ridge("s5", 1, 0,178, 45,133, 73,141, 115,102, 137,119, 213,56, 238,81, 259,87,
-              292,120, 307,113, 387,170, 413,161, 458,191, 458,208, 0,208)
-        ridge("primaryText", 1, 82,132, 115,102, 137,119, 213,56, 238,81, 259,87, 292,120, 253,96,
-              249,106, 234,97, 221,81, 214,100, 205,94, 190,116, 191,105, 159,127, 157,116, 134,131,
-              118,113, 111,125, 106,121)
-        ridge("s4", .56, 213,56, 185,100, 157,116, 134,131, 163,98)
-        ridge("s2", .58, 0,130, 92,160, 128,151, 198,176, 220,168, 307,200, 325,205, 0,205)
-        ridge("s2", .58, 600,106, 562,99, 487,147, 464,142, 369,178, 332,196, 302,206, 600,206)
-        gradient(203, 300, (0, "s4"), (1, "s5"))
-        ridge("s5", .55, 0,203, 600,203, 547,218, 481,214, 388,241, 404,224, 358,219, 307,207,
-              272,226, 223,248, 180,229, 115,228, 0,274)
-        for _ in range(65):
-            ctx.rectangle(rand() * 600, 204 + rand() * 94, rand() * 52, rand() * 1.5)
-            fill("s1", .3)
-        for i in range(24):
-            ctx.rectangle(386 + rand() * 34, 205 + i * 3, rand() * 50, 2.3 - i * .07)
-            fill("graphicAccent", .9)
-        ridge("s2", 1, 0,171, 54,177, 99,193, 132,192, 186,203, 257,209, 0,215)
-        ridge("s2", 1, 600,139, 558,151, 533,166, 507,170, 466,186, 409,191, 361,200, 310,204, 600,205)
-        pines(0, 52, 4, 182, .9)
-        pines(600, 58, -4, 172, 1.05)
-        pines(0, 40, 4, 250, 1.13)
-        pines(600, 36, -4, 254, 1.22)
-        ridge("s2", 1, 0,214, 71,222, 153,254, 203,259, 277,288, 321,300, 0,300)
-        ridge("s2", 1, 600,226, 534,240, 501,264, 454,271, 388,300, 600,300)
-        ctx.restore()
 
     width, height = widget.get_allocated_width(), widget.get_allocated_height()
     scale = min(width / 288, (height - 24) / 116)
     if scale <= 0:
         return
     ctx.save()
+    ctx.translate((width - 288 * scale) / 2, 0)
     ctx.scale(scale, scale)
-    w = width / scale
-    rounded(ctx, .5, .5, w - 1, 115, 6)
+    rounded(ctx, .5, .5, 287, 115, 6)
     ctx.clip()
-    ctx.set_source_rgb(*rgb(roles["appBackground"]))
+    color("appBackground")
     ctx.paint()
-    caption("Live preview", 9, 17, 12)
-    panel(w - 65, 5, 58, 16, "selectedBackground", 8)
-    caption("Normal", w - 55, 16, 9, "selectedForeground")
-    panel(6, 26, w - 12, 84, "surface", 5)
-    panel(6, 26, 64, 84, "navigationBackground")
-    caption("Gallery", 14, 43, 11, "navigationText")
-    caption("Library", 14, 61, 9, "navigationText")
-    panel(10, 66, 55, 17, "selectedBackground")
-    caption("Albums", 14, 78, 9, "selectedForeground")
-    caption("Favorites", 14, 98, 9, "navigationText")
-    caption("Edit album", 75, 43, 11)
-    landscape(int(w - 185))
-    caption("Album name", w - 103, 59, 9, "secondaryText")
-    panel(w - 103, 64, 90, 17, "inputBackground")
-    caption("Weekend away", w - 98, 76, 9, "inputText")
-    panel(w - 59, 86, 46, 17, "primaryAction")
-    caption("Save", w - 49, 98, 10, "onPrimaryAction")
+    caption("Today's allowance", 10, 17, 12, bold=True)
+    panel(210, 5, 70, 16, 8, "primaryAction")
+    caption("5 days left", 218, 16, 9, "onPrimaryAction", True)
+    panel(146, 26, 134, 19, 4, "secondaryAction")
+    rounded(ctx, 146.5, 26.5, 133, 18, 4)
+    color("controlBorder")
+    ctx.set_line_width(1)
+    ctx.stroke()
+    panel(8, 26, 136, 19, 4, "selectedBackground")
+    caption("Daily Allowance", 35, 39, 9, "selectedForeground", True)
+    caption("Weekly Pace", 179, 39, 9, "onSecondaryAction")
+    panel(8, 49, 272, 60, 5, "surface")
+    ctx.set_line_width(4)
+    ctx.arc(44, 79, 25, 0, math.tau)
+    color("decorativeBorder")
+    ctx.stroke()
+    start = -math.pi / 2
+    ctx.arc(44, 79, 25, start, start + .77 * math.tau)
+    x, y = ctx.get_current_point()
+    color("primaryText")
+    ctx.set_line_width(6)
+    ctx.stroke_preserve()
+    color("graphicAccent")
+    ctx.set_line_width(4)
+    ctx.stroke()
+    ctx.arc(x, y, 5, 0, math.tau)
+    color("primaryAction")
+    ctx.fill()
+    color("onPrimaryAction")
+    ctx.set_line_width(1.5)
+    ctx.move_to(x-3, y)
+    ctx.rel_line_to(6, 0)
+    ctx.move_to(x, y-3)
+    ctx.rel_line_to(0, 6)
+    ctx.stroke()
+    caption("10.2", 28, 79, 12, bold=True)
+    caption("points left", 26, 89, 7)
+    caption("Stop at 52.8%", 86, 69, 13, bold=True)
+    caption("Weekly limit remaining", 86, 86, 9, "secondaryText")
+    caption("63%", 241, 86, 9, "secondaryText", True)
+    panel(85, 92, 183, 8, 4, "primaryText")
+    panel(86, 93, 181, 6, 3, "surface")
+    panel(86, 93, 181 * .63, 6, 3, "primaryAction")
     ctx.restore()
+    color("controlBorder")
+    ctx.set_line_width(1)
+    rounded(ctx, (width - 288 * scale) / 2 + .5, .5, 288 * scale - 1, 116 * scale - 1, 6)
+    ctx.stroke()
+
     step = (width + 3) / 5
-    for i, value in enumerate(swatches):
+    for i, value in enumerate(theme["Swatches"]):
         rounded(ctx, i * step + .5, height - 14.5, step - 4, 14, 3)
-        ctx.set_source_rgb(*rgb(value))
+        color(value)
         ctx.fill_preserve()
         ctx.set_source_rgba(.52, .55, .6, .65)
         ctx.set_line_width(1)

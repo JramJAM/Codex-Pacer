@@ -151,14 +151,11 @@ namespace Pacer
             StackPanel sample = null;
             if (theme != null)
             {
-                // A fixed miniature uses authored colors, even when live UI text needs a fallback.
+                // Resolve the candidate dashboard locally, without changing the active palette.
                 sample = new StackPanel { IsHitTestVisible = false };
                 var preview = (FrameworkElement)((DataTemplate)Window.FindResource("Sample")).LoadContent();
-                foreach (var role in theme.Roles)
+                foreach (var role in ThemeColors.Custom(theme))
                     preview.Resources[role.Key] = ThemeColors.Brush(role.Value);
-                var cover = new AlbumCover();
-                cover.Update(theme);
-                ((Border)preview.FindName("Landscape")).Child = cover;
                 sample.Children.Add(preview);
                 var swatches = new UniformGrid { Rows = 1, Height = 15, Margin = new Thickness(-1, 9, -1, 6) };
                 foreach (var value in theme.Swatches)

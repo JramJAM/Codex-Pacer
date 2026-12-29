@@ -566,15 +566,13 @@ def run():
         for i, color in enumerate(theme["Swatches"]):
             offset = (height - 8) * image.get_rowstride() + int((i + .5) * width / 5) * 4
             assert pixels[offset:offset+3] == bytes.fromhex(color[1:]), (theme["Name"], i)
-        # Probe the authored colors away from text, edges and rounded corners.
-        # Screen contrast corrections must never change the album example.
+        # Probe the tabs, balance bar and ring of the candidate dashboard.
         scale = min(width / 288, 1)
-        w = width / scale
-        for role, x, y in (("selectedBackground", 58, 73), ("selectedBackground", w-14, 12),
-                           ("inputBackground", w-20, 68), ("primaryAction", w-19, 94),
-                           ("navigationBackground", 60, 53), ("surface", 86, 31),
-                           ("graphicAccent", 75 + int(w-185) * 410 / 600, 66)):
-            offset = int(y * scale) * image.get_rowstride() + int(x * scale) * 4
+        left = (width - 288 * scale) / 2
+        for role, x, y in (("appBackground", 198, 10), ("selectedBackground", 20, 35),
+                           ("secondaryAction", 160, 35), ("surface", 80, 56),
+                           ("primaryAction", 132, 96), ("graphicAccent", 69, 79)):
+            offset = int(y * scale) * image.get_rowstride() + int(left + x * scale) * 4
             assert pixels[offset:offset+3] == bytes.fromhex(theme["Roles"][role][1:]), (theme["Name"], role)
 
     def check_fade():
@@ -2152,6 +2150,7 @@ def run():
         preview = apple.key
         assert original != preview and app.style.current == "system" and toolbar.choices[0].get_active()
         check_sample(apple.preview, apple.theme)
+        snapshot("picker-preview", toolbar.picker)
         yield from check_fade()
         assert toolbar.picker.child_focus(Gtk.DirectionType.TAB_FORWARD)
         assert toolbar.picker.get_focus() == toolbar.choices[2]
