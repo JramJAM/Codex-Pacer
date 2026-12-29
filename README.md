@@ -112,7 +112,7 @@ Pacer counts points already spent when it recalculates your daily target. A part
 
 If you expect a different reset this week, right-click the calendar icon beside **Weekly reset** on Windows or the **Weekly reset** label on Linux. Choose **Set One-Time Reset**. Pick a future date and local time, then select **Save**. You can also type a shortcut such as `tomorrow 4pm`.
 
-![Set One-Time Reset with January 4 selected and the local time set to 9:17 AM](docs/screenshots/reset.png)
+![Set One-Time Reset with January 5 selected and the local time set to 9:17 AM](docs/screenshots/reset.png)
 
 This changes Pacer’s calculations only. Codex still controls your actual reset and limits. Pacer returns to the regular schedule at the chosen time. To return sooner, reopen the same editor and choose **Clear**.
 
@@ -131,7 +131,7 @@ Choose **Mini** to replace the dashboard with just the ring and your points. Cho
 
 ![Linux Mini showing a Weekly Pace score of −1.9](docs/screenshots/linux-mini.png)
 
-![Linux compact card showing a suggested pause and the curved return arrow](docs/screenshots/linux-compact.png)
+![Linux Compact showing 11.3 points left, a stop point of 33.8% and the curved return arrow](docs/screenshots/linux-compact.png)
 
 On Linux, launch Pacer again to bring back the dashboard, even if the widget is minimized. A widget you opened with **Shift** stays open.
 
@@ -182,21 +182,40 @@ On Linux, snapping is available on X11. If the panel doesn’t tell Pacer where 
 
 ### Change the colors
 
-Use the **sun or moon** on the dashboard to switch between light and dark. A sun means light mode is active and a moon means dark mode is active. On Linux, your GTK theme needs to support the requested appearance.
+Open the **palette** on the dashboard. **System Default** follows your desktop. The 13 **JAM Themes** each have a light and a dark version on one card.
 
-Open the **palette** and choose **System Default** to follow your desktop. High contrast takes priority. You can also build a personal collection of themes. The examples below use sample themes.
+1. Use the **sun or moon on a card** to preview the other version. Look at the selected album, text field and Save button to see how the colors work together. Only the preview changes.
+2. Select the **card itself** to apply and save the version you see. The line at the bottom tells you which version is active, even if you preview its partner.
+3. Choose **Done** or press **Esc** to close the picker and keep your choice.
 
-1. Choose **Add/remove themes** beside **Done**.
-2. Choose **Add themes** and open a compatible JSON file containing one theme or a collection. Pacer saves a local copy, skips themes you already have and leaves the original file alone.
-3. Close the manager and select a preview to apply it immediately. Choose **Done** or press **Esc** to keep your choice.
+![Windows Color themes with Apple previewed in light colors while System Default stays selected](docs/screenshots/themes.png)
 
-![Theme manager showing the Add themes button and Remove buttons for sample themes](docs/screenshots/manager.png)
+With the keyboard, use **Tab** to focus a preview button and **Space** to switch its sample. On a card, **Enter** or **Space** applies it. The arrow keys, **Home** and **End** move between cards and apply the new selection.
 
-![Color themes with six imported examples and the Midnight preview selected](docs/screenshots/themes.png)
+![Linux Color themes showing the dark album previews, color swatches and separate preview buttons](docs/screenshots/linux-themes.png)
 
-Here’s the same daily reading with Midnight applied. To remove a theme, open **Add/remove themes**, choose **Remove** beside it and confirm. Removing the active theme returns Pacer to System Default.
+The **sun or moon on the dashboard** shows the current mode. Click it to switch to the other version of your theme. If there’s no partner, it switches to standard light or dark mode. Right-click or **Shift+click** it to return to **System Default**. High contrast takes priority over theme colors.
 
-![Daily Allowance showing 10.2 points left in the imported Midnight theme](docs/screenshots/custom.png)
+![Daily Allowance showing 10.2 points left with Blueberry Dark applied](docs/screenshots/custom.png)
+
+### Add, remove or share themes
+
+In **Color themes**, choose **Add/remove themes**. Each light or dark version has its own row.
+
+- **Add themes** opens a Theme Builder JSON file. Pacer copies new themes into your local collection, skips IDs you already have and leaves the original file alone. Close the manager and select a card to use it.
+- **Remove** asks for confirmation and removes just that version. Its partner can still be used on its own. Removing the active version returns Pacer to **System Default**.
+
+![Your themes showing Add themes, Export whole collection and separate Export and Remove buttons for each version](docs/screenshots/manager.png)
+
+Choose **Export whole collection** for a backup of all your themes. To share fewer themes, choose **Export** beside one version.
+
+| What you want | What to choose |
+| --- | --- |
+| One unpaired theme | Save the JSON file. On Linux, choose **Export theme** first. |
+| A linked pair in one file | Choose **Export light and dark together** and name the file. |
+| A linked pair in two files | Choose **Export light and dark separately** and pick a folder. Pacer saves both files in one step. |
+
+Use new filenames or an empty folder. Pacer protects existing files. You can open the exports in Theme Builder or use **Add themes** on another computer. Import both separate files to link the pair again.
 
 ## System Requirements
 
@@ -240,7 +259,9 @@ On either system, keep the launcher beside the **app** folder. You can read the 
 2. Extract the new download into a fresh folder. Launch it under the same user account on the same system to keep your plan and preferences.
 3. Turn automatic startup back on in **Settings** if you want it.
 
-Older versions included a collection of color schemes. Pacer now uses your own imports. If a previous selection is missing, Pacer follows your desktop. Choose **System Default** to clear the old selection or import a matching theme.
+**The first upgrade to JAM Themes replaces the old palette once.** You start with the same 13 pairs as a new installation. A previous custom selection returns to System Default. Your standard light or dark preference, daily plan and other settings stay in place.
+
+Pacer leaves the old `themes.json` and `appearance.txt` in your [settings folder](#startup-or-saved-settings-arent-working). To bring back previous imports, open `themes.json` with **Add themes**. Later launches and upgrades keep the additions, removals and choices you make in the new library.
 
 ## Troubleshooting
 
@@ -262,7 +283,9 @@ Open Codex on the same system and check that you’re signed in. On Linux, run `
 
 ### A theme won’t import
 
-Use a schema 2 JSON theme or collection. The file and the saved collection must each fit within 2 MiB. Check for duplicate theme IDs in the file. If an ID is already in your collection, Pacer skips it. To replace that theme, keep a copy of the original file, remove the old theme and import the updated one.
+Use a UTF-8 JSON theme or collection from Theme Builder. The file and the saved collection must each fit within 16 MiB. Each theme in the file needs a unique ID. Pacer ignores differences in capital letters when checking IDs. To replace a theme you already have, export a backup, remove that version and import the updated one.
+
+To restore missing built-in themes, open **Add themes** and select `app/assets/JAM Themes.json` from the extracted Pacer folder. This restores all missing versions and skips the ones you still have.
 
 ### Startup or saved settings aren’t working
 

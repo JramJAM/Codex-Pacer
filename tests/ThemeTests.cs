@@ -110,6 +110,7 @@ namespace Pacer
             Action preview = () => first.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             preview();
             appearance.Apply();
+            Check(Overlays(picker.Window).Length == 0, "card preview does not fade the window");
             Check(first.Current == other && appearance.Active == null && new AppearanceChoice(directory).ThemeId == null &&
                 picker.Cards[0].Option.IsChecked == true && AutomationProperties.GetName(first.Toggle).Contains(original.Mode),
                 "preview persists without applying");
@@ -416,10 +417,13 @@ namespace Pacer
             Check(appearance.Active != null && list.Children.Count == count, "cancel removal");
             request(1);
             click((Button)dialog.FindName("Remove"));
-            Check(appearance.Active != null && list.Children.Count == count - 1, "remove inactive");
+            Check(appearance.Active != null && list.Children.Count == count - 1 && Overlays(dialog).Length == 0,
+                "remove inactive without fading");
             request(0);
             capture(dialog, "manage-confirm");
             click((Button)dialog.FindName("Remove"));
+            Check(Overlays(dialog).Length == (!SystemParameters.HighContrast && SystemParameters.ClientAreaAnimation ? 1 : 0),
+                "remove active fades back to System Default when motion is enabled");
             Check(appearance.Active == null && new AppearanceChoice(directory).ThemeId == null &&
                 picker.Cards[0].Option.IsChecked == true, "remove active restores system");
             for (int remaining = count - 2; remaining > 0; --remaining)

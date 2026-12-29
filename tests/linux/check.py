@@ -566,6 +566,44 @@ def run():
         for i, color in enumerate(theme["Swatches"]):
             offset = (height - 8) * image.get_rowstride() + int((i + .5) * width / 5) * 4
             assert pixels[offset:offset+3] == bytes.fromhex(color[1:]), (theme["Name"], i)
+        # Probe the authored colors away from text, edges and rounded corners.
+        # Screen contrast corrections must never change the album example.
+        scale = min(width / 288, 1)
+        w = width / scale
+        for role, x, y in (("selectedBackground", 58, 73), ("selectedBackground", w-14, 12),
+                           ("inputBackground", w-20, 68), ("primaryAction", w-19, 94),
+                           ("navigationBackground", 60, 53), ("surface", 86, 31),
+                           ("graphicAccent", 75 + int(w-185) * 410 / 600, 66)):
+            offset = int(y * scale) * image.get_rowstride() + int(x * scale) * 4
+            assert pixels[offset:offset+3] == bytes.fromhex(theme["Roles"][role][1:]), (theme["Name"], role)
+
+    def check_fade():
+        from style import FADE_MS, FADE
+        style = app.style
+        assert FADE_MS == 200 and "transition-timing-function: ease-out" in FADE
+        assert not style.fade_tick
+        animations = style.settings.props.gtk_enable_animations
+        try:
+            style.settings.props.gtk_enable_animations = True
+            style.begin_fade()
+            tick = style.fade_tick
+            assert tick
+            assert style.fade_frame(style.toggle, SimpleNamespace(get_frame_time=lambda: 50000))
+            assert style.fade_frame(style.toggle, SimpleNamespace(get_frame_time=lambda: 249999))
+            style.begin_fade()
+            assert style.fade_tick == tick and style.fade_start is None
+            style.settings.props.gtk_enable_animations = False
+            assert not style.fade_tick
+            style.apply(style.current, animate=True)
+            assert not style.fade_tick
+            style.settings.props.gtk_enable_animations = True
+            style.begin_fade()
+            deadline = time.monotonic() + 3
+            while style.fade_tick and time.monotonic() < deadline:
+                yield
+            assert not style.fade_tick
+        finally:
+            style.settings.props.gtk_enable_animations = animations
 
     def check_meter(card, name=None):
         import cairo
@@ -2114,6 +2152,7 @@ def run():
         preview = apple.key
         assert original != preview and app.style.current == "system" and toolbar.choices[0].get_active()
         check_sample(apple.preview, apple.theme)
+        yield from check_fade()
         assert toolbar.picker.child_focus(Gtk.DirectionType.TAB_FORWARD)
         assert toolbar.picker.get_focus() == toolbar.choices[2]
         apple.clicked()
@@ -2187,6 +2226,7 @@ def run():
         first = app.style.current
         assert toolbar.current_dark == (first == "dark")
         assert first in ("dark", "light") and first != desktop
+        assert app.style.is_dark() == toolbar.current_dark
         # Manual mode is explicit even when the desktop currently matches.
         app.style.desktop_mode = None
         app.style.apply(first)
@@ -2198,6 +2238,7 @@ def run():
         toolbar.toggle.clicked()
         yield
         assert app.style.current == desktop
+        assert app.style.is_dark() == toolbar.current_dark
         with patch.object(Gtk, "get_current_event_state", return_value=(True, Gdk.ModifierType.SHIFT_MASK)):
             toolbar.toggle.clicked()
         yield
@@ -2288,7 +2329,7 @@ def run():
                 settings.props.gtk_theme_name = "HighContrast"
                 yield
                 assert toolbar.toggle.get_sensitive() and "High contrast takes priority." in toolbar.toggle.get_tooltip_text()
-                assert not app.style.timer
+                assert not app.style.fade_tick
                 assert app.style.roles is None and not card.preview.get_visible()
                 check_meter(app.full.card)
                 settings.props.gtk_theme_name = original

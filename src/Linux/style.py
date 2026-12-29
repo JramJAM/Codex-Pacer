@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
 """GTK owns the system appearance. Custom colors come from the shared catalog."""
-from gi.repository import Gtk, Gdk, Gio, GLib
+from gi.repository import Gtk, Gdk, Gio
 
 BASE = """
 .title-value { font-size: 135%; font-weight: bold; }
@@ -81,12 +81,16 @@ button.rollover { color: %(primaryText)s; }
 button.rollover:hover { background-color: alpha(%(primaryText)s, .14); color: %(primaryText)s; }
 button.rollover:checked { background-color: %(selectedBackground)s; color: %(selectedForeground)s; }
 button.suggested-action { background: %(primaryAction)s; color: %(onPrimaryAction)s; }
-button:hover, menuitem:hover, modelbutton:hover, checkbutton:hover, radiobutton:hover, button.suggested-action:hover {
+button:hover {
+ background-color: %(alternateSurface)s; color: %(alternateText)s; border-color: %(selectedBorder)s;
+}
+menuitem:hover, modelbutton:hover, checkbutton:hover, radiobutton:hover, button.suggested-action:hover {
  background-color: %(primaryHover)s; color: %(onPrimaryHover)s;
 }
 button:active, button.suggested-action:active { background-color: %(primaryPressed)s; color: %(onPrimaryPressed)s; }
 button:checked, check:checked, radio:checked, selection {
  background-image: none; background-color: %(selectedBackground)s; color: %(selectedForeground)s;
+ border-color: %(selectedBorder)s;
 }
 .themes .theme-card, .themes .theme-card:checked, .theme-item {
  background: %(surface)s; color: %(surfaceText)s; border-color: %(decorativeBorder)s;
@@ -106,15 +110,16 @@ window.widget-window { background: transparent; box-shadow: none; }
 window.widget-window decoration { box-shadow: none; }
 """
 
+FADE_MS = 200
 FADE = """
 window, window.background, window headerbar, window button, window .theme-card,
 window entry, window textview text, window .theme-item, window .theme-check,
-window scrollbar, window scrollbar slider, window separator, window scale slider {
+window scrollbar, window scrollbar trough, window scrollbar slider, window separator, window scale slider {
  transition-property: color, background-color, background-image, border-color, box-shadow;
- transition-duration: 200ms;
+ transition-duration: %dms;
  transition-timing-function: ease-out;
 }
-"""
+""" % FADE_MS
 
 
 def readable(colors):
@@ -132,6 +137,7 @@ def readable(colors):
 
     result = dict(colors)
     result["surfaceText"] = ink("primaryText", "surface")
+    result["alternateText"] = ink("primaryText", "alternateSurface")
     result["dialogText"] = ink("primaryText", "elevatedSurface")
     for key, background in (("primaryText", "appBackground"), ("secondaryText", "surface"),
                             ("disabledText", "surface"), ("inputText", "inputBackground"),
@@ -158,7 +164,8 @@ class Style:
         self.provider = Gtk.CssProvider()
         self.fade = Gtk.CssProvider()
         self.fade.load_from_data(FADE.encode())
-        self.timer = 0
+        self.toggle = None
+        self.fade_tick = 0
         Gtk.StyleContext.add_provider_for_screen(self.screen, self.provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.settings.connect("notify::gtk-theme-name", lambda *_: self.apply(self.current))
         self.settings.connect("notify::gtk-enable-animations", lambda *_: self.stop_fade())
@@ -168,10 +175,35 @@ class Style:
         if self.desktop:
             self.desktop.connect("changed::color-scheme", lambda *_: self.apply(self.current))
 
-    def stop_fade(self):
-        if self.timer:
-            GLib.source_remove(self.timer)
-            self.timer = 0
+    def bind_toggle(self, toggle):
+        self.toggle = toggle
+        toggle.connect("unmap", self.stop_fade)
+
+    def begin_fade(self):
+        if not self.toggle or not self.toggle.get_mapped():
+            return
+        # GTK retargets running CSS transitions. Keep the provider through
+        # the last change's full duration, starting at its first drawn frame.
+        self.fade_start = None
+        if not self.fade_tick:
+            Gtk.StyleContext.add_provider_for_screen(self.screen, self.fade,
+                                                     Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+            self.fade_tick = self.toggle.add_tick_callback(self.fade_frame)
+
+    def fade_frame(self, widget, clock):
+        now = clock.get_frame_time()
+        if self.fade_start is None:
+            self.fade_start = now
+        if now - self.fade_start < FADE_MS * 1000:
+            return True
+        self.fade_tick = 0
+        Gtk.StyleContext.remove_provider_for_screen(self.screen, self.fade)
+        return False
+
+    def stop_fade(self, *_):
+        if self.fade_tick:
+            self.toggle.remove_tick_callback(self.fade_tick)
+            self.fade_tick = 0
             Gtk.StyleContext.remove_provider_for_screen(self.screen, self.fade)
 
     def is_dark(self):
@@ -184,12 +216,7 @@ class Style:
         if self.contrast or not self.settings.props.gtk_enable_animations:
             self.stop_fade()
         elif animate:
-            if self.timer:
-                GLib.source_remove(self.timer)
-            else:
-                Gtk.StyleContext.add_provider_for_screen(self.screen, self.fade,
-                                                         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
-            self.timer = GLib.timeout_add(220, self.stop_fade)
+            self.begin_fade()
         if self.fallback:
             Gtk.StyleContext.remove_provider_for_screen(self.screen, self.fallback)
             self.fallback = None
@@ -205,10 +232,11 @@ class Style:
             self.dark = theme["Dark"] if theme else name == "dark"
             self.settings.props.gtk_application_prefer_dark_theme = self.dark
             if self.is_dark() != self.dark:
-                # Single-variant GTK themes may ignore the requested preference.
+                # The desktop can pin a single variant at SETTINGS priority.
+                # Override that choice while preserving higher priority user CSS.
                 self.fallback = Gtk.CssProvider.get_named("Adwaita", "dark" if self.dark else None)
                 Gtk.StyleContext.add_provider_for_screen(self.screen, self.fallback,
-                                                         Gtk.STYLE_PROVIDER_PRIORITY_THEME + 1)
+                                                         Gtk.STYLE_PROVIDER_PRIORITY_SETTINGS + 1)
         self.roles = readable(theme["Roles"]) if theme else None
         self.provider.load_from_data((BASE + (CUSTOM % self.roles if self.roles else "") + WINDOW).encode())
         self.redraw()

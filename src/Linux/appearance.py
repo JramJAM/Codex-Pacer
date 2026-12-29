@@ -4,6 +4,7 @@
 """The GTK theme chooser shares the desktop catalog and saved appearance."""
 import locale
 import math
+import random
 import cairo
 from gi.repository import Atk, Gdk, GLib, Gtk, Pango
 from placement import OpacityPreference, directory
@@ -100,51 +101,86 @@ def draw_preview(widget, ctx, theme):
         ctx.show_text(value)
 
     def landscape(width):
+        # Draw the album cover in Theme Builder's 600 by 300 coordinate space.
+        # A local seed keeps the stars, reflections and trees fixed on redraw.
+        rand = random.Random(1945).random
+        colors = {name: rgb(value) for name, value in roles.items()}
+        colors.update({f"s{i}": rgb(value) for i, value in enumerate(swatches, 1)})
+
+        def fill(key, opacity=1):
+            ctx.set_source_rgba(*colors[key], opacity)
+            ctx.fill()
+
+        def gradient(top, bottom, *stops):
+            paint = cairo.LinearGradient(0, top, 0, bottom)
+            for offset, key in stops:
+                paint.add_color_stop_rgb(offset, *colors[key])
+            ctx.set_source(paint)
+            ctx.rectangle(0, top, 600, bottom - top)
+            ctx.fill()
+
+        def ridge(key, opacity, *points):
+            ctx.move_to(*points[:2])
+            for i in range(2, len(points), 2):
+                ctx.line_to(points[i], points[i+1])
+            fill(key, opacity)
+
+        def pines(x, count, step, y, scale):
+            for i in range(count):
+                ctx.save()
+                ctx.translate(x + step * i, y + i * .48)
+                size = scale * (.25 + rand() * .8) * (1 - .63 * i / count)
+                ctx.scale(size, size)
+                ridge("s2", 1, 0,-75, 6,-55, 3,-56, 9,-41, 5,-42, 12,-26, 7,-27, 15,-11,
+                      9,-12, 17,0, -17,0, -10,-11, -16,-10, -7,-29, -11,-29, -5,-45, -8,-45, -3,-57, -5,-57)
+                ctx.restore()
+
         ctx.save()
         ctx.translate(75, 49)
         ctx.rectangle(0, 0, width, 54)
         ctx.clip()
-        sky = cairo.LinearGradient(0, 0, 0, 37)
-        for offset, color in ((0, roles["alternateSurface"]), (.63, swatches[3]), (1, roles["graphicAccent"])):
-            sky.add_color_stop_rgb(offset, *rgb(color))
-        ctx.set_source(sky)
-        ctx.paint()
-        ctx.arc(.68 * width, 17, min(width * .069, 9), 0, math.tau)
-        ctx.set_source_rgb(*rgb(roles["graphicAccent"]))
-        ctx.fill()
-        ctx.scale(width / 100, 1)
-
-        def ridge(color, *points):
-            for x, y in points:
-                ctx.line_to(x, y)
-            ctx.set_source_rgb(*rgb(color))
-            ctx.fill()
-
-        ridge(swatches[3], (0, 28), (9, 22), (20, 29), (53, 16), (68, 26),
-              (81, 16), (85, 19), (94, 12), (100, 16), (100, 54), (0, 54))
-        ridge(swatches[4], (0, 32), (8, 24), (12, 25), (19, 18), (23, 21), (35, 10), (43, 16),
-              (64, 31), (94, 18), (100, 10), (100, 54), (0, 54))
-        ridge(roles["primaryText"], (14, 24), (19, 18), (23, 21), (35, 10), (43, 16),
-              (49, 22), (41, 17), (39, 19), (36, 15), (32, 21), (31, 19), (24, 24), (20, 20))
-        ctx.rectangle(0, 37, 100, 17)
-        ctx.set_source_rgb(*rgb(swatches[3]))
-        ctx.fill()
-        for i in range(7):
-            ctx.rectangle(63 + i % 3, 37 + i, 7 - i * .6, .6)
-        ctx.set_source_rgb(*rgb(roles["graphicAccent"]))
-        ctx.fill()
-        for side in (1, -1):
-            ctx.save()
-            if side < 0:
-                ctx.translate(100, 0)
-                ctx.scale(-1, 1)
-            ridge(swatches[1], (0, 27), (15, 32), (32, 36), (49, 37), (0, 40))
-            ridge(swatches[1], (0, 39), (16, 41), (31, 46), (54, 54), (0, 54))
-            for i in range(25):
-                x = i * 1.3
-                y = 43 + .17 * i
-                ridge(swatches[1], (x - 2, y), (x, y - (8 + i * 7 % 9) * (1 - i / 35)), (x + 2, y))
-            ctx.restore()
+        ctx.scale(width / 600, 54 / 300)
+        gradient(0, 211, (0, "alternateSurface"), (.63, "s4"), (1, "graphicAccent"))
+        for _ in range(43):
+            ctx.arc(rand() * 600, rand() * 108, rand() * .95 + .4, 0, math.tau)
+            fill("s1", .4 + rand() * .45)
+        ctx.save()
+        ctx.translate(410, 94)
+        ctx.scale(600 / width, 300 / 54)
+        ctx.arc(0, 0, min(width * .069, 54 * .17), 0, math.tau)
+        fill("graphicAccent")
+        ctx.restore()
+        ridge("s1", .37, 308,107, 345,104, 366,100, 387,102, 463,107)
+        ridge("s1", .37, 38,83, 95,76, 123,79, 172,83)
+        ridge("s4", 1, 0,156, 61,116, 128,158, 188,118, 231,144, 319,89, 356,126, 374,116, 408,141,
+              487,90, 509,101, 557,66, 600,83, 600,207, 0,207)
+        ridge("s5", .54, 0,164, 80,136, 148,171, 211,118, 234,139, 312,100, 292,134, 315,127,
+              345,161, 407,145, 468,111, 487,90, 501,121, 543,101, 600,53, 600,207, 0,207)
+        ridge("s5", 1, 0,178, 45,133, 73,141, 115,102, 137,119, 213,56, 238,81, 259,87,
+              292,120, 307,113, 387,170, 413,161, 458,191, 458,208, 0,208)
+        ridge("primaryText", 1, 82,132, 115,102, 137,119, 213,56, 238,81, 259,87, 292,120, 253,96,
+              249,106, 234,97, 221,81, 214,100, 205,94, 190,116, 191,105, 159,127, 157,116, 134,131,
+              118,113, 111,125, 106,121)
+        ridge("s4", .56, 213,56, 185,100, 157,116, 134,131, 163,98)
+        ridge("s2", .58, 0,130, 92,160, 128,151, 198,176, 220,168, 307,200, 325,205, 0,205)
+        ridge("s2", .58, 600,106, 562,99, 487,147, 464,142, 369,178, 332,196, 302,206, 600,206)
+        gradient(203, 300, (0, "s4"), (1, "s5"))
+        ridge("s5", .55, 0,203, 600,203, 547,218, 481,214, 388,241, 404,224, 358,219, 307,207,
+              272,226, 223,248, 180,229, 115,228, 0,274)
+        for _ in range(65):
+            ctx.rectangle(rand() * 600, 204 + rand() * 94, rand() * 52, rand() * 1.5)
+            fill("s1", .3)
+        for i in range(24):
+            ctx.rectangle(386 + rand() * 34, 205 + i * 3, rand() * 50, 2.3 - i * .07)
+            fill("graphicAccent", .9)
+        ridge("s2", 1, 0,171, 54,177, 99,193, 132,192, 186,203, 257,209, 0,215)
+        ridge("s2", 1, 600,139, 558,151, 533,166, 507,170, 466,186, 409,191, 361,200, 310,204, 600,205)
+        pines(0, 52, 4, 182, .9)
+        pines(600, 58, -4, 172, 1.05)
+        pines(0, 40, 4, 250, 1.13)
+        pines(600, 36, -4, 254, 1.22)
+        ridge("s2", 1, 0,214, 71,222, 153,254, 203,259, 277,288, 321,300, 0,300)
+        ridge("s2", 1, 600,226, 534,240, 501,264, 454,271, 388,300, 600,300)
         ctx.restore()
 
     width, height = widget.get_allocated_width(), widget.get_allocated_height()
@@ -169,7 +205,7 @@ def draw_preview(widget, ctx, theme):
     caption("Albums", 14, 78, 9, "selectedForeground")
     caption("Favorites", 14, 98, 9, "navigationText")
     caption("Edit album", 75, 43, 11)
-    landscape(w - 185)
+    landscape(int(w - 185))
     caption("Album name", w - 103, 59, 9, "secondaryText")
     panel(w - 103, 64, 90, 17, "inputBackground")
     caption("Weekend away", w - 98, 76, 9, "inputText")
@@ -545,6 +581,7 @@ class Appearance(Gtk.Box):
         self.palette.add(icon)
         self.add(self.palette)
         self.toggle = IconButton("Switch appearance", self.switch)
+        app.style.bind_toggle(self.toggle)
         self.toggle.connect("button-press-event", self.reset)
         self.mode_icon = Gtk.DrawingArea(width_request=19, height_request=19)
         self.mode_icon.connect("draw", self.draw_mode)

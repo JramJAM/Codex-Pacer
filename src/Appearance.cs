@@ -88,7 +88,8 @@ namespace Pacer
 
         void Choose(bool? mode, Theme theme)
         {
-            if (choice.Dark != mode || Active != theme) AppearanceOverlay.Fade();
+            // A removed theme is already absent from the catalog when the manager resets it.
+            if (choice.Dark != mode || choice.ThemeId != (theme == null ? null : theme.Key)) AppearanceOverlay.Fade();
             choice.Set(mode, theme);
             Apply();
         }
