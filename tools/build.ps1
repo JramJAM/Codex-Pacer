@@ -42,6 +42,7 @@ try {
         $images = Join-Path $manual 'docs\screenshots'
         [IO.Directory]::CreateDirectory($images) | Out-Null
         $exe = Join-Path $output 'JAM Codex Pacer.exe'
+        $newBuild = !(Test-Path -LiteralPath $exe)
         & "$fx\csc.exe" @refs @options /target:winexe "/out:$exe" 'src\*.cs'
         if ($LASTEXITCODE) { throw "Build failed." }
         # Adapt the published manual for the new portable layout.
@@ -53,7 +54,11 @@ try {
         }
         $assets = Join-Path $manual 'assets'
         [IO.Directory]::CreateDirectory($assets) | Out-Null
-        Copy-Item -LiteralPath 'assets\JAM Themes.json' -Destination $assets -Force
+        # Rebuilding a local installation must preserve edits and intentional absence.
+        $themes = Join-Path $assets 'JAM Themes.json'
+        if ($newBuild -and !(Test-Path -LiteralPath $themes)) {
+            [IO.File]::Copy((Resolve-Path 'assets\JAM Themes.json').Path, $themes)
+        }
         Copy-Item -LiteralPath 'LICENSE' -Destination $manual -Force
         [IO.File]::WriteAllText((Join-Path $manual 'README.md'), $guide)
         $paths = [regex]::Matches((Get-Content -Raw -LiteralPath 'README.md'), 'docs/screenshots/[A-Za-z0-9_-]+\.png')
@@ -63,7 +68,10 @@ try {
         }
         if ($RootCopy) {
             [IO.Directory]::CreateDirectory((Join-Path (Get-Location) 'app\assets')) | Out-Null
-            Copy-Item -LiteralPath 'assets\JAM Themes.json' -Destination '.\app\assets' -Force
+            $rootThemes = Join-Path (Get-Location) 'app\assets\JAM Themes.json'
+            if (!(Test-Path -LiteralPath '.\JAM Codex Pacer.exe') -and !(Test-Path -LiteralPath $rootThemes)) {
+                [IO.File]::Copy((Resolve-Path 'assets\JAM Themes.json').Path, $rootThemes)
+            }
             Copy-Item -LiteralPath $exe -Destination '.\JAM Codex Pacer.exe' -Force
         }
         Write-Output $exe

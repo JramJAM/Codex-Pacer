@@ -6,6 +6,7 @@ import json
 import os
 import re
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -234,8 +235,9 @@ def check_compact_restart(mini):
             assert app.widget.mini == app.place.mini == mini
             assert app.widget.details.get_mapped() != mini and not app.widget.back.get_visible()
             check_input_shape(app.widget, True)
-            assert len(app.style.themes) == 30
-            assert list(app.style.themes)[26:] == ["sample-3", "sample-4", "sample-5", "sample-6"]
+            assert {k for k, t in app.style.themes.items() if t["Personal"]} == {
+                "sample-3", "sample-4", "sample-5", "sample-6"}
+            assert any(not t["Personal"] for t in app.style.themes.values())
             assert app.style.current == "system"
             assert app.full.settings.opacity.scale.get_value() == 75
             assert app.data["WeeklyRingRange"] == 20
@@ -477,7 +479,7 @@ def check_independent():
     print("Independent compact window and dashboard restore passed.", flush=True)
 
 
-def run():
+def run(install):
     assert {path.name for path in ROOT.iterdir()} == {"app", LAUNCHER.name}
     assert os.access(LAUNCHER, os.X_OK)
     assert (ROOT / "app/Linux/Pacer.Engine.dll").is_file()
@@ -493,14 +495,19 @@ def run():
         assert source in guide
     images = re.findall(r"docs/screenshots/[A-Za-z0-9_-]+\.png", guide)
     assert images and all((manual.parent / name).is_file() for name in images)
-    sys.path.insert(0, str(ROOT / "app/Linux"))
+    # Exercise editable installed defaults only on a disposable copy, even
+    # when running against an extracted package without a source tree.
+    shutil.copytree(ROOT, install)
+    jam = install / "app/assets/JAM Themes.json"
+    original_jam = jam.read_bytes()
+    sys.path.insert(0, str(install / "app/Linux"))
     from pacer import Pacer, Gdk, GLib, Gtk, ENGINE
     backend = type(Gdk.Display.get_default()).__name__
     print("GTK display:", backend, flush=True)
     requested = os.environ.get("GDK_BACKEND")
     if requested in ("x11", "wayland"):
         assert requested in backend.lower(), backend
-    assert ENGINE == ROOT / "app/Linux/Pacer.Engine.dll"
+    assert ENGINE == install / "app/Linux/Pacer.Engine.dll"
     from placement import OpacityPreference, Placement, clamp, corner_position
     from integration import ITEM, PATH, set_startup, startup_enabled
     from types import SimpleNamespace
@@ -534,6 +541,9 @@ def run():
     # Retire legacy palettes without merging, deleting or applying them.
     old_themes = legacy.parent / "themes.json"
     old_themes.write_bytes((repo / "tests/themes.json").read_bytes())
+    combined = legacy.parent / "color-themes.json"
+    combined.write_bytes(old_themes.read_bytes())
+    installed = legacy.parent / "User Themes.json"
     old_choice = legacy.parent / "appearance.txt"
     old_choice.write_text("theme:sample-1")
     # Run the GTK close request in a separate process so hiding fails by timeout.
@@ -2008,6 +2018,70 @@ def run():
             yield
             assert viewer.dialog is None and window.get_mapped()
 
+    def check_theme_files():
+        toolbar = app.full.theme
+        saved = installed.read_bytes()
+        jam.unlink()
+        toolbar.palette.clicked()
+        yield
+        assert len(toolbar.choices) == 5 and not jam.exists()
+        next(card for card in toolbar.choices if card.key == "sample-3").clicked()
+        yield
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        jam.write_text("broken")
+        toolbar.palette.clicked()
+        yield
+        assert app.style.current == "sample-3" and "JAM Themes.json" in toolbar.status.get_text()
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        # A replacement document can change a selected theme in place.
+        new_default = dict(json.loads(saved)["themes"][0], id="new", name="New")
+        jam.write_text(json.dumps({"themes": [new_default]}))
+        toolbar.palette.clicked()
+        yield
+        assert app.style.current == "sample-3" and len(toolbar.choices) == 6
+        next(card for card in toolbar.choices if card.key == "new").clicked()
+        yield
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        new_default["name"] = "Revised"
+        new_default["swatches"][new_default["roles"]["appBackground"]] = "#556677"
+        jam.write_text(json.dumps({"themes": [new_default]}))
+        toolbar.palette.clicked()
+        yield
+        assert app.style.current == "new" and app.style.roles["appBackground"] == "#556677"
+        assert "Revised" in toolbar.toggle.get_tooltip_text()
+        toolbar.manage.clicked()
+        def confirm(parent, dialog):
+            prompt.append(dialog.get_property("secondary-text"))
+            return Gtk.ResponseType.OK
+
+        prompt = []
+        with patch.object(app.style, "run_modal", confirm):
+            toolbar.manager.removals["new"].clicked()
+        assert "JAM Themes.json" in prompt[0]
+        yield
+        assert app.style.current == "system" and installed.read_bytes() == saved
+        assert json.loads(jam.read_bytes()) == {"Source": "https://github.com/JramJAM", "themes": []}
+        toolbar.manager.response(Gtk.ResponseType.CLOSE)
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        jam.unlink()
+        installed.unlink()
+        toolbar.palette.clicked()
+        yield
+        assert [card.key for card in toolbar.choices] == ["system"]
+        assert not jam.exists() and not installed.exists()
+        toolbar.manage.clicked()
+        toolbar.manager.submit("import-themes", str(old_themes))
+        yield
+        assert not jam.exists() and len(json.loads(installed.read_bytes())["themes"]) == 6
+        toolbar.manager.response(Gtk.ResponseType.CLOSE)
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        installed.write_bytes(saved)
+        jam.write_bytes(original_jam)
+        toolbar.palette.clicked()
+        yield
+        assert any(not t["Personal"] for t in app.style.themes.values())
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+
     def workflow():
         while not app.ready or app.data["Checking"]:
             yield
@@ -2130,6 +2204,7 @@ def run():
         toolbar = app.full.theme
         toolbar.palette.clicked()
         yield
+        assert not installed.exists()
         defaults = ["Apple", "Banana", "Blueberry", "Chocolate", "Dragonfruit", "Grape", "Kiwi",
                     "Orange", "Passion Fruit", "Pineapple", "Sky", "Strawberry", "Vanilla"]
         assert len(app.style.themes) == 26 and toolbar.choices[0].key == "system"
@@ -2178,25 +2253,45 @@ def run():
             assert manager.notice.get_text() and manager.add_file.get_sensitive()
             if path == manual:
                 assert len(app.style.themes) == 26 and len(manager.removals) == 26
+                assert not installed.exists()
         assert "Skipped 6" in manager.notice.get_text()
         assert toolbar.choices[1].key == original and app.style.current == preview
-        assert [(k, t["Name"]) for k, t in app.style.themes.items()][26:] == expected
+        assert {k: t["Name"] for k, t in app.style.themes.items() if t["Personal"]} == dict(expected)
         assert len(manager.removals) == 32 and len(toolbar.choices) == 20
-        installed = legacy.parent / "color-themes.json"
+        assert jam.read_bytes() == original_jam
         assert json.loads(installed.read_bytes())["Source"] == "https://github.com/JramJAM"
-        assert len(json.loads(installed.read_bytes())["themes"]) == 32
+        assert len(json.loads(installed.read_bytes())["themes"]) == 6
+
+        # Override just one variant externally. Reopening must refresh the
+        # active color without changing the ID or breaking the cross-file pair.
+        manager.response(Gtk.ResponseType.CLOSE)
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        saved = installed.read_bytes()
+        personal = json.loads(saved)
+        active = next(t for t in json.loads(original_jam)["themes"] if t["id"] == preview)
+        active["swatches"][active["roles"]["appBackground"]] = "#123456"
+        personal["themes"].append(active)
+        installed.write_text(json.dumps(personal))
+        toolbar.palette.clicked()
+        yield
+        assert app.style.current == preview and app.style.roles["appBackground"] == "#123456"
+        assert app.style.themes[preview]["Personal"] and not app.style.themes[original]["Personal"]
+        assert toolbar.next_mode == original and toolbar.choices[1].get_active()
+        toolbar.manage.clicked()
+        manager = toolbar.manager
         exports = Path.home() / "exports"
         exports.mkdir()
-        for key, output, count in ((original, "Apple.json", 2), ("sample-1", "Clear Sky.json", 1),
-                                   ("", "All.json", 32), (preview, "", 1)):
+        for key, output, option, count in ((original, "Apple.json", 1, 2), ("sample-1", "Clear Sky.json", 0, 1),
+                                           (preview, "Single.json", 0, 1), ("", "All.json", None, 32),
+                                           (preview, "", 2, 1)):
             with patch.object(manager, "select_file", return_value=str(exports / output)):
                 if not key:
                     manager.export_all.clicked()
                 else:
                     row = manager.removals[key].get_parent()
                     menu = row.get_children()[1].get_popup().get_children()
-                    assert len(menu) == (1 if key == "sample-1" else 2)
-                    menu[0 if output else 1].activate()
+                    assert len(menu) == (1 if key == "sample-1" else 3)
+                    menu[option].activate()
             yield
             assert manager.notice.get_text() == "Export complete.", manager.notice.get_text()
             for filename in ([output] if output else ["Apple Light.json", "Apple Dark.json"]):
@@ -2204,10 +2299,18 @@ def run():
                 doc = json.loads(payload)
                 assert payload.count(b'"Source"') == 1 and doc["Source"] == "https://github.com/JramJAM"
                 assert len(doc["themes"]) == count
+                if output == "Single.json":
+                    assert doc["themes"][0]["id"] == preview
                 if not output:
                     assert doc["themes"][0]["pairedThemeId"] in (original, preview)
         manager.response(Gtk.ResponseType.CLOSE)
         assert toolbar.picker.get_focus() == toolbar.manage
+        toolbar.picker.response(Gtk.ResponseType.CLOSE)
+        installed.write_bytes(saved)
+        toolbar.palette.clicked()
+        yield
+        assert app.style.current == preview and app.style.roles["appBackground"] != "#123456"
+        assert not app.style.themes[preview]["Personal"]
         toolbar.picker.response(Gtk.ResponseType.CLOSE)
         toolbar.toggle.clicked()
         yield
@@ -2496,6 +2599,7 @@ def run():
         toolbar.manager.response(Gtk.ResponseType.CLOSE)
         toolbar.key(toolbar.picker, SimpleNamespace(keyval=Gdk.KEY_Escape, state=0))
         assert toolbar.picker is None and app.style.current == "system"
+        yield from check_theme_files()
         yield from toggle_topmost(True)
         yield from check_weekly_range()
         yield from check_opacity()
@@ -2758,6 +2862,8 @@ def run():
         assert proc.wait(timeout=6) == 0
     assert legacy.read_text() == "1|on|480|1380"
     assert old_themes.read_bytes() == (repo / "tests/themes.json").read_bytes()
+    assert combined.read_bytes() == old_themes.read_bytes()
+    assert (ROOT / "app/assets/JAM Themes.json").read_bytes() == original_jam
     assert old_choice.read_text() == "theme:sample-1"
     assert not json.loads(saved.read_text())["compact"]
     assert (legacy.parent / "compact-lock.txt").read_text() == "on"
@@ -2778,5 +2884,6 @@ if __name__ == "__main__":
         check_compact_restart(sys.argv[1] == "mini-restart")
     elif sys.argv[1] == "independent":
         check_independent()
-    else:
-        run()
+    elif sys.argv[1] == "isolated":
+        with tempfile.TemporaryDirectory() as temp:
+            run(Path(temp) / ROOT.name)

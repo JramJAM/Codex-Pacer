@@ -383,7 +383,7 @@ class CompactOpacity(Gtk.Box):
 
 
 def one_line(value):
-    return " ".join(value.splitlines())
+    return " ".join(value.replace("\0", " ").splitlines())
 
 
 class ThemeManager(Gtk.Dialog):
@@ -400,7 +400,8 @@ class ThemeManager(Gtk.Dialog):
         box.set_border_width(16)
         box.set_spacing(10)
         box.add(text("Your themes", "title-value"))
-        box.add(text("Add a JSON theme or collection. Pacer skips existing IDs and leaves the original file unchanged."))
+        box.add(text("Imports go to User Themes.json. A changed theme can override a default with the same ID. "
+                     "Pacer skips unchanged defaults and existing personal IDs."))
         commands = Gtk.Box(spacing=8)
         self.add_file = Gtk.Button.new_with_mnemonic("_Add themes…")
         self.add_file.get_style_context().add_class("suggested-action")
@@ -412,7 +413,7 @@ class ThemeManager(Gtk.Dialog):
         box.add(commands)
         scroll = Gtk.ScrolledWindow(min_content_height=70)
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.get_accessible().set_name("Imported themes")
+        scroll.get_accessible().set_name("All themes")
         self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=8)
         scroll.add(self.rows)
         box.pack_start(scroll, True, True, 0)
@@ -429,7 +430,8 @@ class ThemeManager(Gtk.Dialog):
             self.removals = {}
             if not themes:
                 self.rows.add(text("No themes added yet."))
-            for key, theme in themes.items():
+            for theme in sorted(themes.values(), key=lambda t: locale.strxfrm(one_line(t["Name"]).casefold())):
+                key = theme["Key"]
                 row = Gtk.Box(spacing=8)
                 row.get_style_context().add_class("theme-item")
                 title = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
@@ -444,11 +446,13 @@ class ThemeManager(Gtk.Dialog):
                 export = Gtk.MenuButton(label="Export", valign=Gtk.Align.CENTER)
                 export.get_accessible().set_name("Export " + identity)
                 menu = Gtk.Menu()
-                actions = ("Export light and dark together…", "Export light and dark separately…") \
-                    if theme["Partner"] else ("Export theme…",)
-                for index, action in enumerate(actions):
+                actions = [("Export theme…", "single")]
+                if theme["Partner"]:
+                    actions.extend([("Export light and dark together…", "together"),
+                                    ("Export light and dark separately…", "separate")])
+                for action, kind in actions:
                     option = Gtk.MenuItem(label=action)
-                    option.connect("activate", self.export, theme, bool(index))
+                    option.connect("activate", self.export, theme, kind)
                     menu.add(option)
                 menu.show_all()
                 export.set_popup(menu)
@@ -492,22 +496,24 @@ class ThemeManager(Gtk.Dialog):
         if path:
             self.submit("import-themes", path)
 
-    def export(self, button, theme=None, separate=False):
-        if separate:
+    def export(self, button, theme=None, kind="collection"):
+        if kind == "separate":
             path = self.select_file("Export light and dark separately", Gtk.FileChooserAction.SELECT_FOLDER, "_Export")
         else:
+            field = "SingleFileName" if kind == "single" else "FileName"
             path = self.select_file("Export themes", Gtk.FileChooserAction.SAVE, "_Export",
-                                    theme["FileName"] if theme else "Color themes.json")
+                                    theme[field] if theme else "Color themes.json")
             if path and not path.lower().endswith(".json"):
                 path += ".json"
         if path:
-            self.submit("export-themes", theme["Key"] if theme else "", path, "separate" if separate else "together")
+            self.submit("export-themes", theme["Key"] if theme else "", path, kind)
 
     def confirm(self, button, theme):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, destroy_with_parent=True,
                                    message_type=Gtk.MessageType.QUESTION,
                                    text="Remove {Name} ({Mode})?".format(**theme))
-        dialog.format_secondary_text(theme["Id"] + "\nThe original file stays unchanged." +
+        owner = "User Themes.json" if theme["Personal"] else "JAM Themes.json"
+        dialog.format_secondary_text(theme["Id"] + "\nThis will remove the theme from " + owner + "." +
                                      (" Pacer will use System Default." if theme["Key"] == self.app.style.current else ""))
         dialog.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Remove", Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
@@ -622,6 +628,12 @@ class Appearance(Gtk.Box):
     def open(self):
         if self.picker:
             self.picker.present()
+        elif "reload-themes" not in self.app.pending:
+            # Build the modal picker only after both files and the active style are current.
+            self.app.command("reload-themes")
+
+    def show_picker(self):
+        if not self.owner.get_visible():
             return
         dialog = Gtk.Dialog(title="Color themes", transient_for=self.owner, modal=True, destroy_with_parent=True)
         self.picker = dialog

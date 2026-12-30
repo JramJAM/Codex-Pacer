@@ -31,6 +31,7 @@ namespace Pacer
         public Appearance(Window window, DashboardLayout layout, AppearanceChoice choice, ThemeCatalog catalog = null)
         {
             Catalog = catalog ?? ThemeCatalog.Load(choice.Folder);
+            choice.Resolve(Catalog);
             this.window = window;
             this.layout = layout;
             this.choice = choice;
@@ -49,6 +50,13 @@ namespace Pacer
         internal void OpenThemes()
         {
             if (Picker != null) { Picker.Window.Activate(); return; }
+            var previous = Active;
+            Catalog.Reload();
+            choice.Resolve(Catalog);
+            var current = Active;
+            if (previous != current && (previous == null || current == null ||
+                !ThemeJson.Equivalent(previous.Source, current.Source))) AppearanceOverlay.Fade();
+            Apply();
             Picker = new ThemePicker(window, this);
             Picker.Window.Closed += delegate { Picker = null; };
             Picker.Window.SourceInitialized += delegate { Apply(); };
@@ -79,6 +87,15 @@ namespace Pacer
             var other = reset ? null : Catalog.Partner(Active);
             if (reset || other != null) Select(other);
             else Choose(!dark, null);
+        }
+
+        internal string Import(ThemeCatalog incoming)
+        {
+            choice.Resolve(Catalog, true);
+            var previous = Active;
+            var error = Catalog.Import(incoming);
+            if (previous != Active) AppearanceOverlay.Fade();
+            return error;
         }
 
         internal void Select(Theme theme)
@@ -144,6 +161,7 @@ namespace Pacer
             string warning = choice.Warning;
             if (choice.ThemeId != null && Active == null)
                 warning = "Saved theme unavailable. Using System Default. Choose a theme to update your preference.";
+            if (Catalog.Warning != null) warning = (Catalog.Warning + " " + warning).Trim();
             var notice = (TextBlock)window.FindName("AppearanceNotice");
             notice.Text = warning;
             notice.Visibility = string.IsNullOrEmpty(warning) ? Visibility.Collapsed : Visibility.Visible;
@@ -155,7 +173,7 @@ namespace Pacer
             if (Picker != null)
             {
                 TitleBar(Picker.Window, custom, dark && !contrast);
-                Picker.Update(contrast, scale, warning ?? Catalog.Warning);
+                Picker.Update(contrast, scale, warning);
             }
         }
 

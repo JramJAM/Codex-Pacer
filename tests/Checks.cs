@@ -49,6 +49,8 @@ namespace Pacer
                 const string oldSetting = "1|on|480|1380";
                 Directory.CreateDirectory(directory);
                 File.WriteAllText(legacy, oldSetting);
+                var assets = Directory.CreateDirectory(Path.Combine(directory, "app", "assets"));
+                File.Copy("assets/JAM Themes.json", Path.Combine(assets.FullName, "JAM Themes.json"));
                 var budget = new Budget(directory);
                 budget.Update(new Reading(66, reset), now);
                 // The gallery and scaled UI checks can span an automatic refresh.

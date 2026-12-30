@@ -74,6 +74,6 @@ To check the card’s native input area on X11, install `python3-xlib` and run `
 
 ## Color themes
 
-Verify the [shared library and upgrade checks](build.md#theme-resources) in the XDG preferences directory. The managed engine loads the packaged collection relative to its own location. Start with 13 paired cards plus System Default. On upgrade, verify the old `themes.json` and `appearance.txt` stay intact and the independent `color-themes.json` and `appearance-v2.txt` retain subsequent edits.
+Run the [shared library checks](build.md#theme-resources) on a disposable installation. The managed engine reads `app/assets/JAM Themes.json` relative to its location and `User Themes.json` in the XDG preferences directory. Replace either file and reopen the picker to check the combined list, ownership of edits and saved selection. Check the retired libraries stay untouched.
 
 Repeat the [picker and toolbar checks](build.md#color-themes) with GTK on X11 and Wayland. System Default follows the desktop. High Contrast takes priority. Check keyboard preview, selection and focus after resizing, the per-variant management and export menus and the separate Compact Mode window.

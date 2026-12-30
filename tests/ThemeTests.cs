@@ -162,7 +162,13 @@ namespace Pacer
             capture(manager.Window, "first-manager");
             var list = (StackPanel)manager.Window.FindName("List");
             var row = (FrameworkElement)list.Children[0];
-            Check(list.Children.Count == 26 && row.ContextMenu.Items.Count == 2, "per-variant management and pair exports");
+            Check(list.Children.Count == 26 && row.ContextMenu.Items.Count == 3, "per-variant management and pair exports");
+            var single = Path.Combine(directory, "variant.json");
+            manager.Export(single, original, false, true);
+            Check(ThemeCatalog.ReadImport(single).Themes.Single().Id == original.Id, "linked single export");
+            ((Button)row.FindName("Request")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(((TextBlock)manager.Window.FindName("Prompt")).Text.Contains("JAM Themes.json"), "identify default owner");
+            ((Button)manager.Window.FindName("Cancel")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var pair = Path.Combine(directory, "pair.json");
             manager.Export(pair, original, false);
             manager.Export(directory, original, true);
@@ -214,8 +220,66 @@ namespace Pacer
                 Check(appearance.Catalog.Remove((string)variant["id"]) == null, "remove custom variants");
             foreach (var theme in defaults) Check(appearance.Catalog.Remove(theme.Id) == null, "remove bundled variant");
             Check(ThemeCatalog.Load(directory).Themes.Count == 6, "intentional removals survive restart");
+            await CheckReload(appearance, directory);
             // Let the owner regain keyboard focus before exercising its settings popup.
             await dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+
+        static async Task CheckReload(Appearance appearance, string directory)
+        {
+            var jam = Path.Combine(directory, "app", "assets", "JAM Themes.json");
+            var personal = Path.Combine(directory, "User Themes.json");
+            var userData = File.ReadAllText(personal);
+            var active = appearance.Catalog.Find("sample-1");
+            appearance.Select(active);
+            File.Copy("assets/JAM Themes.json", jam, true);
+            var dispatcher = Application.Current.Dispatcher;
+            var opening = dispatcher.InvokeAsync(appearance.OpenThemes);
+            await Task.Delay(220);
+            var picker = appearance.Picker;
+            var owner = picker.Window.Owner;
+            var scroll = (ScrollViewer)owner.Content;
+            double height = owner.ActualHeight;
+            Check(picker.Cards.Count == 20 && appearance.Active.Id == active.Id &&
+                picker.Cards.Single(c => c.Current == appearance.Active).Option.IsChecked == true,
+                "reopen reads replaced defaults without changing personal selection");
+            picker.Window.Close();
+            await opening;
+
+            File.Delete(jam);
+            var doc = (Json)ThemeJson.Parse(userData);
+            var item = ((object[])doc["themes"]).Cast<Json>().Single(t => (string)t["id"] == active.Id);
+            item["name"] = "Edited";
+            ((Json)item["swatches"])[(string)((Json)item["roles"])["graphicAccent"]] = "#123456";
+            File.WriteAllText(personal, ThemeJson.Serialize(doc));
+            opening = dispatcher.InvokeAsync(appearance.OpenThemes);
+            await Task.Delay(220);
+            picker = appearance.Picker;
+            Check(picker.Cards.Count == 7 && appearance.Active.Name == "Edited" &&
+                (SystemParameters.HighContrast || Token(picker.Window.Owner, "Graphic") == Color.FromRgb(18, 52, 86)),
+                "reopen reloads current personal colors with no JAM file");
+            picker.Window.Close();
+            await opening;
+
+            File.Delete(personal);
+            opening = dispatcher.InvokeAsync(appearance.OpenThemes);
+            await Task.Delay(220);
+            picker = appearance.Picker;
+            Check(picker.Cards.Count == 1 && picker.Cards[0].Option.IsChecked == true &&
+                new AppearanceChoice(directory).ThemeId == null && !File.Exists(personal) && !File.Exists(jam),
+                "missing files restore System Default without recreating collections");
+            picker.Window.Close();
+            await opening;
+            File.WriteAllText(personal, userData);
+            appearance.Catalog.Reload();
+            appearance.Select(null);
+            // The missing-selection notice changes the native minimum height. Wait
+            // for both the frame and the scroll viewer to finish resizing.
+            for (int i = 0; i < 40; i++)
+            {
+                await Task.Delay(50);
+                if (Math.Abs(owner.ActualHeight - height) < 1 && scroll.ScrollableHeight < 1) break;
+            }
         }
 
         internal static async Task Run(Controller pacer, string directory, Action<Window,string> capture,
@@ -408,7 +472,7 @@ namespace Pacer
             var manage = (Button)picker.Window.FindName("Manage");
             var done = (Button)picker.Window.FindName("Done");
             Action<Button> click = button => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            appearance.Select(appearance.Catalog.Themes[0]);
+            appearance.Select(picker.Cards[1].Current);
             picker.Window.UpdateLayout();
             Check(manage.IsVisible && manage.TranslatePoint(new Point(), done).X < 0, "manager beside Done");
             var showing = picker.Window.Dispatcher.InvokeAsync(() => click(manage));
@@ -425,6 +489,7 @@ namespace Pacer
                 ((FrameworkElement)list.Children[0]).ContextMenu.Items.Count == 1, "unpaired export");
             capture(dialog, "manage");
             request(0);
+            Check(((TextBlock)dialog.FindName("Prompt")).Text.Contains("User Themes.json"), "identify personal owner");
             click((Button)dialog.FindName("Cancel"));
             Check(appearance.Active != null && list.Children.Count == count, "cancel removal");
             request(1);

@@ -37,6 +37,7 @@ namespace Pacer
             ringRange = new WeeklyRingRange(config);
             appearance = new AppearanceChoice(config);
             catalog = ThemeCatalog.Load(config);
+            appearance.Resolve(catalog);
         }
 
         object Handle(string[] command)
@@ -112,13 +113,19 @@ namespace Pacer
                     bool? manual = key == "dark" ? true : key == "light" ? false : (bool?)null;
                     appearance.Set(manual, catalog.FromKey(key));
                     break;
+                case "reload-themes":
+                    catalog.Reload();
+                    appearance.Resolve(catalog);
+                    themes = ThemeList();
+                    break;
                 case "export-themes":
                     var selected = command[2] == "" ? null : catalog.FromKey(command[2]);
                     themeError = selected == null && command[2] != "" ? "Theme unavailable." :
-                        catalog.Export(command[3], selected, command[4] == "separate");
+                        catalog.Export(command[3], selected, command[4] == "separate", command[4] == "single");
                     break;
                 case "import-themes": case "remove-theme":
                     bool removing = command[1] == "remove-theme";
+                    if (!removing) appearance.Resolve(catalog, true);
                     bool reset = removing && catalog.Find(command[2]) == catalog.FromKey(appearance.ThemeId);
                     themeError = removing ? catalog.Remove(command[2]) : catalog.Import(command[2]);
                     if (themeError == null)
@@ -154,8 +161,7 @@ namespace Pacer
             string notices = string.Join(" ", budget.Warning, budget.ResetWarning, mode.Weekly ? null : budget.TimeWarning,
                 mode.Weekly ? null : budget.RolloverWarning,
                 tray.Warning, stacking.Warning, compactLock.Warning, forecast.Warning, ringRange.Warning, appearance.Warning,
-                catalog.Warning, appearance.ThemeId != null && theme == null ?
-                "Saved theme unavailable. Using System Default." : null).Trim();
+                catalog.Warning).Trim();
             var view = new PacingDisplay(budget.Last, displayTime, reading != null, error,
                 notices, mode, compact, budget.AllowanceTime, budget.CustomEnd, ringRange.Points);
             // Weekly guidance uses different line breaks in the narrow card.
@@ -193,7 +199,9 @@ namespace Pacer
                 var swatches = Array.ConvertAll(theme.Swatches, c => "#" + (c.ToArgb() & 0xffffff).ToString("X6"));
                 var partner = catalog.Partner(theme);
                 themes.Add(new { theme.Id, theme.Key, theme.Name, theme.Dark, theme.Mode, theme.Description,
-                    theme.ScrimOpacity, FileName = ThemeCatalog.DefaultFileName(theme),
+                    theme.ScrimOpacity, Personal = catalog.IsPersonal(theme),
+                    FileName = ThemeCatalog.DefaultFileName(theme),
+                    SingleFileName = ThemeCatalog.DefaultFileName(theme, true),
                     Partner = partner == null ? null : partner.Key, Swatches = swatches, Roles = roles });
             }
             return themes;

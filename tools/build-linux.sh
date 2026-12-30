@@ -24,7 +24,11 @@ mkdir -p "$out/app/assets" "$runtime" "$out/app/docs/screenshots"
 for module in allowance appearance integration license_view pacer placement style views; do
     cp "src/Linux/$module.py" "$runtime/"
 done
-cp "assets/JAM Themes.json" "$out/app/assets/"
+# Only a fresh installation gets the packaged defaults. Preserve local edits.
+themes="$out/app/assets/JAM Themes.json"
+if [ ! -e "$out/jam-codex-pacer" ] && [ ! -e "$themes" ] && [ ! -L "$themes" ]; then
+    cp "assets/JAM Themes.json" "$themes"
+fi
 cp LICENSE "$out/app/LICENSE"
 sed 's/\*\*App\>/**app/g' README.md > "$out/app/README.md"
 # Git archive expands the commit ID only for a committed snapshot.

@@ -19,15 +19,6 @@ namespace Pacer
             file = Path.Combine(directory, "appearance-v2.txt");
             try
             {
-                string legacy = Path.Combine(directory, "appearance.txt");
-                if (!File.Exists(file) && File.Exists(legacy))
-                {
-                    // Retire all previous palette IDs, even those reused by a new
-                    // import. Only native light/dark preferences survive migration.
-                    string old = new FileInfo(legacy).Length <= 160 ? File.ReadAllText(legacy).Trim() : "";
-                    Set(old == "light" ? false : old == "dark" ? true : (bool?)null);
-                    return;
-                }
                 string value = Read();
                 if (value.StartsWith("theme:", StringComparison.Ordinal)) ThemeId = Theme.PreferenceKey(value.Substring(6));
                 else if (value != "system") Dark = value == "dark";
@@ -57,6 +48,15 @@ namespace Pacer
             }
             catch (FileNotFoundException) { return "system"; }
             catch (DirectoryNotFoundException) { return "system"; }
+        }
+
+        internal void Resolve(ThemeCatalog catalog, bool importing = false)
+        {
+            if (ThemeId == null || catalog.FromKey(ThemeId) != null) return;
+            // Keep a temporarily unreadable selection available for repair.
+            if (catalog.Warning != null && !importing) return;
+            Set(null);
+            if (Warning == null && !importing) Warning = "Saved theme unavailable. Using System Default.";
         }
 
         public void Set(bool? dark, Theme theme = null)

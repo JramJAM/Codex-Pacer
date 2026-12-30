@@ -96,7 +96,7 @@ namespace Pacer
             {
                 dir = Path.Combine(dir, step);
                 Directory.CreateDirectory(dir);
-                File.Copy("tests/themes.json", Path.Combine(dir, "color-themes.json"));
+                File.Copy("tests/themes.json", Path.Combine(dir, "User Themes.json"));
             }
             if (step.StartsWith("mini")) dir = Path.Combine(dir, "mini");
             if (step == "rollover") dir = Path.Combine(dir, step);

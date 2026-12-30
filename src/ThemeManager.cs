@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
 using System;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
@@ -96,7 +97,7 @@ namespace Pacer
             {
                 var incoming = await Task.Run(() => ThemeCatalog.ReadImport(path));
                 if (!Window.IsVisible) return;
-                string error = appearance.Catalog.Import(incoming);
+                string error = appearance.Import(incoming);
                 if (error == null) refresh(false);
                 Reset(error ?? appearance.Catalog.ImportStatus);
             }
@@ -108,7 +109,7 @@ namespace Pacer
             public IntPtr Handle { get; set; }
         }
 
-        void ChooseExport(Theme theme, bool separate)
+        void ChooseExport(Theme theme, bool separate, bool single = false)
         {
             string path;
             if (separate)
@@ -125,21 +126,21 @@ namespace Pacer
             {
                 var dialog = new SaveFileDialog {
                     Title = theme == null ? "Export whole collection" :
-                        appearance.Catalog.Partner(theme) == null ? "Export theme" : "Export light and dark together",
+                        single || appearance.Catalog.Partner(theme) == null ? "Export theme" : "Export light and dark together",
                     Filter = "JSON files (*.json)|*.json", DefaultExt = ".json",
-                    FileName = theme == null ? "Pacer themes.json" : ThemeCatalog.DefaultFileName(theme),
+                    FileName = theme == null ? "Pacer themes.json" : ThemeCatalog.DefaultFileName(theme, single),
                     // Export creates new files only. Do not promise an overwrite in the dialog.
                     OverwritePrompt = false
                 };
                 if (dialog.ShowDialog(Window) != true) return;
                 path = dialog.FileName;
             }
-            Export(path, theme, separate);
+            Export(path, theme, separate, single);
         }
 
-        internal void Export(string path, Theme theme, bool separate)
+        internal void Export(string path, Theme theme, bool separate, bool single = false)
         {
-            status.Text = appearance.Catalog.Export(path, theme, separate) ??
+            status.Text = appearance.Catalog.Export(path, theme, separate, single) ??
                 (theme == null ? "Exported whole collection." : separate ? "Exported two files." : "Exported theme.");
             status.ToolTip = status.Text;
         }
@@ -150,15 +151,17 @@ namespace Pacer
             var menu = new ContextMenu();
             menu.Resources.MergedDictionaries.Add(Window.Resources);
             row.ContextMenu = menu;
-            bool paired = appearance.Catalog.Partner(theme) != null;
-            var together = new MenuItem { Header = paired ? "Export light and dark together…" : "Export theme…" };
-            together.Click += delegate { ChooseExport(theme, false); };
-            menu.Items.Add(together);
-            if (!paired)
+            var one = new MenuItem { Header = "Export theme…" };
+            one.Click += delegate { ChooseExport(theme, false, true); };
+            menu.Items.Add(one);
+            if (appearance.Catalog.Partner(theme) == null)
             {
-                button.Click += delegate { ChooseExport(theme, false); };
+                button.Click += delegate { ChooseExport(theme, false, true); };
                 return;
             }
+            var together = new MenuItem { Header = "Export light and dark together…" };
+            together.Click += delegate { ChooseExport(theme, false); };
+            menu.Items.Add(together);
             var separate = new MenuItem { Header = "Export light and dark separately…" };
             separate.Click += delegate { ChooseExport(theme, true); };
             menu.Items.Add(separate);
@@ -166,7 +169,7 @@ namespace Pacer
                 menu.PlacementTarget = button;
                 menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
                 menu.IsOpen = true;
-                together.Focus();
+                one.Focus();
             };
         }
 
@@ -177,7 +180,7 @@ namespace Pacer
             list.IsEnabled = add.IsEnabled = close.IsEnabled = true;
             export.IsEnabled = appearance.Catalog.Themes.Count > 0;
             list.Children.Clear();
-            foreach (var theme in appearance.Catalog.Themes)
+            foreach (var theme in appearance.Catalog.Themes.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var row = (FrameworkElement)((DataTemplate)Window.FindResource("ThemeRow")).LoadContent();
                 string label = theme.Name + ", " + theme.Mode + " (" + theme.Id + ")";
@@ -199,7 +202,8 @@ namespace Pacer
             list.IsEnabled = add.IsEnabled = export.IsEnabled = false;
             status.Text = "";
             var prompt = (TextBlock)Window.FindName("Prompt");
-            prompt.Text = "Remove “" + theme.Name + "” (" + theme.Mode + ") from your color themes?" +
+            string file = appearance.Catalog.IsPersonal(theme) ? "User Themes.json" : "JAM Themes.json";
+            prompt.Text = "Remove “" + theme.Name + "” (" + theme.Mode + ") from " + file + "?" +
                 (theme == appearance.Active ? " This will restore System Default." : "");
             prompt.ToolTip = prompt.Text;
             confirm.Visibility = Visibility.Visible;

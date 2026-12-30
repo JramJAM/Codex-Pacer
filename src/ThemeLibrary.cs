@@ -6,6 +6,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+#if LINUX
+using System.Runtime.InteropServices;
+#endif
 using Json = System.Collections.Generic.Dictionary<string, object>;
 
 namespace Pacer
@@ -15,19 +18,66 @@ namespace Pacer
         internal const int MaxBytes = ThemeJson.MaxBytes;
         const string SourceUrl = "https://github.com/JramJAM";
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        string file, original, unavailable;
+        Collection defaults, personal;
 
-        static string DefaultPath
+        // Each snapshot retains its own metadata and exact input for conflict checks.
+        // Missing files are empty. An unreadable file is never a writable empty library.
+        sealed class Collection
         {
-            get
+            internal readonly string FileName;
+            internal string Original, Error;
+            internal ThemeCatalog Data = new ThemeCatalog(new List<Theme>(), new Json());
+
+            internal Collection(string path)
             {
-#if TEST
-                return Path.GetFullPath("assets/JAM Themes.json");
-#elif LINUX
-                return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "assets", "JAM Themes.json");
-#else
-                return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app", "assets", "JAM Themes.json");
-#endif
+                FileName = Path.GetFullPath(path);
+            }
+
+            internal string Read()
+            {
+                try
+                {
+                    RejectLink(Path.GetDirectoryName(FileName));
+                    return ReadFile(FileName);
+                }
+                catch (FileNotFoundException) { return null; }
+                catch (DirectoryNotFoundException) { return null; }
+            }
+
+            internal void Reload()
+            {
+                string raw = null;
+                try
+                {
+                    raw = Read();
+                    if (Error == null && raw == Original) return;
+                    if (raw != null)
+                    {
+                        var parsed = Parse(raw, false);
+                        if (parsed.Warning != null) throw new InvalidDataException();
+                        Data = parsed;
+                    }
+                    else Data = new ThemeCatalog(new List<Theme>(), new Json());
+                    Error = null;
+                }
+                catch (Exception error)
+                {
+                    if (!FileError(error)) throw;
+                    Data = new ThemeCatalog(new List<Theme>(), new Json());
+                    Error = "Cannot read " + Path.GetFileName(FileName) + ". Repair the file and reopen Color themes.";
+                }
+                Original = raw;
+            }
+
+            internal bool Current()
+            {
+                try { return Read() == Original; }
+                catch (Exception error)
+                {
+                    // A still unreadable sibling cannot supply a new personal override.
+                    if (!FileError(error)) throw;
+                    return Error != null && Original == null;
+                }
             }
         }
 
@@ -56,85 +106,51 @@ namespace Pacer
 
         public static ThemeCatalog Load(string directory)
         {
-            // This filename is the migration boundary. The retired themes.json stays
-            // untouched and is never merged, including on the first upgrade.
-            string path = Path.Combine(directory, "color-themes.json");
-            string data = null;
-            ThemeCatalog catalog;
-            try
-            {
-                try { RejectLink(directory); data = ReadFile(path); }
-                catch (FileNotFoundException) { }
-                catch (DirectoryNotFoundException) { }
-                catalog = data == null ? new ThemeCatalog(new List<Theme>(), new Json()) : Parse(data, false);
-            }
-            catch (Exception error)
-            {
-                if (!FileError(error)) throw;
-                catalog = Unavailable;
-            }
-            catalog.file = path;
-            catalog.original = data;
-            if (catalog.Warning != null)
-                catalog.Warning = catalog.unavailable = "Cannot read saved color themes. Check color-themes.json in Pacer's settings folder and restart.";
-            else
-            {
-                try
-                {
-                    var bundled = Parse(ReadFile(DefaultPath), false);
-                    if (bundled.Warning != null) throw new InvalidDataException();
-                    catalog.LoadDefaults(bundled);
-                    if (data == null)
-                        catalog.Warning = catalog.Save(new List<Theme>(catalog.Themes));
-                }
-                catch (Exception error)
-                {
-                    if (!FileError(error)) throw;
-                    catalog.Warning = "Cannot load JAM Themes.json. Check the app's assets folder.";
-                }
-            }
+#if TEST
+            // UI and catalog tests can edit only their disposable installation.
+            string app = Path.Combine(directory, "app");
+#elif LINUX
+            string app = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..");
+#else
+            string app = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app");
+#endif
+            var catalog = new ThemeCatalog(new List<Theme>(), new Json()) {
+                defaults = new Collection(Path.Combine(app, "assets", "JAM Themes.json")),
+                personal = new Collection(Path.Combine(directory, "User Themes.json"))
+            };
+            catalog.Reload();
             return catalog;
         }
 
-        // Older libraries used one boolean for the original eight pairs.
-        static readonly HashSet<string> OriginalPairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "421d13b7-38d0-4e08-b97b-f294af775769", "a7e0b427-a8d4-4789-b13d-6c8d03b95538",
-            "a78d259f-5bd6-4ca9-82b3-183eef0a9a59", "50b3d83d-70a6-4294-8146-8dc857085077",
-            "1b20d85d-8dc3-43f0-b81d-f991de8fb5fa", "cccd55e3-ff66-431a-b4fc-3b2db445fba2",
-            "7da8a904-a1a1-4498-a356-f21a5690cf60", "1b429d03-6650-4ae0-bd10-5139b67e1ce8"
-        };
-
-        void LoadDefaults(ThemeCatalog bundled)
+        internal void Reload()
         {
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var previous = Field(metadata, "jamDefaultThemes") as object[];
-            if (previous != null) seen.UnionWith(previous.OfType<string>());
-            else if (metadata.ContainsKey("jamDefaultThemes"))
-            {
-                bool cleared = !Themes.Any(t => bundled.Find(t.Id) != null);
-                foreach (var t in bundled.Themes)
-                    if (cleared || OriginalPairs.Contains(t.Id) || OriginalPairs.Contains(t.PairedThemeId) ||
-                        Find(t.PairedThemeId) != null) seen.Add(t.Id);
-            }
-
-            // For an existing library, save newly offered IDs on the next edit.
-            var installed = new List<Theme>(Themes);
-            foreach (var theme in bundled.Themes)
-                if (seen.Add(theme.Id) && Find(theme.Id) == null) installed.Add(theme);
-            metadata["jamDefaultThemes"] = seen.OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ToArray();
-            Install(installed);
-            if (metadata.ContainsKey("jamThemeNames")) return;
-            foreach (var theme in Themes)
-            {
-                var shipped = bundled.Find(theme.Id);
-                if (shipped == null) continue;
-                if (!metadata.ContainsKey("jamThemeLinks") && theme.PairedThemeId == null && shipped.PairedThemeId != null)
-                    theme.Source["pairedThemeId"] = theme.PairedThemeId = shipped.PairedThemeId;
-                if (theme.Name == shipped.Name + " " + shipped.Mode)
-                    theme.Source["name"] = theme.Name = shipped.Name;
-            }
-            metadata["jamThemeLinks"] = metadata["jamThemeNames"] = true;
+            if (defaults == null) return;
+            defaults.Reload();
+            personal.Reload();
+            ImportStatus = null;
+            Merge();
         }
+
+        void Merge()
+        {
+            var installed = defaults.Data;
+            var user = personal.Data;
+            var visible = installed.Themes.Select(t => user.Find(t.Id) ?? t).ToList();
+            visible.AddRange(user.Themes.Where(t => installed.Find(t.Id) == null));
+            Install(visible);
+            metadata.Clear();
+            foreach (var item in installed.metadata) metadata[item.Key] = item.Value;
+            foreach (var item in user.metadata) metadata[item.Key] = item.Value;
+            Warning = defaults.Error == null ? personal.Error : personal.Error == null ? defaults.Error :
+                defaults.Error + " " + personal.Error;
+        }
+
+        internal bool IsPersonal(Theme theme)
+        {
+            return theme != null && personal.Data.Find(theme.Id) != null;
+        }
+
+        Collection Owner(Theme theme) { return IsPersonal(theme) ? personal : defaults; }
 
         internal static ThemeCatalog ReadImport(string path)
         {
@@ -153,15 +169,20 @@ namespace Pacer
         internal string Import(ThemeCatalog incoming)
         {
             ImportStatus = null;
-            if (unavailable != null) return unavailable;
+            if (personal.Error != null) return personal.Error;
             if (incoming.Warning != null) return incoming.Warning;
             if (incoming.Themes.Count == 0) return "This collection has no themes.";
-            var combined = new List<Theme>(Themes);
-            combined.AddRange(incoming.Themes.Where(t => Find(t.Id) == null));
-            int added = combined.Count - Themes.Count;
+            var next = new List<Theme>(personal.Data.Themes);
+            foreach (var theme in incoming.Themes)
+            {
+                if (IsPersonal(theme)) continue;
+                var shipped = defaults.Data.Find(theme.Id);
+                if (shipped == null || !ThemeJson.Equivalent(theme.Source, shipped.Source)) next.Add(theme);
+            }
+            int added = next.Count - personal.Data.Themes.Count;
             int skipped = incoming.Themes.Count - added;
-            if (added == 0) return "Skipped " + skipped + ". All theme IDs are already in your library.";
-            string error = Save(combined);
+            if (added == 0) return "Skipped " + skipped + ". All themes are already in your library.";
+            string error = Save(personal, next);
             if (error == null)
                 ImportStatus = (added == 1 ? "Added 1 theme." : "Added " + added + " themes.") +
                     (skipped == 0 ? "" : " Skipped " + skipped + (skipped == 1 ? " existing ID." : " existing IDs."));
@@ -172,22 +193,47 @@ namespace Pacer
         {
             var theme = Find(id);
             if (theme == null) return "Choose a theme in your library.";
-            var remaining = new List<Theme>(Themes);
-            remaining.Remove(theme);
-            return Save(remaining);
+            var owner = Owner(theme);
+            return Save(owner, owner.Data.Themes.Where(t => t != theme).ToList());
         }
 
-        string Document(IEnumerable<Theme> themes, bool local)
+        string Document(IEnumerable<Theme> themes)
         {
             var root = new Json { { "Source", SourceUrl } };
-            foreach (var pair in metadata)
-                if (local || (pair.Key != "jamDefaultThemes" && pair.Key != "jamThemeLinks" && pair.Key != "jamThemeNames"))
-                    root.Add(pair.Key, pair.Value);
+            foreach (var pair in metadata) root.Add(pair.Key, pair.Value);
             root.Add("themes", themes.Select(t => t.Source).ToArray());
             string data = ThemeJson.Serialize(root);
             if (Utf8.GetByteCount(data) > MaxBytes) throw new InvalidDataException();
             return data;
         }
+
+#if LINUX
+        // Mono replaces the inode, so preserve Unix permissions explicitly.
+        // Linux statx has the same layout on 32- and 64-bit architectures.
+        [StructLayout(LayoutKind.Explicit, Size = 256)]
+        struct FileStatus
+        {
+            [FieldOffset(28)] internal ushort Mode;
+        }
+
+        [DllImport("libc")]
+        static extern int statx(int directory, string path, int flags, uint mask, out FileStatus status);
+        [DllImport("libc")]
+        static extern int chmod(string path, uint mode);
+        [DllImport("libc")]
+        static extern int access(string path, int mode);
+
+        static void PreservePermissions(string file, string temp)
+        {
+            const int AtCurrentDirectory = -100, NoFollow = 0x100;
+            const uint TypeAndMode = 3, PermissionBits = 0x1ff;
+            FileStatus status;
+            if (statx(AtCurrentDirectory, file, NoFollow, TypeAndMode, out status) != 0 ||
+                (status.Mode & 0xf000) != 0x8000 || (status.Mode & 0x92) == 0 ||
+                access(file, 2) != 0 || chmod(temp, status.Mode & PermissionBits) != 0)
+                throw new UnauthorizedAccessException();
+        }
+#endif
 
         static string Stage(string path, string data)
         {
@@ -198,6 +244,9 @@ namespace Pacer
                 using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     created = true;
+#if LINUX
+                    if (chmod(temp, 0x180) != 0) throw new UnauthorizedAccessException(); // owner read/write
+#endif
                     byte[] bytes = Utf8.GetBytes(data);
                     stream.Write(bytes, 0, bytes.Length);
                     stream.Flush(true);
@@ -211,36 +260,55 @@ namespace Pacer
             }
         }
 
-        string Save(List<Theme> next)
+        string Save(Collection owner, List<Theme> next)
         {
-            if (unavailable != null) return unavailable;
+            if (owner.Error != null) return owner.Error;
+            string file = owner.FileName;
+            string name = Path.GetFileName(file);
             try
             {
-                string data = Document(next, true);
+                string data = owner.Data.Document(next);
                 var directory = Path.GetDirectoryName(file);
-                Directory.CreateDirectory(directory);
+                if (owner == personal && owner.Original == null) Directory.CreateDirectory(directory);
                 RejectLink(directory);
                 string temp = Stage(file, data);
                 try
                 {
-                    if (original == null) File.Move(temp, file);
-                    else
+                    // Serialize the compare-and-replace step across Pacer processes.
+                    // The empty guard exists only for the duration of this write.
+                    using (new FileStream(file + ".lock", FileMode.CreateNew, FileAccess.Write,
+                        FileShare.None, 1, FileOptions.DeleteOnClose))
                     {
-                        if (ReadFile(file) != original) return "The theme library changed. Restart Pacer and try again.";
-                        if ((File.GetAttributes(file) & FileAttributes.ReadOnly) != 0) throw new UnauthorizedAccessException();
-                        File.Replace(temp, file, null);
+                        if (owner == defaults && !personal.Current())
+                            return "User Themes.json changed. Reopen Color themes before removing a theme.";
+                        if (!owner.Current()) return name + " changed. Reopen Color themes before editing.";
+                        if (owner.Original == null) File.Move(temp, file);
+                        else
+                        {
+                            if ((File.GetAttributes(file) & FileAttributes.ReadOnly) != 0)
+                                throw new UnauthorizedAccessException();
+#if LINUX
+                            PreservePermissions(file, temp);
+#endif
+                            File.Replace(temp, file, null);
+                        }
                     }
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
-                original = data;
-                Install(next);
+                owner.Original = data;
+                owner.Data.Install(next);
+                Merge();
                 return null;
             }
             catch (InvalidDataException) { return "The library exceeds the 16 MiB or nesting limit."; }
+            catch (UnauthorizedAccessException)
+            {
+                return name + " or its folder is read-only. Allow writing there and reopen Color themes.";
+            }
             catch (Exception error)
             {
                 if (!FileError(error)) throw;
-                return "Could not save themes. Check your settings folder permissions and try again.";
+                return "Could not save " + name + ". Check permissions and reopen Color themes before editing.";
             }
         }
 
@@ -257,20 +325,23 @@ namespace Pacer
                     "123456789\u00b9\u00b2\u00b3".Contains(stem[3]));
         }
 
-        internal static string DefaultFileName(Theme theme)
+        internal static string DefaultFileName(Theme theme, bool single = false)
         {
-            return theme == null ? "Color themes.json" : SafeName(theme.Name) ? theme.Name + ".json" : "theme.json";
+            if (theme == null) return "Color themes.json";
+            string stem = single && theme.PairedThemeId != null ? theme.Name + " " + theme.Mode : theme.Name;
+            return SafeName(stem) ? stem + ".json" : "theme.json";
         }
 
-        internal string Export(string path, Theme theme, bool separate)
+        internal string Export(string path, Theme theme, bool separate, bool single = false)
         {
             var staged = new Dictionary<string, string>();
             int published = 0;
             try
             {
-                if (unavailable != null) return unavailable;
+                if (theme != null && Find(theme.Id) != theme) return "Choose a current theme.";
+                if (single && (theme == null || separate)) return "Choose one theme to export.";
                 string target = Path.GetFullPath(path);
-                var partner = Partner(theme);
+                var partner = single ? null : Partner(theme);
                 var outputs = new Dictionary<string, IEnumerable<Theme>>(StringComparer.OrdinalIgnoreCase);
                 if (separate)
                 {
@@ -291,10 +362,12 @@ namespace Pacer
                 foreach (var output in outputs)
                 {
                     if (File.Exists(output.Key) || Directory.Exists(output.Key) ||
-                        string.Equals(output.Key, Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(output.Key, Path.GetFullPath(DefaultPath), StringComparison.OrdinalIgnoreCase))
+                        string.Equals(output.Key, personal.FileName, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(output.Key, defaults.FileName, StringComparison.OrdinalIgnoreCase))
                         return "Choose an unused file name or folder. Existing files are protected.";
-                    staged.Add(output.Key, Stage(output.Key, Document(output.Value, false)));
+                    var source = theme == null || (!separate && partner != null && Owner(theme) != Owner(partner))
+                        ? this : Owner(output.Value.First()).Data;
+                    staged.Add(output.Key, Stage(output.Key, source.Document(output.Value)));
                 }
                 foreach (var output in staged)
                 {

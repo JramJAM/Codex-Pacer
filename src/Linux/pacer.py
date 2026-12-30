@@ -371,7 +371,8 @@ class Pacer(Gtk.Application):
             self.allowance_saves.pop(0)(data)
         elif action == "reset":
             self.full.reset.saved(data["ResetError"])
-        elif action in ("import-themes", "remove-theme", "export-themes"):
+        previous_theme = self.style.themes.get(self.style.current)
+        if action in ("reload-themes", "import-themes", "remove-theme", "export-themes"):
             self.full.theme.catalog_changed(data["Themes"], data["ThemeError"] or data["ImportStatus"])
         stacking_changed = self.data is None or self.data["AlwaysOnTop"] != data["AlwaysOnTop"]
         if stacking_changed:
@@ -380,10 +381,14 @@ class Pacer(Gtk.Application):
             self.widget.set_keep_above(data["AlwaysOnTop"] or data["Locked"])
         self.widget.set_locked(data["Locked"])
         self.data = data
-        if not self.ready or self.style.current != data["Theme"]:
+        # The same ID can resolve to new colors or a personal override.
+        if (not self.ready or self.style.current != data["Theme"]
+                or previous_theme != self.style.themes.get(data["Theme"])):
             self.style.apply(data["Theme"], animate=self.ready)
         else:
             self.redraw()
+        if action == "reload-themes":
+            self.full.theme.show_picker()
         if not self.ready:
             self.ready = True
             if self.want_show:

@@ -33,9 +33,8 @@ namespace Pacer
                 Directory.CreateDirectory(upgrade);
                 var old = Path.Combine(upgrade, "appearance.txt");
                 File.WriteAllText(old, "dark");
-                Check(new AppearanceChoice(upgrade).Dark == true && File.ReadAllText(old) == "dark", "legacy manual mode");
-                new AppearanceChoice(upgrade).Set(null);
-                Check(new AppearanceChoice(upgrade).Dark == null && File.ReadAllText(old) == "dark", "one-time migration");
+                Check(new AppearanceChoice(upgrade).Dark == null && File.ReadAllText(old) == "dark", "obsolete choice ignored");
+                Check(!File.Exists(Path.Combine(upgrade, "appearance-v2.txt")), "no automatic migration");
 
                 File.WriteAllText(file, "invalid");
                 choice = new AppearanceChoice(directory);

@@ -228,6 +228,40 @@ namespace Pacer
                 NumberStyles.Float, CultureInfo.InvariantCulture, out opacity);
         }
 
+        // JSON object order and number formatting do not make an imported
+        // default a new personal override. Array order remains significant.
+        internal static bool Equivalent(object left, object right)
+        {
+            if (Equals(left, right)) return true;
+            var a = left as Json;
+            var b = right as Json;
+            if (a != null && b != null)
+            {
+                if (a.Count != b.Count) return false;
+                foreach (var pair in a)
+                {
+                    object value;
+                    if (!b.TryGetValue(pair.Key, out value) || !Equivalent(pair.Value, value)) return false;
+                }
+                return true;
+            }
+            var x = left as object[];
+            var y = right as object[];
+            if (x != null && y != null)
+            {
+                if (x.Length != y.Length) return false;
+                for (int i = 0; i < x.Length; i++) if (!Equivalent(x[i], y[i])) return false;
+                return true;
+            }
+            var first = left as Number;
+            var second = right as Number;
+            if (first == null || second == null) return false;
+            long p, q;
+            string digits = first.SignificantDigits(out p);
+            if (digits != second.SignificantDigits(out q)) return false;
+            return digits.Length == 0 || (p == q && (first.Raw[0] == '-') == (second.Raw[0] == '-'));
+        }
+
         internal static string Serialize(object value)
         {
             var output = new StringBuilder();
