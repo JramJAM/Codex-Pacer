@@ -182,9 +182,9 @@ On Linux, snapping is available on X11. If the panel doesn’t tell Pacer where 
 
 ### Change the colors
 
-Open the **palette** on the dashboard. **System Default** follows your desktop. The 13 **JAM Themes** each have a light and a dark version on one card.
+Open the **palette** on the dashboard. **System Default** follows your desktop. The download includes 13 **JAM Themes**. Each has a light and a dark version on one card.
 
-1. Use the **sun or moon on a card** to preview the other version. Look at the selected album, text field and Save button to see how the colors work together. Only the preview changes.
+1. Use the **sun or moon on a card** to preview the other version. Look at the allowance ring, balance and stop point on the miniature dashboard to see how the colors work together. Only the preview changes.
 2. Select the **card itself** to apply and save the version you see. The line at the bottom tells you which version is active, even if you preview its partner.
 3. Choose **Done** or press **Esc** to close the picker and keep your choice.
 
@@ -192,7 +192,7 @@ Open the **palette** on the dashboard. **System Default** follows your desktop. 
 
 With the keyboard, use **Tab** to focus a preview button and **Space** to switch its sample. On a card, **Enter** or **Space** applies it. The arrow keys, **Home** and **End** move between cards and apply the new selection.
 
-![Linux Color themes showing the dark album previews, color swatches and separate preview buttons](docs/screenshots/linux-themes.png)
+![Linux Color themes showing the miniature dashboards, color swatches and separate preview buttons](docs/screenshots/linux-themes.png)
 
 The **sun or moon on the dashboard** shows the current mode. Click it to switch to the other version of your theme. If there’s no partner, it switches to standard light or dark mode. Right-click or **Shift+click** it to return to **System Default**. High contrast takes priority over theme colors.
 
@@ -200,18 +200,21 @@ The **sun or moon on the dashboard** shows the current mode. Click it to switch 
 
 ### Add, remove or share themes
 
-In **Color themes**, choose **Add/remove themes**. Each light or dark version has its own row.
+In **Color themes**, choose **Add/remove themes**. Each light or dark version has its own row. Pacer reads two files when it starts and whenever you reopen **Color themes**. After **System Default**, the cards appear in alphabetical order.
 
-- **Add themes** opens a Theme Builder JSON file. Pacer copies new themes into your local collection, skips IDs you already have and leaves the original file alone. Close the manager and select a card to use it.
-- **Remove** asks for confirmation and removes just that version. Its partner can still be used on its own. Removing the active version returns Pacer to **System Default**.
+- The installed file, `app/assets/JAM Themes.json`, holds the themes supplied with Pacer.
+- Pacer creates `User Themes.json` in your [settings folder](#startup-or-saved-settings-arent-working) when you first add a new theme. These personal themes work even if the installed file is missing or damaged.
+
+- **Add themes** opens a Theme Builder JSON file. Pacer adds themes only to your personal file. It skips identical defaults and IDs already in your personal file. A changed theme with the same ID as an installed theme takes its place in the picker. Different IDs can share a name. Close the manager and select a card to use it.
+- **Remove** asks for confirmation and removes just that version from the file named in the prompt. Removing a personal replacement reveals the installed version again. Its partner can still be used on its own. Removing the active version returns Pacer to **System Default**.
 
 ![Your themes showing Add themes, Export whole collection and separate Export and Remove buttons for each version](docs/screenshots/manager.png)
 
-Choose **Export whole collection** for a backup of all your themes. To share fewer themes, choose **Export** beside one version.
+Choose **Export whole collection** for a copy of all visible themes from both files. To share fewer themes, choose **Export** beside one version.
 
 | What you want | What to choose |
 | --- | --- |
-| One unpaired theme | Save the JSON file. On Linux, choose **Export theme** first. |
+| One version, paired or unpaired | Choose **Export theme** if a menu appears, then save the JSON file. |
 | A linked pair in one file | Choose **Export light and dark together** and name the file. |
 | A linked pair in two files | Choose **Export light and dark separately** and pick a folder. Pacer saves both files in one step. |
 
@@ -259,9 +262,9 @@ On either system, keep the launcher beside the **app** folder. You can read the 
 2. Extract the new download into a fresh folder. Launch it under the same user account on the same system to keep your plan and preferences.
 3. Turn automatic startup back on in **Settings** if you want it.
 
-**The first upgrade to JAM Themes replaces the old palette once.** You start with the same 13 pairs as a new installation. A previous custom selection returns to System Default. Your standard light or dark preference, daily plan and other settings stay in place.
+Pacer leaves older combined theme collections untouched and ignores them. To reuse a favorite, choose **Add themes** and open its exported JSON file. Your plan and other settings stay in your user account.
 
-Pacer leaves the old `themes.json` and `appearance.txt` in your [settings folder](#startup-or-saved-settings-arent-working). To bring back previous imports, open `themes.json` with **Add themes**. Later launches and upgrades keep the additions, removals and choices you make in the new library.
+A fresh download replaces the installed themes, including any changes you made to that file. Previously removed defaults can return. To keep a customized set, back up `app/assets/JAM Themes.json` before upgrading and put it in the same place in the new folder. Your separate `User Themes.json` and personal selection stay available across upgrades. If your selected theme is unavailable, Pacer uses **System Default**.
 
 ## Troubleshooting
 
@@ -285,7 +288,7 @@ Open Codex on the same system and check that you’re signed in. On Linux, run `
 
 Use a UTF-8 JSON theme or collection from Theme Builder. The file and the saved collection must each fit within 16 MiB. Each theme in the file needs a unique ID. Pacer ignores differences in capital letters when checking IDs. To replace a theme you already have, export a backup, remove that version and import the updated one.
 
-To restore missing built-in themes, open **Add themes** and select `app/assets/JAM Themes.json` from the extracted Pacer folder. This restores all missing versions and skips the ones you still have.
+To restore the supplied themes, back up any edits and replace `app/assets/JAM Themes.json` with the file from a fresh download. Reopen **Color themes**. If neither file has usable themes, you can still use **System Default**, switch between light and dark, or import a theme. If a removal fails, check that the file is writable and reopen the picker to load any changes made elsewhere.
 
 ### Startup or saved settings aren’t working
 
