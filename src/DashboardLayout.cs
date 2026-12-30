@@ -183,6 +183,11 @@ namespace Pacer
             double width = body.DesiredSize.Width + window.ActualWidth - scroll.ActualWidth;
             double height = body.DesiredSize.Height + window.ActualHeight - scroll.ActualHeight;
             if (height > maxHeight) width += SystemParameters.VerticalScrollBarWidth;
+            // After a temporary notice disappears, two automatic scrollbars can
+            // keep each other visible. Only reserve horizontal scrolling when
+            // the measured dashboard cannot fit the desktop.
+            scroll.HorizontalScrollBarVisibility = width > maxWidth
+                ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
             if (width > maxWidth) height += SystemParameters.HorizontalScrollBarHeight;
             width = Math.Min(maxWidth, Math.Ceiling(Math.Round(width, 6)));
             height = Math.Min(maxHeight, Math.Ceiling(Math.Round(height, 6)));
@@ -216,7 +221,6 @@ namespace Pacer
 
         void LayoutCards(double width)
         {
-            if (!IsCompact) scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
             ((Border)window.FindName("DashboardHeader")).Padding = new Thickness(NarrowInset, 8, NarrowInset, 8);
             ((TextBlock)window.FindName("Heading")).FontSize = width < 400 ? 15 : width < 445 ? 19 : 23;
             ((StackPanel)window.FindName("MainContent")).Margin = IsCompact ?

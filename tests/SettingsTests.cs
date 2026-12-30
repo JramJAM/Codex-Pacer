@@ -168,7 +168,9 @@ namespace Pacer
         {
             var window = pacer.Window;
             RestartTests.CheckFixedDashboard(window);
-            Check(((ScrollViewer)window.Content).ScrollableHeight < 1, "daily default fits");
+            var dashboardScroll = (ScrollViewer)window.Content;
+            Check(dashboardScroll.ScrollableHeight < 1 && dashboardScroll.ScrollableWidth < 1,
+                "daily default fits after the missing-theme notice closes");
             Check(!((StackPanel)window.FindName("Details")).Children.OfType<CheckBox>().Any(),
                 "no startup row on dashboard");
             await ForecastRefresh(pacer);
