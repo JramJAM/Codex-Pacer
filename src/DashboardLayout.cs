@@ -243,6 +243,18 @@ namespace Pacer
             WindowPlacement.FitCompactHeight(window, Math.Max(CompactHeight(TextScale), height));
         }
 
+        double CompactInputHeight()
+        {
+            // Fill the normal card to the closest physical pixel without letting
+            // the rounded layout transform push it into the next pixel.
+            double dpi = VisualTreeHelper.GetDpi(window).DpiScaleY;
+            double pixels = Math.Round(CompactHeight(TextScale) * dpi);
+            double scale = MinimumDensity * TextScale;
+            double height = Math.Round(pixels / scale);
+            if (Math.Round(height * scale) > pixels) --height;
+            return height / dpi;
+        }
+
         void LayoutCards(double width)
         {
             ((Border)window.FindName("DashboardHeader")).Padding = new Thickness(NarrowInset, 8, NarrowInset, 8);
@@ -252,7 +264,7 @@ namespace Pacer
             var overview = (Border)window.FindName("Overview");
             // Keep the minimum independent of the current window height so
             // dismissing a warning always returns the card to its normal size.
-            overview.MinHeight = IsMini ? MiniDiameter : IsCompact ? Math.Floor(CompactHeight(1) / MinimumDensity) : 0;
+            overview.MinHeight = IsMini ? MiniDiameter : IsCompact ? CompactInputHeight() : 0;
             // Trade horizontal padding for width without scaling the dial or text.
             overview.Padding = IsMini ? new Thickness(0) : IsCompact ? new Thickness(3, CardPadding, 3, CardPadding) : new Thickness(CardPadding);
             bool stacked = !IsCompact && width < 380;
