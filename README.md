@@ -122,6 +122,8 @@ Choose **Mini** to replace the dashboard with just the ring and your points. Cho
 
 ![Windows Mini showing 11 points left in Daily Allowance](docs/screenshots/mini.png)
 
+On Windows, Compact grows taller when a message needs more space. You can read the whole card without scrolling. It returns to its usual height when the message clears.
+
 ![Windows compact widget showing the suggested pause and a return arrow at the top right](docs/screenshots/compact.png)
 
 - Click either widget to switch between Daily Allowance and Weekly Pace. With the widget focused, **Space** or **Enter** also works. Drag it to move it.
