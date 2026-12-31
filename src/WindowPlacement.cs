@@ -273,9 +273,28 @@ namespace Pacer
             else
             {
                 bounds.Width = (int)Math.Ceiling(300 * textScale);
-                bounds.Height = (int)Math.Ceiling(134 * textScale);
+                bounds.Height = DashboardLayout.CompactHeight(textScale);
             }
             Place(bounds);
+        }
+
+        internal static void FitCompactHeight(Window window, double height)
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            if (handle == IntPtr.Zero) return;
+            var work = Screen.FromHandle(handle).WorkingArea;
+            double scale = GetDpiForWindow(handle) / 96.0;
+            int pixels = Math.Min(work.Height, (int)Math.Round(height * scale));
+            int current = (int)Math.Round(window.ActualHeight * scale);
+            if (pixels == current) return;
+
+            // Grow a bottom-snapped card upwards and keep it pinned on recovery.
+            var origin = window.PointToScreen(new Point());
+            int y = (int)Math.Round(origin.Y);
+            if (y + current == work.Bottom || y + pixels > work.Bottom) y = work.Bottom - pixels;
+            const uint noZOrderOrActivation = 0x0004 | 0x0010;
+            SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(origin.X), y,
+                (int)Math.Round(window.ActualWidth * scale), pixels, noZOrderOrActivation);
         }
 
         internal void ResizeWidget(double textScale)

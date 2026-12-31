@@ -14,7 +14,7 @@ namespace Pacer
     {
         readonly Window window;
         readonly ScrollViewer scroll;
-        readonly StackPanel body;
+        readonly StackPanel body, main;
         internal bool IsMini { get; private set; }
         internal bool IsCompact { get; private set; }
         internal event Action<double> TextScaleChanged;
@@ -26,6 +26,8 @@ namespace Pacer
             TextScale = 1;
             scroll = (ScrollViewer)window.FindName("DashboardScroll");
             body = (StackPanel)window.FindName("Body");
+            main = (StackPanel)window.FindName("MainContent");
+            main.SizeChanged += delegate { if (IsCompact) QueueFit(); };
             window.SourceInitialized += delegate {
                 if (IsCompact) return;
                 MeasureDashboard();
@@ -33,7 +35,12 @@ namespace Pacer
                 window.Width = Math.Ceiling(body.Width * MinimumDensity * TextScale);
             };
             window.Loaded += delegate { FitDashboard(); };
-            window.DpiChanged += delegate { window.Dispatcher.BeginInvoke(new Action(MeasureDashboard)); };
+            window.DpiChanged += delegate {
+                window.Dispatcher.BeginInvoke(new Action(() => {
+                    if (IsCompact) LayoutWidget();
+                    else MeasureDashboard();
+                }));
+            };
             window.IsVisibleChanged += delegate { if (window.IsVisible) QueueFit(); };
             scroll.SizeChanged += delegate { if (IsCompact) LayoutWidget(); else QueueFit(); };
             scroll.ScrollChanged += (sender, e) => {
@@ -82,7 +89,10 @@ namespace Pacer
                 IsMini ? VerticalAlignment.Center : VerticalAlignment.Stretch;
             ((UIElement)window.FindName("DialDetails")).Visibility = IsMini ? Visibility.Collapsed : Visibility.Visible;
             ((UIElement)window.FindName("Notices")).Visibility = IsMini ? Visibility.Collapsed : Visibility.Visible;
-            scroll.VerticalScrollBarVisibility = IsMini ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            scroll.VerticalScrollBarVisibility = compact ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            scroll.HorizontalScrollBarVisibility = compact ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
+            body.VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+            body.UseLayoutRounding = !IsMini;
 
             SetCompactInput(false);
             foreach (string id in new[] { "DashboardHeader", "Modes", "Spent", "BalanceDivider",
@@ -106,11 +116,12 @@ namespace Pacer
 
         void QueueFit()
         {
-            if (IsCompact || fitPending) return;
+            if (IsMini || fitPending) return;
             fitPending = true;
             window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => {
                 fitPending = false;
-                FitDashboard();
+                if (IsCompact) FitCompact();
+                else FitDashboard();
             }));
         }
 
@@ -200,40 +211,48 @@ namespace Pacer
             window.Height = height;
         }
 
-        // Leave room for the signed tip beyond the 132-unit track.
-        const double MiniDiameter = 136;
+        // Beyond the 132-unit track, allow for the signed tip and the outer
+        // five units used by the keyboard focus and pressed borders.
+        const double MiniDiameter = 148;
         internal static int MiniSize(double textScale)
         {
             return (int)Math.Ceiling(MiniDiameter * MinimumDensity * textScale);
         }
 
+        internal static int CompactHeight(double textScale)
+        {
+            return (int)Math.Ceiling(134 * textScale);
+        }
+
         void LayoutWidget()
         {
             double scale = MinimumDensity * TextScale;
-            double width = IsMini ? MiniDiameter : Math.Max(296, Math.Floor((scroll.ActualWidth - 1) / scale));
-            bool fits = IsMini || scroll.ActualWidth >= 296 * scale;
-            scroll.HorizontalScrollBarVisibility = fits ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             body.HorizontalAlignment = HorizontalAlignment.Stretch;
-            body.Width = fits ? double.NaN : width;
+            body.Width = double.NaN;
             body.LayoutTransform = new ScaleTransform(scale, scale);
-            LayoutCards(width);
+            LayoutCards(scroll.ActualWidth / scale);
+            QueueFit();
+        }
+
+        void FitCompact()
+        {
+            if (IsMini || !window.IsVisible || window.WindowState != WindowState.Normal) return;
+            // The vertical StackPanel measures its children without a height limit,
+            // even with scrolling disabled. Include wrapped text and both notices.
+            double height = main.DesiredSize.Height * MinimumDensity * TextScale;
+            WindowPlacement.FitCompactHeight(window, Math.Max(CompactHeight(TextScale), height));
         }
 
         void LayoutCards(double width)
         {
             ((Border)window.FindName("DashboardHeader")).Padding = new Thickness(NarrowInset, 8, NarrowInset, 8);
             ((TextBlock)window.FindName("Heading")).FontSize = width < 400 ? 15 : width < 445 ? 19 : 23;
-            ((StackPanel)window.FindName("MainContent")).Margin = IsCompact ?
+            main.Margin = IsCompact ?
                 new Thickness(0) : new Thickness(NarrowInset, 2, NarrowInset, 8);
             var overview = (Border)window.FindName("Overview");
-            // Fill the input surface. If WPF's two rounding steps would add a
-            // vertical scrollbar at fractional DPI, use the next smaller height.
-            double dpi = VisualTreeHelper.GetDpi(window).DpiScaleY;
-            double pixels = Math.Round(scroll.ActualHeight * dpi);
-            double scale = MinimumDensity * TextScale;
-            double height = Math.Round(pixels / scale);
-            if (Math.Round(height * scale) > pixels) --height;
-            overview.MinHeight = IsCompact ? height / dpi : 0;
+            // Keep the minimum independent of the current window height so
+            // dismissing a warning always returns the card to its normal size.
+            overview.MinHeight = IsMini ? MiniDiameter : IsCompact ? Math.Floor(CompactHeight(1) / MinimumDensity) : 0;
             // Trade horizontal padding for width without scaling the dial or text.
             overview.Padding = IsMini ? new Thickness(0) : IsCompact ? new Thickness(3, CardPadding, 3, CardPadding) : new Thickness(CardPadding);
             bool stacked = !IsCompact && width < 380;

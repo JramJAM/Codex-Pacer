@@ -65,6 +65,21 @@ namespace Pacer
 
         internal static void CheckCardLayout(Window window)
         {
+            var scroll = (ScrollViewer)window.Content;
+            Check(scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled &&
+                scroll.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled &&
+                scroll.ComputedHorizontalScrollBarVisibility != Visibility.Visible &&
+                scroll.ComputedVerticalScrollBarVisibility != Visibility.Visible, "no widget scrollbars");
+            foreach (string id in new[] { "Notice", "AppearanceNotice", "CompactStatus", "ReturnDashboard",
+                "Dial", "Advice", "Goal", "CompactSummary" })
+            {
+                var part = (FrameworkElement)window.FindName(id);
+                if (!part.IsVisible) continue;
+                var rect = part.TransformToAncestor(window).TransformBounds(new Rect(part.RenderSize));
+                var client = new Rect(window.RenderSize);
+                client.Inflate(.5, .5);
+                Check(client.Contains(rect), id + " fits " + rect + " in " + window.RenderSize);
+            }
             var summary = (TextBlock)window.FindName("CompactSummary");
             var text = summary.TransformToAncestor(window).TransformBounds(new Rect(summary.RenderSize));
             var dial = (Grid)window.FindName("Dial");

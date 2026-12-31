@@ -90,6 +90,8 @@ namespace Pacer
                 meter = colors["Accent"];
             if (Appearance.Contrast(meter, colors["Card"]) < 3) meter = colors["Ink"];
             if (Appearance.Contrast(meter, colors["Track"]) < 3) colors["Track"] = colors["Card"];
+            colors["TrackGuide"] = Appearance.Contrast(colors["Track"], colors["Card"]) < 1.15
+                ? colors["Secondary"] : Colors.Transparent;
             colors["MeterColor"] = meter;
             colors["OnGraphic"] = Readable(theme, colors["Ink"], colors["Graphic"], 3);
             return colors;
@@ -117,6 +119,7 @@ namespace Pacer
                 {"Input", card}, {"InputText", ink}, {"InputBorder", secondary}, {"Selected", accent}, {"OnSelected", label},
                 {"Warning", tint}, {"OnWarning", ink},
                 {"Elevated", card}, {"Graphic", contrast ? ink : accent}, {"Track", contrast ? paper : Mix(card, ink, .13)},
+                {"TrackGuide", contrast ? ink : Colors.Transparent},
                 {"MeterColor", contrast ? ink : accent}, {"OnGraphic", contrast ? paper : label}
             };
             Color badge = contrast || dark ? paper : Mix(surface, accent, .24);

@@ -49,8 +49,19 @@ namespace Pacer
                 Math.Abs(window.ActualWidth - window.ActualHeight) < 1 &&
                 Math.Abs(bounds.Left + bounds.Width / 2 - center.X) < 1.5 &&
                 Math.Abs(bounds.Top + bounds.Height / 2 - center.Y) < 1.5 &&
-                bounds.Width > window.ActualWidth * .94 && new Rect(window.RenderSize).Contains(bounds),
+                dial.ActualWidth == 132 && dial.ActualHeight == 132 && new Rect(window.RenderSize).Contains(bounds),
                 "ring fits and is centered " + bounds + " in " + window.RenderSize);
+            // The five-unit focus border and the tip extending one unit past
+            // the track must stay separate at every angle and text scale.
+            var button = (Button)window.FindName("SwitchPacing");
+            var ring = dial.TransformToVisual(button).TransformBounds(new Rect(dial.RenderSize));
+            ring.Inflate(6, 6);
+            Check(new Rect(button.RenderSize).Contains(ring), "clearance for focus and signed tip " + ring);
+            var track = ((SolidColorBrush)window.FindResource("Track")).Color;
+            var card = ((SolidColorBrush)window.FindResource("Card")).Color;
+            var guide = ((SolidColorBrush)window.FindResource("TrackGuide")).Color;
+            Check(Appearance.Contrast(track, card) >= 1.15 ||
+                (guide.A == 255 && Appearance.Contrast(guide, card) >= 3), "visible unfilled track");
             foreach (string name in new[] { "ReturnDashboard", "CompactStatus", "CompactSummary", "Notice",
                 "AppearanceNotice", "Advice", "Goal", "Rollover", "DashboardHeader", "Details" })
                 Check(!((UIElement)window.FindName(name)).IsVisible, "hidden " + name);

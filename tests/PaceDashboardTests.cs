@@ -171,6 +171,16 @@ namespace Pacer
                 var summary = (TextBlock)screen.FindName("CompactSummary");
                 Check(summary.ActualHeight <= summary.LineHeight + 1, "two decimal percentages on one line at " + scale);
                 capture(screen, "percent-" + (int)(scale * 100));
+                var normal = screen.RenderSize;
+                view.Draw(pause, now, false, "Check your connection and refresh.", "Saved setting unavailable.");
+                await Task.Delay(120);
+                CompactTests.CheckCardLayout(screen);
+                Check(screen.ActualHeight > normal.Height && ((TextBlock)screen.FindName("Notice")).IsVisible,
+                    "make room for the warning at " + scale);
+                view.Draw(pause, now, false, null, null);
+                await Task.Delay(120);
+                CompactTests.CheckCardLayout(screen);
+                Check(screen.RenderSize == normal, "recover compact size at " + scale);
                 placement.SetCompact(false, scale);
             }
             view.Appearance.Style(Colors.White, Colors.Black, Colors.Teal, false, 1);

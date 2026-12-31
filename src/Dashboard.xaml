@@ -200,6 +200,8 @@
               <DockPanel>
                 <Grid Name="Dial" Height="132" Width="132" Margin="0,0,21,0" DockPanel.Dock="Left">
                   <Ellipse Stroke="{DynamicResource Track}" StrokeThickness="10"/>
+                  <!-- A thin guide keeps the unfilled arc visible when Track blends into Card. -->
+                  <Ellipse Margin="4" Stroke="{DynamicResource TrackGuide}" StrokeThickness="2"/>
                   <Path Name="Meter" Stroke="{DynamicResource MeterColor}" StrokeThickness="10"
                         StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                   <Path Data="{Binding Data, ElementName=Meter}" Stroke="{DynamicResource Graphic}" StrokeThickness="6"
