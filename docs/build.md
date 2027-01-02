@@ -47,7 +47,7 @@ Open **Settings** with the gear beside the color palette in either dashboard mod
 
 Select **Always on top** in **Settings** to keep both the dashboard and Compact Mode above ordinary windows. It starts off and Pacer remembers your choice across restarts.
 
-Choose **Compact** to replace the dashboard with the card. To keep both windows open, Shift-click **Compact** or focus it and press **Shift+Enter**. Verify that switching pace on either window updates both and that hiding and restoring the dashboard leaves the separate card in place.
+Click **Mini** or **Compact** to keep the dashboard open alongside the widget. Shift-click the button or focus it and press **Shift+Enter** to show only the widget. Verify that switching pace on either window updates both and that hiding and restoring the dashboard leaves the separate card in place.
 
 Choose **Close Compact** to close just the separate card, even when it is locked. The card’s return arrow or Escape also ends the two-window session and brings back the dashboard. Closing the dashboard quits Pacer. A separate card never opens automatically at startup.
 

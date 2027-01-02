@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 JramJAM
 # SPDX-License-Identifier: LicenseRef-MIT-Commons-Clause
 
-# Validate an isolated build without starting a live usage reader.
-param([string]$Directory)
+# Validate an isolated build and optionally launch it on a clean hosted runner.
+param([string]$Directory, [switch]$Launch)
 $ErrorActionPreference = 'Stop'
 if (!$Directory) { $Directory = Join-Path (Split-Path $PSScriptRoot) 'dist\windows\JAM Codex Pacer' }
 $exe = Join-Path $Directory 'JAM Codex Pacer.exe'
@@ -46,3 +46,23 @@ foreach ($image in $images) {
     }
 }
 Write-Output 'Windows portable layout, embedded resources and offline manual passed.'
+
+# Only the clean hosted Windows packaging job can start the extracted app.
+if ($Launch) {
+    if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true' -or
+        (Test-Path (Join-Path $env:LOCALAPPDATA 'JAM Codex Pacer')) -or
+        (Get-Process -Name 'JAM Codex Pacer' -ErrorAction SilentlyContinue)) {
+        throw 'A clean hosted runner is required for launch verification.'
+    }
+    $process = Start-Process -FilePath $exe -WorkingDirectory $Directory -PassThru
+    if (!$process.WaitForInputIdle(15000)) { throw 'Windows launcher did not initialize.' }
+    for ($i = 0; $i -lt 100; $i++) {
+        $process.Refresh()
+        if ($process.HasExited -or $process.MainWindowTitle -eq 'JAM Codex Pacer') { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if ($process.HasExited -or $process.MainWindowTitle -ne 'JAM Codex Pacer' -or
+        !$process.Responding -or !$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or
+        $process.ExitCode -ne 0) { throw 'Extracted Windows dashboard failed to open or close normally.' }
+    Write-Output 'Extracted Windows dashboard opened and closed normally.'
+}

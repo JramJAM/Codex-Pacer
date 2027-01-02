@@ -64,7 +64,8 @@ def package():
             env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
             subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned",
                             "-File", "tests/Portable.ps1",
-                            "-Directory", extracted], check=True, env=env)
+                            "-Directory", extracted, *(["-Launch"] if os.environ.get("GITHUB_ACTIONS") == "true" else [])],
+                           check=True, env=env)
         else:
             if not os.access(extracted / "jam-codex-pacer", os.X_OK):
                 raise ValueError("Missing Linux launcher permission")

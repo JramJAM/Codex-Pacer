@@ -18,6 +18,10 @@ SHA = os.environ["GITHUB_SHA"]
 TAG = os.environ["GITHUB_REF_NAME"]
 SOURCE = f"https://github.com/{REPO}/archive/{SHA}.zip"
 NOTES = f"[Download source code for this build]({SOURCE})"
+if len(TAG) == 8 and TAG.isdecimal():
+    notes_path = Path(__file__).parent / "notes" / f"{TAG}.md"
+    if notes_path.is_file():
+        NOTES = notes_path.read_text(encoding="utf-8").strip() + "\n\n" + NOTES
 DRAFT = os.environ.get("DRAFT_ID")
 FILES = {f"JAM.Codex.Pacer-Windows-{TAG}.zip", f"JAM.Codex.Pacer-Linux-{TAG}.tar.gz"}
 

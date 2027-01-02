@@ -118,7 +118,9 @@ This changes Pacer’s calculations only. Codex still controls your actual reset
 
 ### Keep a small widget on screen
 
-Choose **Mini** to replace the dashboard with just the ring and your points. Choose **Compact** for a wider card with advice and the update time.
+Click **Mini** for a ring with your points or **Compact** for a wider card with advice and the update time. Either opens beside the dashboard. Both windows share the same reading and mode. You can hide the dashboard and keep the widget in view.
+
+To see **only the widget**, hold **Shift** while clicking **Mini** or **Compact**. With the button focused, **Shift+Enter** does the same thing. Press **Esc** in the widget to bring the dashboard back.
 
 ![Windows Mini showing 11 points left in Daily Allowance](docs/screenshots/mini.png)
 
@@ -128,14 +130,13 @@ On Windows, Compact grows taller when a message needs more space. You can read t
 
 - Click either widget to switch between Daily Allowance and Weekly Pace. With the widget focused, **Space** or **Enter** also works. Drag it to move it.
 - Press **Esc** in either widget to return to the dashboard. Compact also has a curved return arrow. Mini has no arrow.
-- To keep **both windows open**, hold **Shift** while choosing **Mini** or **Compact**, or focus the button and press **Shift+Enter**. Both windows share one reading and mode. You can hide the dashboard and keep the widget in view.
 - On the dashboard, choose the other widget to switch sizes. **Close Mini** or **Close Compact** closes just the separate widget, even if it’s locked. Closing the dashboard quits Pacer.
 
 ![Linux Mini showing a Weekly Pace score of −1.9](docs/screenshots/linux-mini.png)
 
 ![Linux Compact showing 11.3 points left, a stop point of 33.8% and the curved return arrow](docs/screenshots/linux-compact.png)
 
-On Linux, launch Pacer again to bring back the dashboard, even if the widget is minimized. A widget you opened with **Shift** stays open.
+On Linux, launch Pacer again to bring back the dashboard, even if the widget is minimized. A separate widget stays open.
 
 Pacer remembers your last single view and mode. If you quit with both windows open, the next launch opens only the dashboard.
 
@@ -170,17 +171,20 @@ For **Daily allowance time**, choose **Custom**, pick or type a local time and s
 
 On Linux, this works when Pacer draws the menu. Some desktop panels draw their own menus, close them after each choice and open separate windows for the time and opacity controls. On Wayland, right-clicking may open **Settings** on the dashboard instead.
 
-### Move a widget to a screen corner
+### Move a widget or bring it back on screen
 
-1. Right-click Pacer’s tray icon on the monitor where you want the widget.
-2. Point to **Snap Mini or Compact To**. Choose **Top Left**, **Top Right**, **Bottom Left** or **Bottom Right**.
-3. The widget moves immediately. Try another corner in the same list, then click outside to finish.
+Open **Settings → Mini/Compact Position** on the dashboard or right-click Pacer’s tray icon and choose **Mini/Compact Position**.
 
-![Windows tray menu showing all four choices under Snap Mini or Compact To with Bottom Right highlighted](docs/screenshots/tray-menu.png)
+- **Choose a monitor** to center the widget on that screen, even if it’s already there. If you connect remotely and can’t see the widget, choose **Monitor 1** when it’s the only screen listed.
+- **Choose a corner** to move the widget to **Top Left**, **Top Right**, **Bottom Left** or **Bottom Right** on its current screen. To use a corner on another screen, choose that monitor first, then the corner.
 
-If neither widget is open, Pacer opens Compact. Snapping keeps the current lock setting and leaves the dashboard where it is, even if it’s hidden. The widget stays clear of the taskbar and remembers its last position. Moving the pointer to another screen while the menu is open won’t change the target monitor.
+![Windows Mini/Compact Position menu with four corners and Monitor 1 highlighted](docs/screenshots/tray-menu.png)
 
-On Linux, snapping is available on X11. If the panel doesn’t tell Pacer where you opened the menu, the card may appear on the primary monitor. On native Wayland, the desktop controls placement and the corner choices are unavailable.
+The list updates as displays connect or disconnect. Each monitor has a number and, when available, a name. The numbers help distinguish screens with the same name.
+
+If no widget is open, choosing a position opens Compact. Pacer remembers the position, keeps the lock setting and leaves the dashboard where it is. The widget stays clear of the taskbar.
+
+On Linux, positioning is available on X11. On native Wayland, the desktop controls window placement and this menu is disabled.
 
 ### Change the colors
 
