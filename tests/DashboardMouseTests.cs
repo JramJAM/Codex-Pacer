@@ -26,6 +26,24 @@ namespace Pacer
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
+        [DllImport("user32.dll")] static extern bool GetKeyboardState([Out] byte[] keys);
+
+        // Change only this test thread's modifier state for the routed button click.
+        internal static void ShiftClick(Button button)
+        {
+            var original = new byte[256];
+            if (!GetKeyboardState(original)) throw new Exception("Cannot read test thread key state.");
+            try
+            {
+                Keys(true, false);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            finally
+            {
+                if (!SetKeyboardState(original)) throw new Exception("Cannot restore test thread key state.");
+            }
+        }
+
         static bool isolated;
 
         // A non-interactive desktop has no cursor events. Give WPF a mouse

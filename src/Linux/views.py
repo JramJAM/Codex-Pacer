@@ -512,8 +512,8 @@ class Dashboard(Gtk.ApplicationWindow):
             elif opened:
                 hint = f"Switch the separate window to {mode} Mode."
             else:
-                hint = (f"{mode} Mode replaces the dashboard. Shift-click or press Shift+Enter "
-                        "to keep both windows open.")
+                hint = (f"{mode} opens alongside the dashboard. Shift-click or press Shift+Enter "
+                        "to replace the dashboard.")
             item.set_label(("Close " if close else "") + "_" + mode)
             item.get_accessible().set_name(name)
             item.get_accessible().set_description(hint)

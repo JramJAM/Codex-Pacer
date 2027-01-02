@@ -200,6 +200,13 @@ def check_input_shape(window, locked):
             connection.close()
 
 
+def shift_click(button):
+    from pacer import Gdk, Gtk
+    from unittest.mock import patch
+    with patch.object(Gtk, "get_current_event_state", return_value=(True, Gdk.ModifierType.SHIFT_MASK)):
+        button.clicked()
+
+
 def check_compact_restart(mini):
     sys.path.insert(0, str(ROOT / "app/Linux"))
     from pacer import Pacer, GLib, Gtk, Dashboard, Widget
@@ -249,7 +256,7 @@ def check_compact_restart(mini):
             if not mini:
                 # Save a primary Mini window for a second clean launch.
                 app.show_dashboard()
-                app.full.mini.clicked()
+                shift_click(app.full.mini)
             checked = True
         finally:
             app.quit()
@@ -265,10 +272,9 @@ def check_compact_restart(mini):
 def check_independent():
     """Exercise the two-window session with its own settings and real GTK windows."""
     sys.path.insert(0, str(ROOT / "app/Linux"))
-    from pacer import Pacer, Gdk, GLib, Gtk
+    from pacer import Pacer, Gdk, GLib
     from placement import Placement
     from types import SimpleNamespace
-    from unittest.mock import patch
 
     app = Pacer()
     state = Path(os.environ["XDG_STATE_HOME"]) / "jam-codex-pacer"
@@ -288,13 +294,12 @@ def check_independent():
         full, card = app.full, app.widget
         button = full.compact
         assert full.get_mapped() and not card.get_visible()
-        assert "Shift" in button.get_tooltip_text()
+        for control in (full.mini, button):
+            hint = control.get_tooltip_text()
+            assert "opens alongside" in hint and "Shift-click or press Shift+Enter to replace" in hint
+            assert control.get_accessible().get_description() == hint
         shift = Gdk.ModifierType.SHIFT_MASK
         escape = SimpleNamespace(keyval=Gdk.KEY_Escape, state=0)
-
-        def shifted_click():
-            with patch.object(Gtk, "get_current_event_state", return_value=(True, shift)):
-                button.clicked()
 
         def header():
             return [(item.translate_coordinates(full, 0, 0), item.get_allocated_width(),
@@ -313,7 +318,7 @@ def check_independent():
 
         yield
         initial = header()
-        shifted_click()
+        button.clicked()
         yield
         yield
         both()
@@ -389,9 +394,7 @@ def check_independent():
         assert not app.independent and full.get_mapped() and not card.get_visible()
         assert header() == initial and button.get_child().get_text() == "Compact"
         assert full.mini.get_child().get_text() == "Mini" and "Shift" in full.mini.get_tooltip_text()
-        full.mini.grab_focus()
-        key = SimpleNamespace(keyval=Gdk.KEY_Return, state=shift)
-        assert app.key(full, key) and app.release_compact_key(full, key)
+        full.mini.clicked()
         yield
         assert card.mini and card.get_mapped() and app.independent and not card.get_focus_on_map()
         assert full.mini.get_child().get_text() == "Close Mini" and header() == initial
@@ -408,28 +411,37 @@ def check_independent():
         full.mini.clicked()
         yield
         assert not app.independent and full.get_mapped() and not card.get_visible()
-        with patch.object(Gtk, "get_current_event_state", return_value=(True, shift)):
-            full.mini.clicked()
-        yield
-        assert card.mini and app.independent and full.get_mapped() and card.get_mapped()
-        assert app.key(card, escape)
-        yield
-        assert not app.independent and full.get_mapped() and not card.get_visible()
-        for close in (shifted_click, card.back.clicked, lambda: app.key(card, escape), card.close):
-            button.grab_focus()
-            key = SimpleNamespace(keyval=Gdk.KEY_Return, state=shift)
-            assert app.key(full, key) and app.key(full, key)  # Holding Enter opens only once.
-            assert app.release_compact_key(full, key)
+        for control in (full.mini, button):
+            for keyboard in (False, True):
+                if keyboard:
+                    control.grab_focus()
+                    key = SimpleNamespace(keyval=Gdk.KEY_Return, state=shift)
+                    assert app.key(full, key) and app.key(full, key)  # Holding Enter opens only once.
+                    assert app.release_compact_key(full, key)
+                else:
+                    shift_click(control)
+                yield
+                assert app.place.compact and not app.independent and not full.get_visible()
+                assert card.get_mapped() and card.mini == app.place.mini == (control == full.mini)
+                assert app.key(card, escape)
+                yield
+                assert full.get_mapped() and not card.get_visible() and not app.place.compact
+
+        def close_shifted():
+            shift_click(button)
+
+        for close in (close_shifted, card.back.clicked, lambda: app.key(card, escape), card.close):
+            button.clicked()
             yield
             both()
             app.tray.available = True
-            if close != shifted_click:
+            if close != close_shifted:
                 app.dismiss()
                 assert not full.get_visible() and card.get_mapped()
             close()
             yield
             assert full.get_mapped() and not card.get_visible() and not app.independent
-        button.clicked()
+        shift_click(button)
         yield
         assert not full.get_visible() and card.get_mapped() and app.place.compact and card.get_focus_on_map()
         app.tray.available = False
@@ -438,7 +450,7 @@ def check_independent():
         assert app.place.compact and not full.get_visible()
         yield from launch()
         assert full.get_mapped() and not card.get_visible() and not app.place.compact
-        button.clicked()
+        shift_click(button)
         yield
         app.tray.menu.get_children()[0].activate()
         yield
@@ -446,14 +458,14 @@ def check_independent():
         full.settings.lock.clicked()
         while "lock" in app.pending:
             yield
-        shifted_click()
+        button.clicked()
         yield
         both()
         assert card.locked
         button.clicked()
         yield
         assert not app.independent and not card.get_visible() and full.get_mapped()
-        shifted_click()
+        button.clicked()
         yield
         both()
         full.close()
@@ -714,7 +726,7 @@ def run(install):
         app.full.weekly.set_active(True)
         yield
         for mini in (False, True):
-            app.compact_action(True, mini)
+            (app.full.mini if mini else app.full.compact).clicked()
             yield
             assert app.independent and app.widget.mini == mini
             for value in (1, 20):
@@ -1048,7 +1060,7 @@ def run(install):
             move.assert_not_called()
         tray.update_settings()
         if not tray.x11:
-            app.full.compact.clicked()
+            shift_click(app.full.compact)
             yield
             assert card.get_mapped() and not full.get_visible()
             tray._method(None, "panel", PATH, ITEM, "ContextMenu", GLib.Variant("(ii)", (0, 0)),
@@ -1136,7 +1148,7 @@ def run(install):
         app.select(False)
         yield
         # Exercise the legacy GTK popup signal separately from D-Bus,
-        # restoring even an intentionally overlapping card on Shift+Compact.
+        # restoring even an intentionally overlapping card on a plain Compact click.
         with patch.object(display, "get_monitor_at_point") as monitor, \
                 patch.object(tray.menu, "popup_at_pointer") as popup:
             monitor.return_value.get_workarea.return_value = SimpleNamespace(
@@ -1148,12 +1160,12 @@ def run(install):
         yield
         assert card.get_position() == original
         app.select(False)
-        app.compact_action(True)
+        full.compact.clicked()
         yield
         assert card.get_position() == original
         app.select(False)
         tray.area = area
-        full.compact.clicked()
+        shift_click(full.compact)
         tray.lock.activate()
         yield
         app.dismiss()
@@ -1350,7 +1362,7 @@ def run(install):
 
     def check_mini():
         w = app.widget
-        app.full.mini.clicked()
+        shift_click(app.full.mini)
         yield
         yield from settle_card()
         saved = Placement(state)
@@ -1488,7 +1500,7 @@ def run(install):
         assert geometry() == initial and card.advice.get_layout().get_line_count() == 1
         assert saved.read_text() == "on"
         snapshot("rollover")
-        window.compact.clicked()
+        shift_click(window.compact)
         yield
         widget = app.widget
         yield from settle_card()
@@ -1551,7 +1563,7 @@ def run(install):
         assert not app.data["Rollover"] and card.left.get_text() == "25"
         check_hint(*standard)
         assert geometry() == initial and saved.read_text() == "off"
-        window.compact.clicked()
+        shift_click(window.compact)
         yield
         yield from settle_card()
         assert widget.get_size() == compact_size and widget.card.left.get_text() == "25"
@@ -1575,7 +1587,7 @@ def run(install):
         assert not button.get_popover().get_visible() and app.full.get_accept_focus()
         check_lock(True)
         assert (legacy.parent / "compact-lock.txt").read_text() == "on"
-        app.full.compact.clicked()
+        shift_click(app.full.compact)
         yield
         check_lock(True)
         before = w.get_position()
@@ -2652,7 +2664,7 @@ def run(install):
         yield from check_weekly_range()
         yield from check_opacity()
         opacity = app.full.settings.opacity
-        app.full.compact.clicked()
+        shift_click(app.full.compact)
         yield
         w = app.widget
         yield from settle_card()
@@ -2718,7 +2730,7 @@ def run(install):
         yield from check_lock_workflow()
         yield from check_mini()
         yield from check_snap()
-        app.full.compact.clicked()
+        shift_click(app.full.compact)
         yield
         assert w.get_mapped() and w.get_focus() == w.switch
         check_topmost(False)
@@ -2745,7 +2757,7 @@ def run(install):
         app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
         yield
         assert app.full.get_mapped() and not app.place.compact and not app.data["Weekly"]
-        app.full.compact.clicked()
+        shift_click(app.full.compact)
         yield
         assert w.get_mapped() and w.get_focus() == w.switch
         app.key(w, SimpleNamespace(keyval=Gdk.KEY_Return))
@@ -2773,7 +2785,7 @@ def run(install):
             app.tray._method(None, "panel", PATH, ITEM, method, GLib.Variant("(ii)", (x, 20)),
                              SimpleNamespace(return_value=lambda _: None))
 
-        app.full.compact.clicked()
+        shift_click(app.full.compact)
         yield
         app.tray.available = True
         app.dismiss()
@@ -2807,7 +2819,7 @@ def run(install):
         assert not app.place.compact and not Placement(state).compact
 
         if app.tray.icon is not None:
-            app.full.compact.clicked()
+            shift_click(app.full.compact)
             yield
             icon = app.tray.icon
             app.tray.available = True
@@ -2837,7 +2849,7 @@ def run(install):
             app.full.weekly.set_active(True)
             yield
 
-        app.full.compact.clicked()
+        shift_click(app.full.compact)
         yield
         app.tray.available = True
         app.widget.close()
@@ -2857,7 +2869,7 @@ def run(install):
         app.tray_changed()
         yield
         assert app.full.get_mapped() and app.data["Locked"]
-        app.full.compact.clicked()
+        shift_click(app.full.compact)
         yield
         check_lock(True)
         app.save()

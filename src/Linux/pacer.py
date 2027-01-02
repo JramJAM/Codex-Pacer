@@ -261,7 +261,7 @@ class Pacer(Gtk.Application):
     def compact_action(self, shift, mini=False):
         if self.independent and self.widget.mini == mini:
             self.select(False)
-        elif self.independent or shift:
+        elif self.independent or not shift:
             self.independent = True
             self.widget.set_mini(mini)
             self.full.set_independent(True, mini)

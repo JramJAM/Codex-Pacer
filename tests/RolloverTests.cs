@@ -75,7 +75,9 @@ namespace Pacer
 
         static async Task SwitchView(Window window, string name)
         {
-            ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var button = (Button)window.FindName(name);
+            if (name == "CompactMode") DashboardMouseTests.ShiftClick(button);
+            else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(130);
             window.UpdateLayout();
         }

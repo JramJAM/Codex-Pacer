@@ -37,7 +37,7 @@ namespace Pacer
             foreach (bool small in new[] { true, false })
             {
                 var close = small ? mini : compact;
-                pacer.ToggleCompact(ModifierKeys.Shift, small);
+                close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(120);
                 var card = pacer.IndependentWindow;
                 var before = main.RestoreBounds;
@@ -182,7 +182,7 @@ namespace Pacer
             }
             DashboardMouseTests.Run(owner);
             await CheckRecovery(pacer);
-            ((Button)owner.FindName("CompactMode")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            DashboardMouseTests.ShiftClick((Button)owner.FindName("CompactMode"));
             Check(((Button)owner.FindName("SwitchPacing")).IsVisible && !press(), "compact drag surface");
             Console.WriteLine("Dashboard pointer and modal checks passed.");
         }

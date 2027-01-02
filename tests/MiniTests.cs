@@ -93,7 +93,7 @@ namespace Pacer
             var full = w.RestoreBounds;
             double footerHeight = ((StackPanel)w.FindName("Actions")).ActualHeight;
             Checks.Capture(w, "mini-dashboard");
-            Click(w, "MiniMode");
+            DashboardMouseTests.ShiftClick(mini);
             await Task.Delay(140);
             CheckRing(w);
             Checks.Capture(w, "mini-daily");
@@ -108,11 +108,11 @@ namespace Pacer
             Check(w.RestoreBounds == full && mini.IsKeyboardFocused, "Escape restores dashboard " + w.RestoreBounds + " / " + full + " focus " + mini.IsKeyboardFocused);
             CompactTests.CheckCorners(w, false);
 
-            pacer.ToggleCompact(ModifierKeys.Shift, true);
+            Click(w, "MiniMode");
             await Task.Delay(140);
             var card = pacer.IndependentWindow;
             Check(card != null && w.IsVisible && new ButtonAutomationPeer(mini).GetName() == "Close Mini Window",
-                "Shift opens alongside");
+                "Plain click opens alongside");
             CheckRing(card);
             RestartTests.CheckFooter(w);
             Check(((StackPanel)w.FindName("Actions")).ActualHeight == footerHeight, "single row with Close Mini");
@@ -159,7 +159,7 @@ namespace Pacer
             CompactTests.Press((Button)card.FindName("SwitchPacing"), Key.Escape);
             await Task.Delay(140);
             Check(w.IsVisible && pacer.IndependentWindow == null, "Escape restores a hidden dashboard");
-            Click(w, "MiniMode");
+            DashboardMouseTests.ShiftClick(mini);
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             await Task.Delay(150);
             CheckRing(w);

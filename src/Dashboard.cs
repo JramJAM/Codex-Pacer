@@ -175,7 +175,7 @@ namespace Pacer
             button.Content = (close ? "Close _" : "_") + label;
             string name = close ? "Close " + label + " Window" : label + " mode";
             string help = close ? name : open ? "Switch the separate window to " + label + "." :
-                name + ". Shift-click or press Shift+Enter to keep the dashboard open. Press Escape to return.";
+                "Click to open " + label + " alongside the dashboard. Shift-click or press Shift+Enter to show only " + label + ". Press Escape to return.";
             button.ToolTip = help;
             System.Windows.Automation.AutomationProperties.SetName(button, name);
             System.Windows.Automation.AutomationProperties.SetHelpText(button, help);

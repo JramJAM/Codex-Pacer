@@ -82,7 +82,8 @@ namespace Pacer
                 CheckMinimum(w, scroll, hide);
                 RestartTests.CheckFooter(w);
                 Check(compact.Focus() && refresh.Focus() && hide.Focus(), "footer keyboard focus");
-                action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (action == compact) DashboardMouseTests.ShiftClick(compact);
+                else action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(160);
                 if (action == compact)
                     ((Button)w.FindName("ReturnDashboard")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

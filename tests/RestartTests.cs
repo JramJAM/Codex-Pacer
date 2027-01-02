@@ -267,7 +267,7 @@ namespace Pacer
                 CompactTests.CheckOpacity(w, null);
                 menu.IsOpen = false;
             }
-            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            DashboardMouseTests.ShiftClick(toggle);
             await Task.Delay(180);
             SettingsTests.CheckTopmost(w, step == "legacy");
             if (step == "legacy")

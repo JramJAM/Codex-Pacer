@@ -291,7 +291,7 @@ namespace Pacer
         {
             RolloverTests.CheckHidden(window);
             var toggle = (Button)window.FindName("CompactMode");
-            Click(toggle);
+            DashboardMouseTests.ShiftClick(toggle);
             window.UpdateLayout();
             var summary = (TextBlock)window.FindName("CompactSummary");
             var card = (Button)window.FindName("SwitchPacing");
@@ -303,7 +303,7 @@ namespace Pacer
             CheckCardLayout(window);
             RolloverTests.CheckCompact(window);
             Press(card, Key.Escape);
-            Click((Button)window.FindName("MiniMode"));
+            DashboardMouseTests.ShiftClick((Button)window.FindName("MiniMode"));
             window.UpdateLayout();
             MiniTests.CheckRing(window);
             Press(card, Key.Escape);
@@ -341,7 +341,7 @@ namespace Pacer
                 if (pinned) await SettingsTests.ToggleTopmost(w, true);
                 await ChangeOpacity(w, directory);
                 var full = w.RestoreBounds;
-                Click(toggle);
+                DashboardMouseTests.ShiftClick(toggle);
                 await Task.Delay(160);
                 CheckCorners(w, true);
                 SettingsTests.CheckTopmost(w, pinned);
@@ -391,7 +391,7 @@ namespace Pacer
                 Press(toggle, Key.Escape);
                 Check(!w.IsVisible, "full Escape hides");
                 pacer.Show();
-                Click(toggle);
+                DashboardMouseTests.ShiftClick(toggle);
                 await Task.Delay(120);
                 Check(Math.Abs(w.Left - moved.Left) < 1 && Math.Abs(w.Top - moved.Top) < 1,
                     "session widget position");
@@ -421,7 +421,7 @@ namespace Pacer
                 bool compact;
                 WindowPlacement.Decode(File.ReadAllText(Path.Combine(directory, "widget.txt")), out compact);
                 Check(!compact, "tray double-click saves dashboard view");
-                Click(toggle);
+                DashboardMouseTests.ShiftClick(toggle);
                 await Task.Delay(120);
                 Press(card, Key.Escape);
                 await Task.Delay(160);
@@ -434,7 +434,7 @@ namespace Pacer
             pacer.Appearance.Style(Colors.Black, Colors.White, Colors.Yellow, true, 1.5);
             await Task.Delay(200);
             RestartTests.CheckFixedDashboard(w);
-            Click(toggle);
+            DashboardMouseTests.ShiftClick(toggle);
             await Task.Delay(220);
             CheckCorners(w, true);
             Check(w.WindowState == WindowState.Normal && Math.Abs(w.ActualWidth - 450) < 1 &&
@@ -446,7 +446,7 @@ namespace Pacer
             Click(CheckReturn(w));
             await Task.Delay(240);
             RestartTests.CheckFixedDashboard(w);
-            Click(toggle);
+            DashboardMouseTests.ShiftClick(toggle);
             await Task.Delay(160);
             TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 1);
             TrayChoiceTests.RaiseClick(pacer, MouseButtons.Left, 2);

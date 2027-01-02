@@ -375,7 +375,7 @@ namespace Pacer
             Check(card == pacer.IndependentWindow && !card.IsHitTestVisible && w.RestoreBounds == main &&
                 end.X == area.Right && end.Y == area.Bottom, "move locked card alone");
             card.Close();
-            pacer.ToggleCompact(System.Windows.Input.ModifierKeys.None);
+            DashboardMouseTests.ShiftClick((System.Windows.Controls.Button)w.FindName("CompactMode"));
             await Task.Delay(120);
             w.Close();
             Check(!w.IsVisible, "ordinary compact hidden");

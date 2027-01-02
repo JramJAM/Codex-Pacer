@@ -221,7 +221,7 @@ namespace Pacer
                 independent.Window.Close();
                 if (!same) OpenIndependent(mini);
             }
-            else if ((modifiers & ModifierKeys.Shift) != 0) OpenIndependent(mini);
+            else if ((modifiers & ModifierKeys.Shift) == 0) OpenIndependent(mini);
             else SetCompact(true, mini);
         }
 

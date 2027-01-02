@@ -37,13 +37,13 @@ namespace Pacer
 
         static async Task<Window> Open(Controller pacer)
         {
-            pacer.ToggleCompact(ModifierKeys.Shift);
+            Invoke(pacer.Window, "CompactMode");
             await Task.Delay(140);
             var card = pacer.IndependentWindow;
             var button = (Button)pacer.Window.FindName("CompactMode");
             Check(card != null && card != pacer.Window && card.IsVisible && card.WindowStyle == WindowStyle.None &&
                 button.IsVisible && button.Content.ToString().Replace("_", "") == "Close Compact" &&
-                new ButtonAutomationPeer(button).GetName() == "Close Compact Window", "Shift opens alongside dashboard");
+                new ButtonAutomationPeer(button).GetName() == "Close Compact Window", "Plain click opens alongside dashboard");
             RestartTests.CheckFixedDashboard(pacer.Window);
             CompactTests.CheckCardLayout(card);
             var scroll = (ScrollViewer)card.Content;
@@ -100,10 +100,10 @@ namespace Pacer
             if (restart) return;
             var name = new ButtonAutomationPeer(button).GetName();
             var label = button.Content;
-            pacer.ToggleCompact(ModifierKeys.None);
+            DashboardMouseTests.ShiftClick(button);
             await Task.Delay(140);
             Check(pacer.IndependentWindow == null && w.IsVisible && !button.IsVisible &&
-                ((Button)w.FindName("SwitchPacing")).IsVisible, "ordinary click converts main window");
+                ((Button)w.FindName("SwitchPacing")).IsVisible, "Shift-click converts main window");
             Checks.Menu(pacer).Items[0].PerformClick();
             await Task.Delay(160);
             Check(button.IsVisible && pacer.IndependentWindow == null, "tray Open exits ordinary compact mode");
@@ -149,7 +149,7 @@ namespace Pacer
             Invoke(w, "CompactMode");
             Check(!card.IsVisible && pacer.IndependentWindow == null && button.IsVisible && Equals(label, button.Content) &&
                 new ButtonAutomationPeer(button).GetName() == name, "ordinary click closes locked card and restores command");
-            pacer.ToggleCompact(ModifierKeys.Shift);
+            Invoke(pacer.Window, "CompactMode");
             card = pacer.IndependentWindow;
             await Task.Delay(140);
             Check(card.IsVisible && !card.IsHitTestVisible && w.IsHitTestVisible, "open with lock already enabled");
@@ -159,7 +159,7 @@ namespace Pacer
             Check(w.IsVisible && pacer.IndependentWindow == card && card.IsVisible, "second launch retains locked card");
             Invoke(w, "CompactMode");
             locked.IsChecked = false;
-            Invoke(w, "CompactMode");
+            DashboardMouseTests.ShiftClick(button);
             Check(pacer.IndependentWindow == null && !button.IsVisible, "ordinary compact after independent close");
             TrayChoiceTests.RaiseClick(pacer, System.Windows.Forms.MouseButtons.Left, 2);
             await Task.Delay(160);
@@ -180,7 +180,7 @@ namespace Pacer
                 "scaled dashboard and adjacent footer actions stay put");
             pacer.ToggleCompact(ModifierKeys.Shift);
             Check(!card.IsVisible && pacer.IndependentWindow == null && Equals(label, button.Content),
-                "second Shift closes instead of duplicating");
+                "Shift-click closes instead of duplicating");
 
             card = await Open(pacer);
             Invoke(w, "Hide");

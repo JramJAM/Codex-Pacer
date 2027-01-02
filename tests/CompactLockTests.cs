@@ -96,7 +96,7 @@ namespace Pacer
                     ((Slider)w.FindName("CompactOpacity")).Value = percent;
                     settings.IsOpen = false;
                     await Task.Delay(100);
-                    compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    DashboardMouseTests.ShiftClick(compact);
                     await Task.Delay(180);
                     var bounds = w.RestoreBounds;
                     Check(!card.IsVisible && !back.IsVisible && !w.IsHitTestVisible && !rollover.IsVisible &&
@@ -152,7 +152,7 @@ namespace Pacer
                 Check(!tray.Checked && !new CompactLockChoice(directory).Locked, "accessible unlock");
             }
             menu.IsOpen = false;
-            if (!hidden) compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!hidden) DashboardMouseTests.ShiftClick(compact);
             await Task.Delay(140);
         }
     }
