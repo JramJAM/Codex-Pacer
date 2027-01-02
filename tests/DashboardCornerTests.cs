@@ -24,6 +24,44 @@ namespace Pacer
                 { RoutedEvent = routed };
         }
 
+        static async Task CheckRecovery(Controller pacer)
+        {
+            var main = pacer.Window;
+            var mini = (Button)main.FindName("MiniMode");
+            var compact = (Button)main.FindName("CompactMode");
+            Check(mini.ContextMenu == null && compact.ContextMenu == null, "no recovery before opening");
+            foreach (bool small in new[] { true, false })
+            {
+                var close = small ? mini : compact;
+                var other = small ? compact : mini;
+                pacer.ToggleCompact(ModifierKeys.Shift, small);
+                await Task.Delay(120);
+                var card = pacer.IndependentWindow;
+                var before = main.RestoreBounds;
+                card.Left = -30000;
+                card.Top = -30000;
+                await Task.Delay(80);
+                Check(card.PointToScreen(new Point()).X < -10000, "widget starts offscreen");
+                Check(close.ContextMenu != null && other.ContextMenu == null, "only the close button");
+                DashboardMouseTests.RightClick(close);
+                var menu = close.ContextMenu;
+                Check(menu.IsOpen && menu.Items.Count == 1, "right-click opens recovery");
+                var action = (MenuItem)menu.Items[0];
+                Check((string)action.Header == "Bring to Center", "recovery caption");
+                var area = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
+                action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                menu.IsOpen = false;
+                await Task.Delay(120);
+                var center = card.PointToScreen(new Point(card.ActualWidth / 2, card.ActualHeight / 2));
+                Check(card == pacer.IndependentWindow && card.IsVisible && main.RestoreBounds == before &&
+                    Math.Abs(center.X - area.Left - area.Width / 2.0) <= 1 &&
+                    Math.Abs(center.Y - area.Top - area.Height / 2.0) <= 1, "recover existing widget " + center);
+                close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(pacer.IndependentWindow == null && close.ContextMenu == null, "left click closes and removes menu");
+            }
+            Console.WriteLine("Right-click recovery of offscreen Mini and Compact passed.");
+        }
+
         internal static async Task Run(Controller pacer)
         {
             pacer.Start(false);
@@ -118,6 +156,7 @@ namespace Pacer
                 Check(owner.OwnedWindows.Count == 0 && owner.IsVisible && owner.RenderSize == size, "dismiss");
             }
             DashboardMouseTests.Run(owner);
+            await CheckRecovery(pacer);
             ((Button)owner.FindName("CompactMode")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(((Button)owner.FindName("SwitchPacing")).IsVisible && !press(), "compact drag surface");
             Console.WriteLine("Dashboard pointer and modal checks passed.");

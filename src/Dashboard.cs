@@ -19,6 +19,8 @@ namespace Pacer
         internal static readonly TimeSpan MaxAge = PacingDisplay.MaxAge;
         public readonly Window Window;
         public event Action EditReset;
+        internal event Action<System.Drawing.Rectangle> CenterWidget;
+        readonly ContextMenu miniMenu, compactMenu;
         internal string TrayLabel { get; private set; }
         public Button SwitchPacing { get { return Get<Button>("SwitchPacing"); } }
         public Button ReturnDashboard { get { return Get<Button>("ReturnDashboard"); } }
@@ -133,6 +135,8 @@ namespace Pacer
 
         public Dashboard(AppearanceChoice choice, ThemeCatalog catalog = null) : this()
         {
+            miniMenu = CreateRecoveryMenu(MiniMode);
+            compactMenu = CreateRecoveryMenu(CompactMode);
             ShowCompactCommand(false);
             var menu = Settings.ContextMenu;
             ConfigureMenu(Settings, AlwaysOnTop);
@@ -160,11 +164,43 @@ namespace Pacer
             menu.Opened += delegate { first.Focus(); };
         }
 
+        ContextMenu CreateRecoveryMenu(Button button)
+        {
+            var menu = new ContextMenu();
+            var center = new MenuItem { Header = "Bring to Center" };
+            menu.Items.Add(center);
+            button.ContextMenu = menu;
+            ConfigureMenu(button, center);
+
+            // Capture the invocation point before the pointer moves onto the popup.
+            // Keyboard and accessibility invocations use the close button itself.
+            System.Drawing.Point? click = null;
+            button.ContextMenuOpening += (sender, e) => {
+                if (button.ContextMenu == menu && e.CursorLeft >= 0 && e.CursorTop >= 0)
+                    click = System.Windows.Forms.Cursor.Position;
+            };
+            var area = System.Drawing.Rectangle.Empty;
+            menu.Opened += delegate {
+                var middle = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+                var point = click ?? new System.Drawing.Point((int)middle.X, (int)middle.Y);
+                click = null;
+                area = System.Windows.Forms.Screen.FromPoint(point).WorkingArea;
+            };
+            center.Click += delegate {
+                if (button.ContextMenu == menu && CenterWidget != null) CenterWidget(area);
+            };
+            return menu;
+        }
+
         internal void ShowCompactCommand(bool open, bool mini = false)
         {
             // Reserve the same combined width when either command becomes Close.
             MiniMode.Width = !open ? 52 : mini ? 70 : 36;
             CompactMode.Width = 134 - MiniMode.Width;
+            if (!open || !mini) miniMenu.IsOpen = false;
+            if (!open || mini) compactMenu.IsOpen = false;
+            MiniMode.ContextMenu = open && mini ? miniMenu : null;
+            CompactMode.ContextMenu = open && !mini ? compactMenu : null;
             SetCardCommand(MiniMode, "Mini", open, mini);
             SetCardCommand(CompactMode, "Compact", open, !mini);
         }
@@ -174,7 +210,7 @@ namespace Pacer
             bool close = open && selected;
             button.Content = (close ? "Close _" : "_") + label;
             string name = close ? "Close " + label + " Window" : label + " mode";
-            string help = close ? name : open ? "Switch the separate window to " + label + "." :
+            string help = close ? name + ". Right-click to bring it to the center of this screen." : open ? "Switch the separate window to " + label + "." :
                 name + ". Shift-click or press Shift+Enter to keep the dashboard open. Press Escape to return.";
             button.ToolTip = help;
             System.Windows.Automation.AutomationProperties.SetName(button, name);

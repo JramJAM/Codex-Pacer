@@ -435,6 +435,7 @@ class Dashboard(Gtk.ApplicationWindow):
         modes.get_style_context().add_class("card-modes")
         for item, name in ((self.mini, "Mini"), (self.compact, "Compact")):
             item.connect("style-updated", self.size_compact_label, name)
+            item.connect("button-press-event", self.compact_menu)
             modes.add(item)
         self.set_independent(False)
         self.refresh.set_valign(Gtk.Align.CENTER)
@@ -493,6 +494,27 @@ class Dashboard(Gtk.ApplicationWindow):
     def compact_clicked(self, mini):
         active, state = Gtk.get_current_event_state()
         self.get_application().compact_action(active and bool(state & Gdk.ModifierType.SHIFT_MASK), mini)
+
+    def compact_menu(self, item, event):
+        app = self.get_application()
+        mini = item == self.mini
+        if event.button != 3 or not app.independent or app.widget.mini != mini:
+            return False
+        # Only X11 supplies desktop coordinates. Capture the monitor before
+        # opening the menu, while the pointer is still over the Close button.
+        area = None
+        if app.tray.x11:
+            monitor = self.get_display().get_monitor_at_point(math.floor(event.x_root), math.floor(event.y_root))
+            area = monitor.get_workarea()
+        menu = Gtk.Menu()
+        menu.attach_to_widget(item, None)
+        action = Gtk.MenuItem.new_with_label("Bring to Center")
+        action.connect("activate", lambda _: app.center_compact(mini, area))
+        menu.append(action)
+        menu.connect("selection-done", lambda popup: popup.destroy())
+        menu.show_all()
+        menu.popup_at_pointer(event)
+        return True
 
     @staticmethod
     def size_compact_label(item, name):

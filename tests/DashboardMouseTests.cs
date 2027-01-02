@@ -65,6 +65,27 @@ namespace Pacer
             if (!SetKeyboardState(state)) throw new Exception("Could not set test thread key state.");
         }
 
+        internal static void RightClick(Button button)
+        {
+            if (!isolated) throw new Exception("Expected private desktop.");
+            var window = Window.GetWindow(button);
+            var client = (ScrollViewer)window.Content;
+            var handle = new WindowInteropHelper(window).Handle;
+            button.BringIntoView();
+            window.UpdateLayout();
+            var middle = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2), client);
+            var device = PresentationSource.FromVisual(client).CompositionTarget.TransformToDevice.Transform(middle);
+            int point = ((int)device.Y << 16) | (int)device.X;
+            SetCapture(handle);
+            try
+            {
+                SendMessage(handle, 0x200, IntPtr.Zero, (IntPtr)point);
+                SendMessage(handle, 0x204, (IntPtr)2, (IntPtr)point);
+                SendMessage(handle, 0x205, IntPtr.Zero, (IntPtr)point);
+            }
+            finally { if (GetCapture() == handle) ReleaseCapture(); }
+        }
+
         internal static void Run(Window owner)
         {
             if (!isolated) throw new Exception("Expected private desktop.");

@@ -135,6 +135,20 @@ namespace Pacer
             return Fit(new Rectangle(x, y, size.Width, size.Height), work, scale, new Size(), false);
         }
 
+        internal void Center(Rectangle workArea)
+        {
+            if (primary == null || window.WindowState != WindowState.Normal ||
+                workArea.Width <= 0 || workArea.Height <= 0) return;
+            // Only use the widget's size. Its old monitor may no longer exist.
+            var size = NormalBounds().Size;
+            if (size.IsEmpty) return;
+            var handle = new WindowInteropHelper(window).Handle;
+            Position(handle, scale => Fit(new Rectangle(System.Drawing.Point.Empty, size),
+                workArea, scale, new Size(), true));
+            RaiseWithoutActivation(handle);
+            SaveWidget();
+        }
+
         internal void Snap(Rectangle workArea, CompactCorner corner)
         {
             if (!IsWidget || window.WindowState != WindowState.Normal || workArea.Width <= 0 || workArea.Height <= 0)

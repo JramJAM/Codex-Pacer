@@ -137,6 +137,13 @@ namespace Pacer
                 };
                 button.Click += delegate { ToggleCompact(Keyboard.Modifiers, button == view.MiniMode); };
             }
+            view.CenterWidget += area => {
+                if (closing || independent == null) return;
+                var window = independent.Window;
+                if (!window.IsVisible) window.Show();
+                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+                cardPlacement.Center(area);
+            };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
             menu.Opening += delegate {

@@ -16,7 +16,7 @@ gi.require_foreign("cairo")
 from gi.repository import Gtk, Gdk, Gio, GLib
 
 from integration import Tray, TITLE, startup_enabled, set_startup
-from placement import Placement, corner_position, directory
+from placement import Placement, clamp, corner_position, directory
 from style import Style
 from views import Dashboard, Widget
 
@@ -207,13 +207,31 @@ class Pacer(Gtk.Application):
         # might never have been mapped on a hidden sign-in launch.
         size = self.widget.get_preferred_size()[1]
         self.present_window(self.widget, corner_position(area, size.width, size.height, corner))
+        self.move_compact(corner_position(area, *self.widget.get_size(), corner))
+        self.command("tick")
+
+    def center_compact(self, mini, area):
+        if not self.independent or self.widget.mini != mini:
+            return
+        if area is None:
+            # Native Wayland delegates placement to the compositor. Remap the
+            # same card so it can be placed again, even if minimized.
+            self.widget.hide()
+            self.present_window(self.widget)
+            return
+        width, height = self.widget.get_size()
+        x = area.x + (area.width - width) // 2
+        y = area.y + (area.height - height) // 2
+        self.move_compact(clamp(x, y, width, height, area))
+        # Overlap with the dashboard is intentional. Raise without taking focus.
+        self.widget.get_window().raise_()
+
+    def move_compact(self, target):
         if self.widget.get_window().get_state() & Gdk.WindowState.ICONIFIED:
             self.widget.deiconify()
-        target = corner_position(area, *self.widget.get_size(), corner)
         self.widget.move(*target)
         self.place.positions["widget"] = list(target)
         self.place.save()
-        self.command("tick")
 
     def show_dashboard(self):
         if self.place.compact:

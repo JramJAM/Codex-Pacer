@@ -80,6 +80,12 @@ namespace Pacer
                         "native bottom right within work area");
                     Check(!compact && actual.Location == saved.Location, "independent card position and startup");
                 }
+                placement.Center(work);
+                var centered = Pixels(card);
+                Check(Math.Abs(centered.Left * 2 + centered.Width - work.Left - work.Right) <= 1 &&
+                    Math.Abs(centered.Top * 2 + centered.Height - work.Top - work.Bottom) <= 1 &&
+                    WindowPlacement.Decode(File.ReadAllText(file), out compact).Location == centered.Location &&
+                    !compact, "save recovered position without changing startup mode");
                 new WindowInteropHelper(main).EnsureHandle();
                 var before = Pixels(main);
                 primary.SetCompact(true, 1.25);

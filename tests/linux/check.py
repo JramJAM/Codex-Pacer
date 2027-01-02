@@ -1019,6 +1019,59 @@ def run(install):
         yield
         assert not root.get_mapped()
 
+    def check_center():
+        full, card = app.full, app.widget
+        assert not app.independent and not card.get_visible()
+        display = full.get_display()
+        work = display.get_monitor_at_window(full.get_window()).get_workarea()
+        area = SimpleNamespace(x=work.x + 28, y=work.y + 43,
+                               width=work.width - 72, height=work.height - 91)
+        right = SimpleNamespace(button=3, x_root=-125.5, y_root=52.25)
+        menus = []
+        for mini in (False, True):
+            close, other = (full.mini, full.compact) if mini else (full.compact, full.mini)
+            assert not full.compact_menu(close, right)
+            app.compact_action(True, mini)
+            yield
+            yield from settle_card()
+            original, locked = full.get_position(), card.locked
+            assert not full.compact_menu(other, right)
+            assert not full.compact_menu(close, SimpleNamespace(button=1))
+            if app.tray.x11:
+                card.move(-9000, -8000)
+                app.place.positions["widget"] = [-9000, -8000]
+            with patch.object(Gtk.Menu, "popup_at_pointer", lambda menu, event: menus.append(menu)), \
+                    patch.object(display, "get_monitor_at_point") as monitor:
+                monitor.return_value.get_workarea.return_value = area
+                assert full.compact_menu(close, right)
+                menu = menus.pop()
+                action, = menu.get_children()
+                assert action.get_label() == "Bring to Center"
+                monitor.return_value.get_workarea.return_value = work
+                native = card.get_window()
+                with patch.object(card, "hide", wraps=card.hide) as hide, \
+                        patch.object(native, "raise_", wraps=native.raise_) as raise_window:
+                    action.activate()
+                    if app.tray.x11:
+                        monitor.assert_called_once_with(-126, 52)
+                        hide.assert_not_called()
+                        raise_window.assert_called_once()
+                    else:
+                        hide.assert_called_once()
+                menu.emit("selection-done")
+            yield
+            assert app.independent and app.widget is card and card.get_mapped()
+            assert card.mini == mini and card.locked == locked and full.get_position() == original
+            if app.tray.x11:
+                width, height = card.get_size()
+                expected = (area.x + (area.width - width) // 2, area.y + (area.height - height) // 2)
+                assert card.get_position() == expected == tuple(Placement(state).positions["widget"])
+            close.clicked()
+            yield
+            assert not app.independent and not card.get_visible()
+            app.center_compact(mini, area)
+            assert not app.independent and not card.get_visible()
+
     def check_snap():
         tray, card, full = app.tray, app.widget, app.full
         submenu = tray.snap.get_submenu().get_children()
@@ -2670,6 +2723,7 @@ def run(install):
         yield from check_lock_workflow()
         yield from check_mini()
         yield from check_snap()
+        yield from check_center()
         app.full.compact.clicked()
         yield
         assert w.get_mapped() and w.get_focus() == w.switch
