@@ -165,10 +165,15 @@ class Tray:
         menu_item(self.menu, "Refresh", app.refresh)
         self.controls = {}
         self._add_toggle(app.full.points, app.full.points.get_label())
-        self.snap = menu_item(self.menu, "Snap Mini or Compact To")
+        self.snap = menu_item(self.menu, self.settings.position.get_label())
         corners = self.snap.get_submenu()
-        for corner in ("Top Left", "Top Right", "Bottom Left", "Bottom Right"):
-            menu_item(corners, corner, lambda name=corner: self._snap(name))
+        self.position_menus = (corners, self.settings.position.get_popup())
+        for menu in self.position_menus:
+            for corner in ("Top Left", "Top Right", "Bottom Left", "Bottom Right"):
+                menu_item(menu, corner, lambda name=corner, source=menu: self._snap(source, name))
+            menu.append(Gtk.SeparatorMenuItem())
+            menu.show_all()
+            menu.connect("show", lambda _: self.refresh_monitors())
         self.menu.append(Gtk.SeparatorMenuItem())
         self._settings_menu()
         self.menu.append(Gtk.SeparatorMenuItem())
@@ -179,13 +184,18 @@ class Tray:
             menu.connect("button-release-event", self._setting_release)
             menu.connect("activate-current", self._setting_key)
         # Stable IDs for both top-level items and submenu children.
-        self.items = [self.menu] + self.menu.get_children()
+        fixed = [self.menu] + self.menu.get_children()
         for item in self.menu.get_children():
             if item.get_submenu() and item not in self.dialogs:
-                self.items.extend(item.get_submenu().get_children())
-        self.lock_id = self.items.index(self.lock)
+                fixed.extend(item.get_submenu().get_children())
+        self.items = dict(enumerate(fixed))
+        self.ids = {item: index for index, item in self.items.items()}
+        self.next_id = len(fixed)
+        self.revision = 0
+        self.monitors = None
+        self.lock_id = self.ids[self.lock]
         self.properties = {}
-        self.update_settings()
+        self.refresh_monitors()
         self.menu.show_all()
         self.icon = None
         if self.x11:
@@ -287,9 +297,13 @@ class Tray:
         self.syncing = True
         try:
             ready = self.app.data is not None
-            self.snap.set_sensitive(ready and self.x11)
-            for child in self.snap.get_submenu().get_children():
-                child.set_sensitive(self.snap.get_sensitive())
+            enabled = ready and self.x11 and bool(self.monitors)
+            self.snap.set_sensitive(enabled)
+            self.settings.position.set_sensitive(enabled)
+            for menu in self.position_menus:
+                for child in menu.get_children():
+                    if not isinstance(child, Gtk.SeparatorMenuItem):
+                        child.set_sensitive(enabled)
             for source, item in self.controls.items():
                 enabled = ready and source.get_sensitive()
                 if isinstance(item, Gtk.RadioMenuItem):
@@ -312,7 +326,8 @@ class Tray:
         self._publish_properties()
 
     def _prepare(self, point=None):
-        # Snapshot the work area once, before a submenu can cross a display.
+        self.refresh_monitors()
+        # A newly opened Compact starts on the tray monitor.
         if self.x11:
             display = self.menu.get_display()
             if point is None:
@@ -339,12 +354,55 @@ class Tray:
             menu.stop_emission_by_name("activate-current")
             item.activate()
 
-    def _snap(self, corner):
-        if self.snap.get_sensitive():
-            # A panel that sends only a clicked event gives no tray location.
-            display = self.menu.get_display()
+    def refresh_monitors(self):
+        display = self.menu.get_display()
+        monitors = []
+        for number in range(1, display.get_n_monitors() + 1):
+            monitor = display.get_monitor(number - 1)
+            name = (monitor.get_model() or "").strip()
+            label = f"Monitor {number}" + (f" — {name}" if name else "")
+            monitors.append((monitor, label))
+        if monitors == self.monitors:
+            return
+        self.area = None
+        self.monitors = monitors
+        # Never reuse IDs from a disconnected display. A panel can deliver a
+        # delayed click even after the new layout has been announced.
+        for menu in self.position_menus:
+            for child in menu.get_children()[5:]:
+                if menu == self.snap.get_submenu():
+                    index = self.ids.pop(child)
+                    del self.items[index], self.properties[index]
+                child.destroy()
+            for monitor, label in monitors:
+                item = menu_item(menu, label, lambda target=monitor: self._center(target))
+                if menu == self.snap.get_submenu():
+                    self.items[self.next_id] = item
+                    self.ids[item] = self.next_id
+                    self.next_id += 1
+                item.show()
+        self.revision += 1
+        self.update_settings()
+        if self.registered:
+            self.bus.emit_signal(None, "/Menu", _MENU.name, "LayoutUpdated",
+                                 V("(ui)", (self.revision, self.ids[self.snap])))
+
+    def _center(self, monitor):
+        if self.snap.get_sensitive() and any(target == monitor for target, _ in self.monitors):
+            self.app.snap_compact(monitor.get_workarea())
+
+    def _snap(self, menu, corner):
+        if not self.snap.get_sensitive():
+            return
+        display = self.menu.get_display()
+        card = self.app.widget
+        if card.get_visible():
+            area = display.get_monitor_at_window(card.get_window()).get_workarea()
+        elif menu == self.settings.position.get_popup():
+            area = display.get_monitor_at_window(self.app.full.get_window()).get_workarea()
+        else:
             area = self.area or (display.get_primary_monitor() or display.get_monitor(0)).get_workarea()
-            self.app.snap_compact(area, corner)
+        self.app.snap_compact(area, corner)
 
     def _popup(self, point=None):
         if not self.x11:
@@ -457,7 +515,7 @@ class Tray:
         # Export the GTK menu itself so panel-rendered menus use the same
         # labels, enabled states, radio groups and activation callbacks.
         changes = []
-        for index, item in enumerate(self.items):
+        for index, item in self.items.items():
             if index == 0:
                 props = {"children-display": V("s", "submenu")}
             elif isinstance(item, Gtk.SeparatorMenuItem):
@@ -482,7 +540,7 @@ class Tray:
         menu = item if index == 0 else None if item in self.dialogs else item.get_submenu()
         children = []
         if menu and depth:
-            children = [V("(ia{sv}av)", self._layout(self.items.index(child), depth - 1))
+            children = [V("(ia{sv}av)", self._layout(self.ids[child], depth - 1))
                         for child in menu.get_children()]
         return index, self.properties[index], children
 
@@ -521,17 +579,21 @@ class Tray:
                 result = V("(ai)", ([e[0] for e in events if e[0] not in self.properties],))
         elif method in ("AboutToShow", "AboutToShowGroup"):
             ids = params.unpack() if method == "AboutToShow" else params.unpack()[0]
+            revision = self.revision
             if 0 in ids:
                 self._prepare()
                 self.prepared = True
-            result = (V("(b)", (False,)) if method == "AboutToShow" else
-                      V("(aiai)", ([], [i for i in ids if i not in self.properties])))
+            elif self.ids[self.snap] in ids:
+                self.refresh_monitors()
+            updated = [i for i in ids if i in (0, self.ids[self.snap]) and revision != self.revision]
+            result = (V("(b)", (bool(updated),)) if method == "AboutToShow" else
+                      V("(aiai)", (updated, [i for i in ids if i not in self.properties])))
         elif method == "GetLayout":
             index, depth, _ = params.unpack()
             if index not in self.properties:
                 reply.return_dbus_error(_MENU.name + ".InvalidMenuitem", "Unknown menu item")
                 return
-            result = V("(u(ia{sv}av))", (1, self._layout(index, depth)))
+            result = V("(u(ia{sv}av))", (self.revision, self._layout(index, depth)))
         elif method == "GetGroupProperties":
             ids, _ = params.unpack()
             items = [(i, self.properties[i]) for i in ids or self.properties if i in self.properties]

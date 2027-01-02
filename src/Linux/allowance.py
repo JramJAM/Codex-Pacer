@@ -527,6 +527,12 @@ class SettingsButton(Gtk.MenuButton):
             self.intervals[seconds] = choice
             submenu.append(choice)
             choice.show()
+        self.position = Gtk.MenuButton(label="Mini/Compact Position")
+        self.position.set_image(Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU))
+        self.position.set_image_position(Gtk.PositionType.RIGHT)
+        self.position.set_always_show_image(True)
+        self.position.set_popup(Gtk.Menu())
+        box.add(self.position)
         self.options = (self.topmost, self.allowance, self.forecast, self.lock, self.startup)
         for item in self.options:
             box.add(item)

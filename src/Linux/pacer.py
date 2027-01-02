@@ -198,40 +198,32 @@ class Pacer(Gtk.Application):
             # window. Send the new request after GTK maps the window again.
             window.set_keep_above(locked or self.data["AlwaysOnTop"])
 
-    def snap_compact(self, area, corner):
+    def snap_compact(self, area, corner=None):
         if not self.place.compact and not self.independent:
             self.independent = True
             self.widget.set_mini(False)
             self.full.set_independent(True)
         # Skip normal restore, including placement beside a dashboard that
         # might never have been mapped on a hidden sign-in launch.
+        def position(width, height):
+            if corner:
+                return corner_position(area, width, height, corner)
+            x = area.x + (area.width - width) // 2
+            y = area.y + (area.height - height) // 2
+            return clamp(x, y, width, height, area)
+
         size = self.widget.get_preferred_size()[1]
-        self.present_window(self.widget, corner_position(area, size.width, size.height, corner))
-        self.move_compact(corner_position(area, *self.widget.get_size(), corner))
-        self.command("tick")
-
-    def center_compact(self, mini, area):
-        if not self.independent or self.widget.mini != mini:
-            return
-        if area is None:
-            # Native Wayland delegates placement to the compositor. Remap the
-            # same card so it can be placed again, even if minimized.
-            self.widget.hide()
-            self.present_window(self.widget)
-            return
-        width, height = self.widget.get_size()
-        x = area.x + (area.width - width) // 2
-        y = area.y + (area.height - height) // 2
-        self.move_compact(clamp(x, y, width, height, area))
-        # Overlap with the dashboard is intentional. Raise without taking focus.
-        self.widget.get_window().raise_()
-
-    def move_compact(self, target):
+        self.present_window(self.widget, position(size.width, size.height))
+        target = position(*self.widget.get_size())
         if self.widget.get_window().get_state() & Gdk.WindowState.ICONIFIED:
             self.widget.deiconify()
         self.widget.move(*target)
+        if not corner:
+            # Centering may overlap the dashboard. Keep the menu's focus.
+            self.widget.get_window().raise_()
         self.place.positions["widget"] = list(target)
         self.place.save()
+        self.command("tick")
 
     def show_dashboard(self):
         if self.place.compact:
@@ -244,6 +236,8 @@ class Pacer(Gtk.Application):
         self.compact_key = None
 
     def monitors_changed(self, *_):
+        if self.tray:
+            self.tray.refresh_monitors()
         if self.ready:
             for window in (self.full, self.widget):
                 if window.get_mapped():

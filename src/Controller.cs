@@ -137,13 +137,6 @@ namespace Pacer
                 };
                 button.Click += delegate { ToggleCompact(Keyboard.Modifiers, button == view.MiniMode); };
             }
-            view.CenterWidget += area => {
-                if (closing || independent == null) return;
-                var window = independent.Window;
-                if (!window.IsVisible) window.Show();
-                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
-                cardPlacement.Center(area);
-            };
             view.Refresh.Click += delegate { Refresh(); };
             menu = new TrayMenu(Window);
             menu.Opening += delegate {
@@ -162,7 +155,7 @@ namespace Pacer
                 Draw();
             };
             menu.Items.Add(showPoints);
-            menu.AddSnap(SnapCompact);
+            menu.AddPosition(view.Settings.ContextMenu, (System.Windows.Controls.MenuItem)Window.FindName("WidgetPosition"), PositionCompact);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.AddSettings(view, budget, SaveAllowanceTime, opacity.Flush);
             ringRange = new WeeklyRingRange(directory);
@@ -232,14 +225,14 @@ namespace Pacer
             else SetCompact(true, mini);
         }
 
-        void SnapCompact(System.Drawing.Rectangle workArea, CompactCorner corner)
+        void PositionCompact(CompactCorner? corner, string device)
         {
             if (closing) return;
             if (view.Layout.IsCompact || (!Window.IsLoaded && placement.StartCompact))
             {
                 if (!Window.IsVisible || Window.WindowState == WindowState.Minimized)
                     Show(dashboard: false, activate: false);
-                if (view.Layout.IsCompact) placement.Snap(workArea, corner);
+                if (view.Layout.IsCompact) placement.PositionWidget(corner, device);
                 return;
             }
             // Leave the dashboard exactly as it was, including a hidden tray start.
@@ -248,7 +241,7 @@ namespace Pacer
             if (!independent.Window.IsVisible) independent.Window.Show();
             if (independent.Window.WindowState == WindowState.Minimized)
                 independent.Window.WindowState = WindowState.Normal;
-            cardPlacement.Snap(workArea, corner);
+            cardPlacement.PositionWidget(corner, device);
         }
 
         void OpenIndependent(bool mini = false)
@@ -428,12 +421,20 @@ namespace Pacer
             TrayToolTip.Set(tray, new TrayHint(null, null, false, true));
             tray.Visible = true;
             SystemEvents.UserPreferenceChanged += PreferenceChanged;
-            SystemEvents.DisplaySettingsChanged += PreferenceChanged;
+            SystemEvents.DisplaySettingsChanged += DisplaysChanged;
             SystemEvents.PowerModeChanged += PowerChanged;
             SystemEvents.TimeChanged += ClockChanged;
             timer.Start();
             if (trayOnly) Refresh();
             else Show(dashboard: false);
+        }
+
+        void DisplaysChanged(object sender, EventArgs args)
+        {
+            PreferenceChanged(sender, args);
+            Window.Dispatcher.BeginInvoke(new Action(() => {
+                if (!closing && (menu.Visible || view.Settings.ContextMenu.IsOpen)) menu.RefreshMonitors();
+            }));
         }
 
         void PreferenceChanged(object sender, EventArgs args)
@@ -573,7 +574,7 @@ namespace Pacer
             trayClick.Dispose();
             timer.Stop();
             SystemEvents.UserPreferenceChanged -= PreferenceChanged;
-            SystemEvents.DisplaySettingsChanged -= PreferenceChanged;
+            SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
             SystemEvents.PowerModeChanged -= PowerChanged;
             SystemEvents.TimeChanged -= ClockChanged;
             tray.Visible = false;

@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using Forms = System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -29,37 +30,61 @@ namespace Pacer
             var main = pacer.Window;
             var mini = (Button)main.FindName("MiniMode");
             var compact = (Button)main.FindName("CompactMode");
-            Check(mini.ContextMenu == null && compact.ContextMenu == null, "no recovery before opening");
+            var tray = Checks.Menu(pacer);
+            var position = (MenuItem)main.FindName("WidgetPosition");
+            var popup = (Forms.ToolStripMenuItem)tray.Items["WidgetPosition"];
+            var screens = Forms.Screen.AllScreens;
             foreach (bool small in new[] { true, false })
             {
                 var close = small ? mini : compact;
-                var other = small ? compact : mini;
                 pacer.ToggleCompact(ModifierKeys.Shift, small);
                 await Task.Delay(120);
                 var card = pacer.IndependentWindow;
                 var before = main.RestoreBounds;
-                card.Left = -30000;
-                card.Top = -30000;
-                await Task.Delay(80);
-                Check(card.PointToScreen(new Point()).X < -10000, "widget starts offscreen");
-                Check(close.ContextMenu != null && other.ContextMenu == null, "only the close button");
-                DashboardMouseTests.RightClick(close);
-                var menu = close.ContextMenu;
-                Check(menu.IsOpen && menu.Items.Count == 1, "right-click opens recovery");
-                var action = (MenuItem)menu.Items[0];
-                Check((string)action.Header == "Bring to Center", "recovery caption");
-                var area = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
-                action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                menu.IsOpen = false;
-                await Task.Delay(120);
-                var center = card.PointToScreen(new Point(card.ActualWidth / 2, card.ActualHeight / 2));
-                Check(card == pacer.IndependentWindow && card.IsVisible && main.RestoreBounds == before &&
-                    Math.Abs(center.X - area.Left - area.Width / 2.0) <= 1 &&
-                    Math.Abs(center.Y - area.Top - area.Height / 2.0) <= 1, "recover existing widget " + center);
+                Check(mini.ContextMenu == null && compact.ContextMenu == null, "no close-button menus");
+                foreach (bool settings in new[] { true, false })
+                {
+                    card.Left = -30000;
+                    card.Top = -30000;
+                    await Task.Delay(80);
+                    Check(card.PointToScreen(new Point()).X < -10000, "widget starts offscreen");
+                    var area = screens[0].WorkingArea;
+                    if (settings)
+                    {
+                        var menu = await SettingsTests.Open(main);
+                        position.IsSubmenuOpen = true;
+                        await Task.Delay(80);
+                        Check(position.IsSubmenuOpen && ((string)position.Header).Replace("_", "") ==
+                            "Mini/Compact Position", "settings submenu");
+                        Check(position.Items.Count == 5 + screens.Length && position.Items[4] is Separator &&
+                            popup.DropDownItems.Count == position.Items.Count, "four corners and all monitors");
+                        for (int i = 0; i < position.Items.Count; i++)
+                        {
+                            if (i == 4) continue;
+                            var label = ((string)((MenuItem)position.Items[i]).Header).Replace("__", "_");
+                            Check(label == popup.DropDownItems[i].Text.Replace("&&", "&") &&
+                                (i < 4 || label.StartsWith("Monitor " + (i - 4))), "matching position menus");
+                        }
+                        ((MenuItem)position.Items[5]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                        menu.IsOpen = false;
+                    }
+                    else
+                    {
+                        tray.Show(area.Location);
+                        popup.ShowDropDown();
+                        popup.DropDownItems[5].PerformClick();
+                        tray.Close();
+                    }
+                    await Task.Delay(120);
+                    var center = card.PointToScreen(new Point(card.ActualWidth / 2, card.ActualHeight / 2));
+                    Check(card == pacer.IndependentWindow && card.IsVisible && main.RestoreBounds == before &&
+                        Math.Abs(center.X - area.Left - area.Width / 2.0) <= 1 &&
+                        Math.Abs(center.Y - area.Top - area.Height / 2.0) <= 1, "recover existing widget " + center);
+                }
                 close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Check(pacer.IndependentWindow == null && close.ContextMenu == null, "left click closes and removes menu");
+                Check(pacer.IndependentWindow == null, "left click closes");
             }
-            Console.WriteLine("Right-click recovery of offscreen Mini and Compact passed.");
+            Console.WriteLine("Settings and tray recovery of offscreen Mini and Compact passed.");
         }
 
         internal static async Task Run(Controller pacer)

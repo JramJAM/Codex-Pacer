@@ -135,9 +135,27 @@ namespace Pacer
             return Fit(new Rectangle(x, y, size.Width, size.Height), work, scale, new Size(), false);
         }
 
+        internal void PositionWidget(CompactCorner? corner, string device)
+        {
+            if (corner.HasValue)
+            {
+                var monitor = Screen.FromHandle(new WindowInteropHelper(window).Handle);
+                Snap(monitor.WorkingArea, corner.Value);
+                return;
+            }
+            // Re-resolve on click. A remote session can replace the entire display list.
+            var screens = Screen.AllScreens;
+            foreach (var screen in screens)
+                if (screen.DeviceName == device || screens.Length == 1)
+                {
+                    Center(screen.WorkingArea);
+                    return;
+                }
+        }
+
         internal void Center(Rectangle workArea)
         {
-            if (primary == null || window.WindowState != WindowState.Normal ||
+            if (!IsWidget || window.WindowState != WindowState.Normal ||
                 workArea.Width <= 0 || workArea.Height <= 0) return;
             // Only use the widget's size. Its old monitor may no longer exist.
             var size = NormalBounds().Size;

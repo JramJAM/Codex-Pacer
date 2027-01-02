@@ -121,6 +121,8 @@
                           ToolTip="How often to recalculate the forecast using the latest reading."/>
                 <MenuItem Name="LockCompact" Header="_Lock Mini and Compact" IsCheckable="True" StaysOpenOnClick="True"
                           ToolTip="Keep the card on top and pass clicks through it. Unlock from the tray or reopen Pacer."/>
+                <MenuItem Name="WidgetPosition" Header="Mini/Compact _Position"
+                          ToolTip="Choose a corner on the current monitor or a monitor to center the widget on."/>
                 <MenuItem Name="Startup" Header="Start with _Windows" IsCheckable="True"
                           StaysOpenOnClick="True" ToolTipService.ShowOnDisabled="True"/>
                 <MenuItem Name="OpacitySetting" StaysOpenOnClick="True"

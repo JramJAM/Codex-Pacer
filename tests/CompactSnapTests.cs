@@ -50,6 +50,9 @@ namespace Pacer
                 "oversized card fits the work area");
             Check(WindowPlacement.CornerBounds(new Rectangle(0, 40, 1600, 860), CompactCorner.BottomRight,
                 new Size(375, 168), 1.25) == new Rectangle(1131, 690, 469, 210), "larger text and fractional DPI");
+            Check(WidgetDisplays.Label(1, null) == "Monitor 1" && WidgetDisplays.Label(2, " ") == "Monitor 2" &&
+                WidgetDisplays.Label(1, "Panel") == "Monitor 1 \u2014 Panel" &&
+                WidgetDisplays.Label(1, "Panel") != WidgetDisplays.Label(2, "Panel"), "fallback and duplicate names");
             CheckNativePlacement();
             Console.WriteLine("Compact corner, work area and saved position checks passed.");
         }
@@ -73,7 +76,11 @@ namespace Pacer
                 foreach (var screen in Screen.AllScreens)
                 {
                     var area = screen.WorkingArea;
-                    placement.Snap(area, CompactCorner.BottomRight);
+                    placement.PositionWidget(null, screen.DeviceName);
+                    var middle = Pixels(card);
+                    Check(Math.Abs(middle.Left * 2 + middle.Width - area.Left - area.Right) <= 1 &&
+                        Math.Abs(middle.Top * 2 + middle.Height - area.Top - area.Bottom) <= 1, "center on selected monitor");
+                    placement.PositionWidget(CompactCorner.BottomRight, null);
                     var actual = Pixels(card);
                     var saved = WindowPlacement.Decode(File.ReadAllText(file), out compact);
                     Check(area.Contains(actual) && actual.Right == area.Right && actual.Bottom == area.Bottom,
@@ -93,6 +100,8 @@ namespace Pacer
                 primary.Snap(work, CompactCorner.TopLeft);
                 Check(WindowPlacement.Decode(File.ReadAllText(file), out compact).Location == work.Location &&
                     compact && Pixels(main).Location == work.Location, "ordinary compact position and startup");
+                primary.PositionWidget(null, Screen.AllScreens.Length == 1 ? "removed screen" : Screen.PrimaryScreen.DeviceName);
+                Check(Pixels(main) == centered, "center ordinary compact again after snapping");
                 primary.SetCompact(false, 1.25);
                 Check(Pixels(main).Location == before.Location && !File.Exists(Path.Combine(directory, "window.txt")),
                     "dashboard position remains separate");

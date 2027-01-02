@@ -699,7 +699,7 @@ def run(install):
         app.full.daily.set_active(True)
         yield
         daily = app.full.card.fraction, app.full.card.left.get_text()
-        panel("Event", "(isvu)", app.tray.items.index(tray), "clicked", GLib.Variant("i", 0), 0)
+        panel("Event", "(isvu)", app.tray.ids[tray], "clicked", GLib.Variant("i", 0), 0)
         yield
         dialog = gear.range_dialog
         editor = dialog.get_content_area().get_children()[0]
@@ -774,7 +774,7 @@ def run(install):
         assert not slider.get_mapped() and opacity.preference.path.read_text() == "75"
         tray_slider = app.tray.opacity
         assert "75%" in tray_slider.get_label()
-        panel("Event", "(isvu)", app.tray.items.index(tray_slider), "clicked", GLib.Variant("i", 0), 0)
+        panel("Event", "(isvu)", app.tray.ids[tray_slider], "clicked", GLib.Variant("i", 0), 0)
         yield
         control = opacity.dialog.get_focus()
         assert control.get_adjustment() == slider.get_adjustment()
@@ -795,7 +795,7 @@ def run(install):
         tray, gear = app.tray, app.full.settings
         layout = panel("GetLayout", "(iias)", 0, -1, [])[1][2]
         labels = [props.get("label", "|") for _, props, _ in layout]
-        assert labels == ["Open JAM Codex Pacer", "Refresh", "Show points on tray icon", "Snap Mini or Compact To", "|",
+        assert labels == ["Open JAM Codex Pacer", "Refresh", "Show points on tray icon", "Mini/Compact Position", "|",
                           "Always on top", "Daily allowance time…", "Forecast refresh",
                           "Lock Mini and Compact", "Start at sign-in", "Mini and Compact opacity (100%)…",
                           "Weekly Ring Range (10)…", "|", "Quit"]
@@ -824,7 +824,7 @@ def run(install):
             tray.controls[gear.topmost].activate()
             yield
             check_topmost(enabled)
-        panel("Event", "(isvu)", tray.items.index(tray.controls[gear.allowance]), "clicked", GLib.Variant("i", 0), 0)
+        panel("Event", "(isvu)", tray.ids[tray.controls[gear.allowance]], "clicked", GLib.Variant("i", 0), 0)
         yield
         assert gear.picker.get_mapped()
         # Both editors can submit before the first engine reply. A new
@@ -854,7 +854,7 @@ def run(install):
         # item.activate() skips the menu shell's normal auto-dismiss path.
         tray, card = app.tray, app.widget
         root, corners = tray.menu, tray.snap.get_submenu()
-        items = corners.get_children()
+        items = corners.get_children()[:4] + corners.get_children()[5:6]
 
         def click(item=None, offset=8):
             if item is None:
@@ -893,8 +893,13 @@ def run(install):
                         else:
                             assert Gtk.bindings_activate(corners, Gdk.KEY_Return, 0)
                         yield
-                        assert snap.call_count == index and snap.call_args.args == (area, item.get_label())
-                        assert card.get_position() == corner_position(area, *card.get_size(), item.get_label())
+                        assert snap.call_count == index
+                        if index <= 4:
+                            assert snap.call_args.args[1] == item.get_label()
+                            assert card.get_position() == corner_position(area, *card.get_size(), item.get_label())
+                        else:
+                            assert len(snap.call_args.args) == 1
+                            assert card.get_position() == centered(area)
                         assert not card.get_focus_on_map()
                         assert root.get_mapped() and corners.get_mapped() and not hidden
             finally:
@@ -1019,66 +1024,23 @@ def run(install):
         yield
         assert not root.get_mapped()
 
-    def check_center():
-        full, card = app.full, app.widget
-        assert not app.independent and not card.get_visible()
-        display = full.get_display()
-        work = display.get_monitor_at_window(full.get_window()).get_workarea()
-        area = SimpleNamespace(x=work.x + 28, y=work.y + 43,
-                               width=work.width - 72, height=work.height - 91)
-        right = SimpleNamespace(button=3, x_root=-125.5, y_root=52.25)
-        menus = []
-        for mini in (False, True):
-            close, other = (full.mini, full.compact) if mini else (full.compact, full.mini)
-            assert not full.compact_menu(close, right)
-            app.compact_action(True, mini)
-            yield
-            yield from settle_card()
-            original, locked = full.get_position(), card.locked
-            assert not full.compact_menu(other, right)
-            assert not full.compact_menu(close, SimpleNamespace(button=1))
-            if app.tray.x11:
-                card.move(-9000, -8000)
-                app.place.positions["widget"] = [-9000, -8000]
-            with patch.object(Gtk.Menu, "popup_at_pointer", lambda menu, event: menus.append(menu)), \
-                    patch.object(display, "get_monitor_at_point") as monitor:
-                monitor.return_value.get_workarea.return_value = area
-                assert full.compact_menu(close, right)
-                menu = menus.pop()
-                action, = menu.get_children()
-                assert action.get_label() == "Bring to Center"
-                monitor.return_value.get_workarea.return_value = work
-                native = card.get_window()
-                with patch.object(card, "hide", wraps=card.hide) as hide, \
-                        patch.object(native, "raise_", wraps=native.raise_) as raise_window:
-                    action.activate()
-                    if app.tray.x11:
-                        monitor.assert_called_once_with(-126, 52)
-                        hide.assert_not_called()
-                        raise_window.assert_called_once()
-                    else:
-                        hide.assert_called_once()
-                menu.emit("selection-done")
-            yield
-            assert app.independent and app.widget is card and card.get_mapped()
-            assert card.mini == mini and card.locked == locked and full.get_position() == original
-            if app.tray.x11:
-                width, height = card.get_size()
-                expected = (area.x + (area.width - width) // 2, area.y + (area.height - height) // 2)
-                assert card.get_position() == expected == tuple(Placement(state).positions["widget"])
-            close.clicked()
-            yield
-            assert not app.independent and not card.get_visible()
-            app.center_compact(mini, area)
-            assert not app.independent and not card.get_visible()
+    def centered(area):
+        width, height = app.widget.get_size()
+        return area.x + (area.width - width) // 2, area.y + (area.height - height) // 2
 
     def check_snap():
         tray, card, full = app.tray, app.widget, app.full
-        submenu = tray.snap.get_submenu().get_children()
-        index = tray.items.index(tray.snap)
+        settings = full.settings.position
+        assert settings.get_label() == "Mini/Compact Position"
+        assert settings.get_sensitive() == tray.x11
+        submenu = tray.snap.get_submenu().get_children()[:4]
+        index = tray.ids[tray.snap]
         children = panel("GetLayout", "(iias)", index, 1, [])[1][2]
-        assert [props["label"] for _, props, _ in children] == [
+        assert [props["label"] for _, props, _ in children[:4]] == [
             "Top Left", "Top Right", "Bottom Left", "Bottom Right"]
+        assert children[4][1]["type"] == "separator"
+        assert len(children[5:]) == full.get_display().get_n_monitors() > 0
+        assert children[5][1]["label"].startswith("Monitor 1")
         assert tray.snap.get_sensitive() == tray.x11
         tray.snap.set_sensitive(False)
         with patch.object(app, "snap_compact") as move:
@@ -1122,18 +1084,50 @@ def run(install):
         assert card.get_mapped() and app.independent and full.get_mapped()
         assert not card.mini
         assert card.get_position() == (area.x, area.y)
+        # A different tray area must never override the existing card's monitor.
+        tray.area = area
         for mini in (False, True):
             if mini:
                 full.mini.clicked()
                 yield
                 yield from settle_card()
-            for item in submenu[1:]:
+            for item in submenu + settings.get_popup().get_children()[:4]:
                 item.activate()
                 yield
-                expected = corner_position(area, *card.get_size(), item.get_label())
+                expected = corner_position(work, *card.get_size(), item.get_label())
                 assert card.mini == mini and app.independent
                 assert card.get_position() == expected and full.get_position() == original
                 assert tuple(Placement(state).positions["widget"]) == expected
+            for source in ("settings", "panel"):
+                card.move(-9000, -8000)
+                app.place.positions["widget"] = [-9000, -8000]
+                if source == "settings":
+                    settings.get_popup().get_children()[5].activate()
+                else:
+                    panel("Event", "(isvu)", children[5][0], "clicked", GLib.Variant("i", 0), 0)
+                yield
+                assert app.widget is card and card.mini == mini and app.independent
+                assert card.get_position() == centered(work) == tuple(Placement(state).positions["widget"])
+                assert full.get_position() == original
+        # Duplicate and missing models, changed topology and delayed shell clicks.
+        models = [SimpleNamespace(get_model=lambda name=name: name, get_workarea=lambda: area)
+                  for name in ("Display", "Display", None)]
+        with patch.object(display, "get_n_monitors", return_value=3), \
+                patch.object(display, "get_monitor", side_effect=models.__getitem__):
+            before = tray.revision
+            assert panel("AboutToShow", "(i)", index) == (True,)
+            revision, layout = panel("GetLayout", "(iias)", index, 1, [])
+            assert revision > before
+            labels = ["Monitor 1 — Display", "Monitor 2 — Display", "Monitor 3"]
+            assert [props["label"] for _, props, _ in layout[2][5:]] == labels
+            assert [item.get_label() for item in settings.get_popup().get_children()[5:]] == labels
+            panel("Event", "(isvu)", layout[2][-1][0], "clicked", GLib.Variant("i", 0), 0)
+        yield
+        assert card.get_position() == centered(area)
+        tray.refresh_monitors()
+        with patch.object(app, "snap_compact") as move:
+            panel("Event", "(isvu)", layout[2][-1][0], "clicked", GLib.Variant("i", 0), 0)
+            move.assert_not_called()
         tray.available = True
         app.dismiss()
         submenu[0].activate()
@@ -1182,7 +1176,8 @@ def run(install):
         button = app.full.settings
         menu = button.get_popover()
         item = button.startup
-        assert menu.get_child().get_children()[:5] == [button.topmost, button.allowance, button.forecast, button.lock, item]
+        assert menu.get_child().get_children()[:6] == [
+            button.position, button.topmost, button.allowance, button.forecast, button.lock, item]
         assert menu.get_child().get_children()[-2:] == [button.opacity, button.weekly_range]
         assert isinstance(item, Gtk.CheckButton)
         assert button.get_accessible().get_name() == button.get_tooltip_text() == "Settings"
@@ -2723,7 +2718,6 @@ def run(install):
         yield from check_lock_workflow()
         yield from check_mini()
         yield from check_snap()
-        yield from check_center()
         app.full.compact.clicked()
         yield
         assert w.get_mapped() and w.get_focus() == w.switch

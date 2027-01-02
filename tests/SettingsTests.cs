@@ -36,7 +36,7 @@ namespace Pacer
             var names = menu.Items.Cast<MenuItem>().Select(item => item.Name);
             Check(menu.IsOpen && menu.IsVisible && menu.PlacementTarget == gear &&
                 names.SequenceEqual(new[] { "AlwaysOnTop", "AllowanceTime", "ForecastRefresh",
-                    "LockCompact", "Startup", "OpacitySetting", "WeeklyRingSetting" }) &&
+                    "LockCompact", "WidgetPosition", "Startup", "OpacitySetting", "WeeklyRingSetting" }) &&
                 ((MenuItem)menu.Items[0]).IsKeyboardFocused,
                 "sorted menu at gear with first command focused, open " + menu.IsOpen + ", visible " + menu.IsVisible +
                 ", focus " + Keyboard.FocusedElement);
@@ -125,8 +125,8 @@ namespace Pacer
             var menu = await Open(window);
             var item = (MenuItem)window.FindName("Startup");
             CheckState(item, initial);
-            var compactLock = (MenuItem)window.FindName("LockCompact");
-            Check(compactLock.Focus() && compactLock.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
+            var position = (MenuItem)window.FindName("WidgetPosition");
+            Check(position.Focus() && position.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)) &&
                 item.IsKeyboardFocused, "navigate to startup");
             Enter(item);
             await Task.Delay(100);

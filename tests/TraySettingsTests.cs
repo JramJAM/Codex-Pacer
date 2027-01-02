@@ -179,12 +179,12 @@ namespace Pacer
             var gearTop = (MenuItem)w.FindName("AlwaysOnTop");
             gearTop.IsChecked = true;
             tray.Show(area.Location);
-            var snap = (Item)tray.Items["SnapCompact"];
+            var snap = (Item)tray.Items["WidgetPosition"];
             Check(tray.Items.OfType<Item>().Skip(3).Select(i => i.Name).SequenceEqual(new[] {
-                "SnapCompact", "AlwaysOnTop", "AllowanceTime", "ForecastRefresh", "LockCompact",
+                "WidgetPosition", "AlwaysOnTop", "AllowanceTime", "ForecastRefresh", "LockCompact",
                 "Startup", "OpacitySetting", "WeeklyRingSetting", "Quit" }), "one sorted group, preserving tray actions");
-            Check(snap.Text.Replace("&", "") == "Snap Mini or Compact To" &&
-                snap.DropDownItems.Cast<Item>().Select(i => i.Text).SequenceEqual(
+            Check(snap.Text.Replace("&", "") == "Mini/Compact Position" &&
+                snap.DropDownItems.OfType<Item>().Take(4).Select(i => i.Text).SequenceEqual(
                     new[] { "Top Left", "Top Right", "Bottom Left", "Bottom Right" }), "corner labels");
             snap.ShowDropDown();
             Check(snap.DropDown.Visible && snap.DropDown.Renderer == tray.Renderer, "native themed submenu");
@@ -196,7 +196,8 @@ namespace Pacer
             var card = pacer.IndependentWindow;
             Check(!w.IsVisible && !w.IsLoaded && card != null && card.IsVisible, "hidden tray start opens only card");
             var origin = card.PointToScreen(new Point());
-            Check(origin.X == area.Left && origin.Y == area.Top, "invocation work area");
+            area = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(card).Handle).WorkingArea;
+            Check(origin.X == area.Left && origin.Y == area.Top, "widget work area");
             Check(tray.Visible && snap.DropDown.Visible && closes == 0, "both menus stay open on first snap");
             foreach (var openMenu in new Forms.ToolStripDropDown[] { tray, snap.DropDown })
                 Check(WindowFromPoint(openMenu.PointToScreen(new System.Drawing.Point(8, 10))) == openMenu.Handle,

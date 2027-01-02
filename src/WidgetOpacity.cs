@@ -39,7 +39,7 @@ namespace Pacer
             slider.PreviewKeyDown += (sender, e) => {
                 if (e.Key != Key.Up && e.Key != Key.Down) return;
                 var startup = (MenuItem)window.FindName("Startup");
-                var previous = startup.IsEnabled ? startup : (MenuItem)window.FindName("LockCompact");
+                var previous = startup.IsEnabled ? startup : (MenuItem)window.FindName("WidgetPosition");
                 (e.Key == Key.Up ? previous : (MenuItem)window.FindName("WeeklyRingSetting")).Focus();
                 e.Handled = true;
             };

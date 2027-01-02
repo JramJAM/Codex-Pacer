@@ -16,7 +16,7 @@ namespace Pacer
     internal sealed class TrayMenu : ContextMenuStrip
     {
         public readonly Font DefaultItemFont;
-        Rectangle invocationArea;
+        internal System.Action RefreshMonitors { get; private set; }
 
         internal static Color Token(Window window, string key)
         {
@@ -30,13 +30,6 @@ namespace Pacer
             ShowCheckMargin = true;
             DefaultItemFont = new Font(Font, FontStyle.Bold);
             Renderer = new ThemeRenderer(window);
-        }
-
-        protected override void OnOpening(System.ComponentModel.CancelEventArgs e)
-        {
-            // The popup and its children can cross monitors before the click.
-            invocationArea = Screen.FromPoint(Cursor.Position).WorkingArea;
-            base.OnOpening(e);
         }
 
         protected override void OnItemClicked(ToolStripItemClickedEventArgs e)
@@ -74,18 +67,40 @@ namespace Pacer
             return item;
         }
 
-        internal void AddSnap(System.Action<Rectangle, CompactCorner> snap)
+        internal void AddPosition(System.Windows.Controls.ContextMenu settings, MenuOption gear,
+            System.Action<CompactCorner?, string> position)
         {
-            var menu = Submenu("SnapCompact", "&Snap Mini or Compact To");
-            System.Action<string, CompactCorner> add = (label, corner) =>
-                menu.DropDownItems.Add(label, null, delegate {
-                    snap(invocationArea, corner);
+            var tray = Submenu("WidgetPosition", "Mini/Compact &Position");
+            System.Action<string, CompactCorner?, string> add = (label, corner, device) => {
+                var item = new MenuOption { Header = label.Replace("_", "__"), StaysOpenOnClick = true };
+                item.Click += delegate { position(corner, device); };
+                gear.Items.Add(item);
+                tray.DropDownItems.Add(label.Replace("&", "&&"), null, delegate {
+                    position(corner, device);
                     RaiseOpenMenus();
                 });
-            add("Top Left", CompactCorner.TopLeft);
-            add("Top Right", CompactCorner.TopRight);
-            add("Bottom Left", CompactCorner.BottomLeft);
-            add("Bottom Right", CompactCorner.BottomRight);
+            };
+            add("Top Left", CompactCorner.TopLeft, null);
+            add("Top Right", CompactCorner.TopRight, null);
+            add("Bottom Left", CompactCorner.BottomLeft, null);
+            add("Bottom Right", CompactCorner.BottomRight, null);
+            gear.Items.Add(new System.Windows.Controls.Separator());
+            tray.DropDownItems.Add(new ToolStripSeparator());
+            int fixedItems = gear.Items.Count;
+            RefreshMonitors = delegate {
+                while (gear.Items.Count > fixedItems) gear.Items.RemoveAt(fixedItems);
+                while (tray.DropDownItems.Count > fixedItems) tray.DropDownItems[fixedItems].Dispose();
+                var names = WidgetDisplays.FriendlyNames();
+                int number = 0;
+                foreach (var screen in Screen.AllScreens)
+                {
+                    string name;
+                    names.TryGetValue(screen.DeviceName, out name);
+                    add(WidgetDisplays.Label(++number, name), null, screen.DeviceName);
+                }
+            };
+            Opening += delegate { RefreshMonitors(); };
+            settings.Opened += delegate { RefreshMonitors(); };
         }
 
         static void MatchEnabled(ToolStripItem item, System.Windows.UIElement source)

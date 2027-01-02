@@ -148,9 +148,9 @@ namespace Pacer
             await Task.Delay(140);
             card = pacer.IndependentWindow;
             CheckRing(card);
-            var area = Forms.Screen.FromPoint(Forms.Cursor.Position).WorkingArea;
+            var area = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(card).Handle).WorkingArea;
             tray.Show(area.Location);
-            ((Forms.ToolStripMenuItem)tray.Items["SnapCompact"]).DropDownItems[3].PerformClick();
+            ((Forms.ToolStripMenuItem)tray.Items["WidgetPosition"]).DropDownItems[3].PerformClick();
             tray.Close();
             await Task.Delay(100);
             var corner = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
